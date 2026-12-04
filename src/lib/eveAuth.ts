@@ -2,7 +2,10 @@
 // Tutto avviene nel browser: nessuna Secret Key, nessun server nostro.
 
 const CLIENT_ID = import.meta.env.VITE_EVE_CLIENT_ID as string
-const CALLBACK_URL = import.meta.env.VITE_EVE_CALLBACK_URL as string
+// Se non è indicato, è l'indirizzo del sito stesso + /callback: così la stessa
+// versione funziona sia sul computer (localhost) sia online.
+const CALLBACK_URL =
+  (import.meta.env.VITE_EVE_CALLBACK_URL as string | undefined)?.trim() || `${window.location.origin}/callback`
 
 const AUTHORIZE_URL = 'https://login.eveonline.com/v2/oauth/authorize'
 const TOKEN_URL = 'https://login.eveonline.com/v2/oauth/token'
