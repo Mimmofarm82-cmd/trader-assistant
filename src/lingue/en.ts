@@ -149,6 +149,19 @@ export const INGLESE: Record<string, string> = {
   'Copia 10 occasioni (previsioni salvate).': 'Copy 10 opportunities (saved predictions).',
   'Obiettivo centrato': 'Goal reached',
   "Raggiungi l'obiettivo che ti sei dato.": 'Reach the goal you set yourself.',
+  'Primo carico': 'First cargo',
+  'Cerca cosa trasportare nella scheda Trasporto.': 'Look for something to haul in the Hauling tab.',
+  'Corriere esperto': 'Seasoned hauler',
+  '10 ricerche nella scheda Trasporto.': '10 searches in the Hauling tab.',
+  'Capo officina': 'Workshop boss',
+  'Cerca cosa costruire, o fai un calcolo, nella scheda Industria.': 'Look for something to build, or run a calculation, in the Industry tab.',
+  'Biblioteca tecnica': 'Technical library',
+  'Possiedi 5 blueprint diversi.': 'Own 5 different blueprints.',
+  'Primi passi': 'First steps',
+  Giornate: 'Days',
+  Costanza: 'Consistency',
+  Patrimonio: 'Net worth',
+  'Trasporto e industria': 'Hauling & industry',
 
   // ---------- opportunities ----------
   'Rischio basso': 'Low risk',
@@ -341,12 +354,16 @@ export const INGLESE: Record<string, string> = {
   "Portafoglio {portafoglio} + ISK negli ordini d'acquisto {acquisto} + merce in vendita ai tuoi prezzi {vendita}. La merce ferma nell'hangar non è contata.":
     'Wallet {portafoglio} + ISK in buy orders {acquisto} + goods on sale at your prices {vendita}. Items sitting in your hangar are not counted.',
   "Avanzamento verso l'obiettivo": 'Progress towards the goal',
-  'mancano {isk}': '{isk} to go',
-  "al ritmo dell'ultima settimana ({media} ISK al giorno) ci arrivi in circa {giorni} giorni":
-    "at last week's pace ({media} ISK a day) you will get there in about {giorni} days",
-  'servono alcuni giorni di vendite in attivo per stimare quando ci arrivi':
-    'a few profitable days of sales are needed to estimate when you will get there',
-  'obiettivo raggiunto! 🎯 Scegline uno nuovo.': 'goal reached! 🎯 Pick a new one.',
+  'Ti mancano': 'Still to go',
+  Stato: 'Status',
+  'Obiettivo raggiunto 🎯': 'Goal reached 🎯',
+  "Al ritmo dell'ultima settimana ({media} ISK al giorno) ci arrivi verso il {data}, tra circa {giorni} giorni.":
+    "At last week's pace ({media} ISK a day) you will get there around {data}, in about {giorni} days.",
+  'Servono alcuni giorni di vendite in attivo per stimare quando ci arrivi.':
+    'A few profitable days of sales are needed to estimate when you will get there.',
+  'Obiettivo raggiunto! Scegline uno nuovo qui sotto.': 'Goal reached! Pick a new one below.',
+  'Il doppio del tuo patrimonio di oggi, arrotondato.': "Twice today's net worth, rounded.",
+  'Usa la proposta: {isk} ISK': 'Use the suggestion: {isk} ISK',
   'Cambia obiettivo (milioni di ISK)': 'Change goal (million ISK)',
   'Scegli un obiettivo (milioni di ISK)': 'Set a goal (million ISK)',
   'es. {n}': 'e.g. {n}',
@@ -356,7 +373,7 @@ export const INGLESE: Record<string, string> = {
   'Oggetto che ti ha reso di più': 'Most profitable item',
   'Patrimonio più alto': 'Highest net worth',
   'Giorni di fila in attivo': 'Profitable days in a row',
-  'ora {attuale} · record {record}': 'now {attuale} · record {record}',
+  'serie di adesso: {n}': 'current streak: {n}',
   'Vendite in un giorno': 'Sales in one day',
   'Profitto netto totale': 'Total net profit',
   "I giorni seguono l'ora di EVE. Lo storico parte dagli ultimi ~30 giorni che CCP conserva e cresce a ogni visita.":
@@ -364,7 +381,10 @@ export const INGLESE: Record<string, string> = {
   'Traguardi ({n} di {totale})': 'Achievements ({n} of {totale})',
   'Sbloccato il {data}': 'Unlocked on {data}',
   'Da sbloccare': 'Locked',
-  '{attuale} di {meta} ISK': '{attuale} of {meta} ISK',
+  'Il prossimo traguardo': 'Next achievement',
+  'ti manca {n}': '{n} to go',
+  'Hai sbloccato tutti i traguardi. Complimenti!': 'You have unlocked every achievement. Well done!',
+  '{n} di {totale}': '{n} of {totale}',
   '{attuale} di {meta}': '{attuale} of {meta}',
   'Il grafico comparirà dopo qualche giorno di movimenti nel portafoglio.':
     'The chart will appear after a few days of wallet activity.',

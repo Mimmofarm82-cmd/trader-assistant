@@ -23,6 +23,7 @@ import { apriNelGioco } from './lib/mercato'
 import { testoPerIlGioco } from './lib/prezzi'
 import { caricaSkill, type Skill } from './lib/skill'
 import { tasseDelPersonaggio, type Tasse } from './lib/tasse'
+import { registraUso } from './lib/traguardi'
 
 const percentuale = (n: number) =>
   new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(n)
@@ -267,6 +268,7 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
           setAvanzamento,
         ),
       )
+      registraUso('industria')
     } catch (e) {
       setErrore((e as Error).message)
     } finally {
@@ -604,6 +606,7 @@ function Calcolatore({ b }: { b: Base }) {
           adjusted,
         ),
       )
+      registraUso('industria')
     } catch (e) {
       setErrore((e as Error).message)
     } finally {

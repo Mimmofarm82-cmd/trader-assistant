@@ -1,5 +1,6 @@
 // Obiettivi, traguardi (achievement) e record. Tutto calcolato dai dati veri del
 // personaggio (transazioni, registro, ordini) e salvato solo in questo browser.
+import { caricaMieiBlueprint } from './blueprint'
 import { esiGet, esiPost } from './esi'
 import { t } from './lingua'
 import { leggiPrevisioni } from './previsioni'
@@ -7,6 +8,7 @@ import { aggiornaStorico, costiMedi, type Transazione, type VoceRegistro } from 
 
 const CHIAVE_P = 'ta.patrimonio' // fotografie del patrimonio nel tempo
 const CHIAVE_S = 'ta.traguardi' // traguardi sbloccati, con la data
+const CHIAVE_U = 'ta.usi' // quante ricerche hai fatto in Trasporto e Industria
 const UN_ORA = 3_600_000
 
 // ---------- patrimonio ----------
@@ -91,6 +93,21 @@ export interface Statistiche {
   previsioni: number
   saldoNelTempo: { data: string; isk: number }[] // portafoglio a fine giornata
   mediaUltimi7: number // profitto medio al giorno nell'ultima settimana
+  usi: Usi
+  blueprint: number // blueprint diversi che possiedi (0 se il permesso manca)
+}
+
+// ---------- uso di Trasporto e Industria ----------
+
+export type Usi = Record<'trasporto' | 'industria', number>
+
+export const leggiUsi = (): Usi => ({ trasporto: 0, industria: 0, ...leggiJson<Partial<Usi>>(CHIAVE_U, {}) })
+
+/** Conta una ricerca riuscita in Trasporto o Industria, per i traguardi. */
+export function registraUso(cosa: keyof Usi) {
+  const u = leggiUsi()
+  u[cosa]++
+  scrivi(CHIAVE_U, u)
 }
 
 const giorno = (iso: string) => iso.slice(0, 10)
@@ -176,13 +193,28 @@ export function statistiche(transazioni: Transazione[], registro: VoceRegistro[]
     previsioni: leggiPrevisioni().length,
     saldoNelTempo,
     mediaUltimi7,
+    usi: leggiUsi(),
+    blueprint: 0,
   }
 }
 
 // ---------- traguardi ----------
 
+export type Gruppo = 'primi' | 'guadagno' | 'giornate' | 'costanza' | 'patrimonio' | 'industria'
+
+/** I gruppi, nell'ordine in cui compaiono nella pagina. */
+export const GRUPPI: { id: Gruppo; nome: string }[] = [
+  { id: 'primi', nome: t('Primi passi') },
+  { id: 'guadagno', nome: t('Guadagno') },
+  { id: 'giornate', nome: t('Giornate') },
+  { id: 'costanza', nome: t('Costanza') },
+  { id: 'patrimonio', nome: t('Patrimonio') },
+  { id: 'industria', nome: t('Trasporto e industria') },
+]
+
 export interface Traguardo {
   id: string
+  gruppo: Gruppo
   icona: string
   nome: string
   descrizione: string
@@ -192,23 +224,27 @@ export interface Traguardo {
 
 const M = 1_000_000
 export const TRAGUARDI: Traguardo[] = [
-  { id: 'primo-acquisto', icona: '🛒', nome: t('Primo acquisto'), descrizione: t('Compra qualcosa con un ordine.'), misura: (s) => [s.acquisti, 1] },
-  { id: 'prima-vendita', icona: '💰', nome: t('Prima vendita'), descrizione: t('Vendi qualcosa con un ordine.'), misura: (s) => [s.vendite, 1] },
-  { id: 'primo-profitto', icona: '📈', nome: t('Primo guadagno'), descrizione: t('Chiudi un oggetto in attivo.'), misura: (s) => [s.oggettiInAttivo, 1] },
-  { id: 'cinque-oggetti', icona: '🧺', nome: t('Portafoglio vario'), descrizione: t('5 oggetti diversi in attivo.'), misura: (s) => [s.oggettiInAttivo, 5] },
-  { id: 'primo-milione', icona: '🥉', nome: t('Primo milione'), descrizione: t('1 milione di profitto netto in totale.'), misura: (s) => [s.profittoTotale, M] },
-  { id: 'dieci-milioni', icona: '🥈', nome: t('Dieci milioni'), descrizione: t('10 milioni di profitto netto in totale.'), misura: (s) => [s.profittoTotale, 10 * M] },
-  { id: 'cento-milioni', icona: '🥇', nome: t('Cento milioni'), descrizione: t('100 milioni di profitto netto in totale.'), misura: (s) => [s.profittoTotale, 100 * M] },
-  { id: 'miliardo', icona: '👑', nome: t('Il primo miliardo'), descrizione: t('1 miliardo di profitto netto in totale.'), misura: (s) => [s.profittoTotale, 1000 * M] },
-  { id: 'giornata-1m', icona: '☀️', nome: t('Bella giornata'), descrizione: t('1 milione di profitto in un solo giorno.'), misura: (s) => [s.migliorGiorno?.profitto ?? 0, M] },
-  { id: 'giornata-10m', icona: '🌟', nome: t("Giornata d'oro"), descrizione: t('10 milioni di profitto in un solo giorno.'), misura: (s) => [s.migliorGiorno?.profitto ?? 0, 10 * M] },
-  { id: 'dieci-vendite', icona: '⚡', nome: t('Mercante instancabile'), descrizione: t('10 vendite in un solo giorno.'), misura: (s) => [s.venditeMaxGiorno, 10] },
-  { id: 'tre-di-fila', icona: '🔥', nome: t('Tre di fila'), descrizione: t('3 giorni di fila in attivo.'), misura: (s) => [s.serieMax, 3] },
-  { id: 'settimana', icona: '🏆', nome: t('Settimana perfetta'), descrizione: t('7 giorni di fila in attivo.'), misura: (s) => [s.serieMax, 7] },
-  { id: 'patrimonio-100m', icona: '🏦', nome: t('Cento milioni in cassa'), descrizione: t('Patrimonio di 100 milioni.'), misura: (s) => [s.patrimonioMax, 100 * M] },
-  { id: 'patrimonio-1b', icona: '💎', nome: t('Miliardario'), descrizione: t('Patrimonio di 1 miliardo.'), misura: (s) => [s.patrimonioMax, 1000 * M] },
-  { id: 'bussola', icona: '🧭', nome: t('Segui la bussola'), descrizione: t('Copia 10 occasioni (previsioni salvate).'), misura: (s) => [s.previsioni, 10] },
-  { id: 'obiettivo', icona: '🎯', nome: t('Obiettivo centrato'), descrizione: t("Raggiungi l'obiettivo che ti sei dato."), misura: (_s, e) => [e.obiettivoRaggiunto ? 1 : 0, 1] },
+  { id: 'primo-acquisto', gruppo: 'primi', icona: '🛒', nome: t('Primo acquisto'), descrizione: t('Compra qualcosa con un ordine.'), misura: (s) => [s.acquisti, 1] },
+  { id: 'prima-vendita', gruppo: 'primi', icona: '💰', nome: t('Prima vendita'), descrizione: t('Vendi qualcosa con un ordine.'), misura: (s) => [s.vendite, 1] },
+  { id: 'primo-profitto', gruppo: 'primi', icona: '📈', nome: t('Primo guadagno'), descrizione: t('Chiudi un oggetto in attivo.'), misura: (s) => [s.oggettiInAttivo, 1] },
+  { id: 'cinque-oggetti', gruppo: 'primi', icona: '🧺', nome: t('Portafoglio vario'), descrizione: t('5 oggetti diversi in attivo.'), misura: (s) => [s.oggettiInAttivo, 5] },
+  { id: 'primo-milione', gruppo: 'guadagno', icona: '🥉', nome: t('Primo milione'), descrizione: t('1 milione di profitto netto in totale.'), misura: (s) => [s.profittoTotale, M] },
+  { id: 'dieci-milioni', gruppo: 'guadagno', icona: '🥈', nome: t('Dieci milioni'), descrizione: t('10 milioni di profitto netto in totale.'), misura: (s) => [s.profittoTotale, 10 * M] },
+  { id: 'cento-milioni', gruppo: 'guadagno', icona: '🥇', nome: t('Cento milioni'), descrizione: t('100 milioni di profitto netto in totale.'), misura: (s) => [s.profittoTotale, 100 * M] },
+  { id: 'miliardo', gruppo: 'guadagno', icona: '👑', nome: t('Il primo miliardo'), descrizione: t('1 miliardo di profitto netto in totale.'), misura: (s) => [s.profittoTotale, 1000 * M] },
+  { id: 'giornata-1m', gruppo: 'giornate', icona: '☀️', nome: t('Bella giornata'), descrizione: t('1 milione di profitto in un solo giorno.'), misura: (s) => [s.migliorGiorno?.profitto ?? 0, M] },
+  { id: 'giornata-10m', gruppo: 'giornate', icona: '🌟', nome: t("Giornata d'oro"), descrizione: t('10 milioni di profitto in un solo giorno.'), misura: (s) => [s.migliorGiorno?.profitto ?? 0, 10 * M] },
+  { id: 'dieci-vendite', gruppo: 'giornate', icona: '⚡', nome: t('Mercante instancabile'), descrizione: t('10 vendite in un solo giorno.'), misura: (s) => [s.venditeMaxGiorno, 10] },
+  { id: 'tre-di-fila', gruppo: 'costanza', icona: '🔥', nome: t('Tre di fila'), descrizione: t('3 giorni di fila in attivo.'), misura: (s) => [s.serieMax, 3] },
+  { id: 'settimana', gruppo: 'costanza', icona: '🏆', nome: t('Settimana perfetta'), descrizione: t('7 giorni di fila in attivo.'), misura: (s) => [s.serieMax, 7] },
+  { id: 'patrimonio-100m', gruppo: 'patrimonio', icona: '🏦', nome: t('Cento milioni in cassa'), descrizione: t('Patrimonio di 100 milioni.'), misura: (s) => [s.patrimonioMax, 100 * M] },
+  { id: 'patrimonio-1b', gruppo: 'patrimonio', icona: '💎', nome: t('Miliardario'), descrizione: t('Patrimonio di 1 miliardo.'), misura: (s) => [s.patrimonioMax, 1000 * M] },
+  { id: 'bussola', gruppo: 'primi', icona: '🧭', nome: t('Segui la bussola'), descrizione: t('Copia 10 occasioni (previsioni salvate).'), misura: (s) => [s.previsioni, 10] },
+  { id: 'obiettivo', gruppo: 'patrimonio', icona: '🎯', nome: t('Obiettivo centrato'), descrizione: t("Raggiungi l'obiettivo che ti sei dato."), misura: (_s, e) => [e.obiettivoRaggiunto ? 1 : 0, 1] },
+  { id: 'primo-carico', gruppo: 'industria', icona: '🚚', nome: t('Primo carico'), descrizione: t('Cerca cosa trasportare nella scheda Trasporto.'), misura: (s) => [s.usi.trasporto, 1] },
+  { id: 'dieci-carichi', gruppo: 'industria', icona: '🛣️', nome: t('Corriere esperto'), descrizione: t('10 ricerche nella scheda Trasporto.'), misura: (s) => [s.usi.trasporto, 10] },
+  { id: 'prima-officina', gruppo: 'industria', icona: '🏭', nome: t('Capo officina'), descrizione: t('Cerca cosa costruire, o fai un calcolo, nella scheda Industria.'), misura: (s) => [s.usi.industria, 1] },
+  { id: 'blueprint-5', gruppo: 'industria', icona: '📘', nome: t('Biblioteca tecnica'), descrizione: t('Possiedi 5 blueprint diversi.'), misura: (s) => [s.blueprint, 5] },
 ]
 
 export type Sbloccati = Record<string, string> // id → data ISO
@@ -246,6 +282,8 @@ export async function caricaQuadro(characterId: number, traguardoIsk: number | n
     aggiornaStorico(characterId),
   ])
   const s = statistiche(transazioni, registro, patrimonio.totale)
+  // I blueprint servono a un solo traguardo: se il permesso manca o CCP non risponde, contano zero.
+  s.blueprint = (await caricaMieiBlueprint(characterId)?.catch(() => null))?.size ?? 0
   if (s.migliorOggetto) {
     const [n] = await esiPost<{ name: string }[]>('/universe/names', [s.migliorOggetto.typeId])
     s.migliorOggetto.nome = n?.name ?? t('Oggetto {id}', { id: s.migliorOggetto.typeId })

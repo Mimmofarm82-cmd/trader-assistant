@@ -6,6 +6,7 @@ import { locale, t, tx } from './lib/lingua'
 import { apriNelGioco } from './lib/mercato'
 import { testoPerIlGioco } from './lib/prezzi'
 import { tasseDelPersonaggio, type Tasse } from './lib/tasse'
+import { registraUso } from './lib/traguardi'
 import { cercaTrasporti, type Limite, type ModoVendita, type RisultatoTrasporto, type Viaggio } from './lib/trasporto'
 
 const percentuale = (n: number) =>
@@ -84,6 +85,7 @@ export default function Trasporto({ characterId, saldo }: { characterId: number;
     setAvanzamento(t('Avvio la ricerca…'))
     try {
       setRisultato(await cercaTrasporti(da, a, budget, stiva, imp.modoVendita, tasse, setAvanzamento))
+      registraUso('trasporto')
     } catch (e) {
       setErrore((e as Error).message)
     } finally {
