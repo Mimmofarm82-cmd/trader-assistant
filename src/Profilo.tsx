@@ -4,6 +4,7 @@ import { esiGet } from './lib/esi'
 import { cambiaImpostazioni, cercaSistema, salti, useImpostazioni } from './lib/impostazioni'
 import { attivaNotifiche, suonaAvviso } from './lib/avvisi'
 import { t, tx } from './lib/lingua'
+import Omega from './Omega'
 import StandingCommissioni from './Standing'
 import {
   arriva,
@@ -167,6 +168,7 @@ export default function Profilo({ characterId }: { characterId: number }) {
       </div>
 
       <StandingCommissioni characterId={characterId} hubScelto={imp.hubIndice} />
+      <Omega characterId={characterId} />
 
       <div className="pannello blocco">
         <div className="ordini-testata">

@@ -236,3 +236,16 @@ export const RAFFINAZIONE = {
   reprocessing: 3385,
   reprocessingEfficiency: 3389,
 }
+
+// Omega pagato con il PLEX (negozio del gioco): PLEX per ogni pacchetto. PROVVISORI, da
+// ricontrollare nel negozio del gioco se CCP cambia i prezzi.
+export const OMEGA = {
+  plex: 44992,
+  regionePlex: 19000001, // il mercato del PLEX è unico per tutto il gioco
+  pacchetti: [
+    { mesi: 1, plex: 500 },
+    { mesi: 3, plex: 1200 },
+    { mesi: 6, plex: 2100 },
+    { mesi: 12, plex: 3600 },
+  ],
+}
