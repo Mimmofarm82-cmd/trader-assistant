@@ -28,9 +28,8 @@ export const SCOPES = [
   'esi-assets.read_assets.v1',
   'esi-characters.read_standings.v1',
   'esi-ui.write_waypoint.v1',
-  // Da rimettere quando sono aggiunti all'applicazione CCP, altrimenti il login si blocca:
-  // 'esi-industry.read_character_jobs.v1',
-  // 'esi-contracts.read_character_contracts.v1',
+  'esi-industry.read_character_jobs.v1',
+  'esi-contracts.read_character_contracts.v1',
 ]
 
 // Chiavi della memoria del browser
