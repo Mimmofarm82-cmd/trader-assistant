@@ -74,11 +74,11 @@ export function useImpostazioni(): Impostazioni {
 
 // ---------- luoghi ----------
 
-/** Trova un sistema solare dal nome (es. «Ardene») e la sua regione. */
+/** Trova un sistema solare dal nome (es. «Perimeter») e la sua regione. */
 export async function cercaSistema(nome: string): Promise<NonNullable<Impostazioni['base']>> {
   const r = await esiPost<{ systems?: { id: number; name: string }[] }>('/universe/ids', [nome.trim()])
   const s = r?.systems?.[0]
-  if (!s) throw new Error(t('Non trovo il sistema «{nome}». Scrivi il nome esatto, es. Ardene.', { nome }))
+  if (!s) throw new Error(t('Non trovo il sistema «{nome}». Scrivi il nome esatto, es. Perimeter.', { nome }))
   const sistema = await esiGet<{ constellation_id: number }>(`/universe/systems/${s.id}`)
   const cost = await esiGet<{ region_id: number }>(`/universe/constellations/${sistema.constellation_id}`)
   const reg = await esiGet<{ name: string }>(`/universe/regions/${cost.region_id}`)

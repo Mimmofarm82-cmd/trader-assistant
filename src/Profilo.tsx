@@ -116,7 +116,7 @@ export default function Profilo({ characterId }: { characterId: number }) {
               id="base"
               name="base"
               value={testoBase}
-              placeholder={t('es. Ardene')}
+              placeholder={t('es. Perimeter')}
               aria-invalid={erroreBase ? true : undefined}
               onChange={(e) => {
                 setTestoBase(e.target.value)

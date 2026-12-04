@@ -60,8 +60,8 @@ export const INGLESE: Record<string, string> = {
   'Login non completato: riprova.': 'Login not completed: please try again.',
   'Login non valido (state diverso): riprova.': 'Invalid login (state mismatch): please try again.',
   'Non sei collegato.': 'You are not logged in.',
-  'Non trovo il sistema «{nome}». Scrivi il nome esatto, es. Ardene.':
-    'Cannot find the system "{nome}". Type the exact name, e.g. Ardene.',
+  'Non trovo il sistema «{nome}». Scrivi il nome esatto, es. Perimeter.':
+    'Cannot find the system "{nome}". Type the exact name, e.g. Perimeter.',
   'Struttura {id}': 'Structure {id}',
   'Oggetto {id}': 'Item {id}',
   'Luogo {id}': 'Location {id}',
@@ -271,7 +271,7 @@ export const INGLESE: Record<string, string> = {
   'Modificare i prezzi': 'Modify prices',
   'La tua base': 'Your base',
   'Sistema solare della base': 'Base solar system',
-  'es. Ardene': 'e.g. Ardene',
+  'es. Perimeter': 'e.g. Perimeter',
   Salva: 'Save',
   'Base: {nome} ({regione})': 'Base: {nome} ({regione})',
   'Hub preferito': 'Preferred hub',
