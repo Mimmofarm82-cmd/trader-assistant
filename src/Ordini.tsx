@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { apriNelGioco, caricaOrdini, type OrdineAnalizzato, type StatoOrdine } from './lib/mercato'
+import { attesaRimasta, leggiModifiche, registraModifica } from './lib/modifiche'
 import { testoPerIlGioco } from './lib/prezzi'
 
 // CCP aggiorna i tuoi ordini circa ogni 20 minuti e il mercato ogni 5:
@@ -14,17 +15,52 @@ const etichette: Record<StatoOrdine, string> = {
   sconosciuto: 'Non verificabile',
 }
 
-export default function Ordini({ characterId }: { characterId: number }) {
+const mmss = (ms: number) => {
+  const s = Math.ceil(ms / 1000)
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+/** Un orologio che batte ogni secondo, per i conti alla rovescia. */
+function useAdesso(): number {
+  const [adesso, setAdesso] = useState(Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setAdesso(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  return adesso
+}
+
+async function copiaPrezzo(prezzo: number): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(testoPerIlGioco(prezzo))
+    return true
+  } catch {
+    return false
+  }
+}
+
+export default function Ordini({
+  characterId,
+  attiva,
+  onDaFare,
+}: {
+  characterId: number
+  attiva: boolean // la scheda è visibile: solo allora valgono le scorciatoie da tastiera
+  onDaFare?: (quanti: number) => void
+}) {
   const [ordini, setOrdini] = useState<OrdineAnalizzato[] | null>(null)
   const [errore, setErrore] = useState<string | null>(null)
   const [aggiornato, setAggiornato] = useState<Date | null>(null)
   const [caricamento, setCaricamento] = useState(false)
+  const [saltati, setSaltati] = useState<Set<number>>(new Set())
+  const adesso = useAdesso()
 
   const aggiorna = useCallback(async () => {
     setCaricamento(true)
     try {
-      setOrdini(await caricaOrdini(characterId))
+      setOrdini(await caricaOrdini(characterId, leggiModifiche()))
       setAggiornato(new Date())
+      setSaltati(new Set())
       setErrore(null)
     } catch (e) {
       setErrore((e as Error).message)
@@ -39,7 +75,43 @@ export default function Ordini({ characterId }: { characterId: number }) {
     return () => clearInterval(t)
   }, [aggiorna])
 
-  const superati = ordini?.filter((o) => o.stato === 'superato').length ?? 0
+  // Coda: ordini superati e già modificabili, prima quelli che valgono di più.
+  const superati = ordini?.filter((o) => o.stato === 'superato') ?? []
+  const coda = superati
+    .filter((o) => attesaRimasta(o.ultimaModifica, adesso) === 0 && !saltati.has(o.id))
+    .sort((a, b) => b.prezzo * b.rimanenti - a.prezzo * a.rimanenti)
+  const inAttesa = (ordini ?? [])
+    .filter((o) => attesaRimasta(o.ultimaModifica, adesso) > 0)
+    .sort((a, b) => a.ultimaModifica - b.ultimaModifica)
+  const prossimo = coda[0] ?? null
+
+  useEffect(() => {
+    onDaFare?.(coda.length)
+  }, [coda.length, onDaFare])
+
+  // L'hai sistemato nel gioco: ricorda il nuovo prezzo e fa partire i 5 minuti.
+  const segnaFatto = (o: OrdineAnalizzato) => {
+    if (o.prezzoConsigliato === null) return
+    registraModifica(o.id, o.prezzoConsigliato)
+    const nuovoPrezzo = o.prezzoConsigliato
+    setOrdini(
+      (prec) =>
+        prec?.map((x) =>
+          x.id === o.id
+            ? {
+                ...x,
+                prezzo: nuovoPrezzo,
+                stato: 'migliore',
+                prezzoConsigliato: null,
+                ultimaModifica: Date.now(),
+              }
+            : x,
+        ) ?? null,
+    )
+  }
+
+  const salta = (o: OrdineAnalizzato) => setSaltati((s) => new Set(s).add(o.id))
+
   const inVendita = ordini?.filter((o) => !o.acquisto).reduce((s, o) => s + o.prezzo * o.rimanenti, 0) ?? 0
   const inAcquisto = ordini?.filter((o) => o.acquisto).reduce((s, o) => s + o.prezzo * o.rimanenti, 0) ?? 0
 
@@ -63,11 +135,37 @@ export default function Ordini({ characterId }: { characterId: number }) {
         </div>
       )}
 
+      {ordini && ordini.length > 0 && (
+        <ProssimaAzione
+          o={prossimo}
+          restanti={coda.length}
+          tastiera={attiva}
+          onFatto={segnaFatto}
+          onSalta={salta}
+        />
+      )}
+
+      {inAttesa.length > 0 && (
+        <div className="attesa">
+          <h3>In attesa dei 5 minuti</h3>
+          <ul>
+            {inAttesa.map((o) => (
+              <li key={o.id}>
+                <span className="nome">{o.nome}</span>
+                <span className="conto">
+                  modificabile tra {mmss(attesaRimasta(o.ultimaModifica, adesso))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {ordini && (
         <div className="riepilogo">
-          <div className={`riquadro ${superati ? 'allarme' : ''}`}>
+          <div className={`riquadro ${superati.length ? 'allarme' : ''}`}>
             <div className="etichetta">Superati</div>
-            <div className="valore">{superati}</div>
+            <div className="valore">{superati.length}</div>
           </div>
           <div className="riquadro">
             <div className="etichetta">In vendita</div>
@@ -83,13 +181,125 @@ export default function Ordini({ characterId }: { characterId: number }) {
       {ordini?.length === 0 && <p className="tenue">Non hai ordini attivi.</p>}
 
       <ul className="elenco">
-        {ordini?.map((o) => <Ordine key={o.id} o={o} />)}
+        {ordini?.map((o) => (
+          <Ordine key={o.id} o={o} attesa={attesaRimasta(o.ultimaModifica, adesso)} onFatto={segnaFatto} />
+        ))}
       </ul>
     </section>
   )
 }
 
-function Ordine({ o }: { o: OrdineAnalizzato }) {
+function ProssimaAzione({
+  o,
+  restanti,
+  tastiera,
+  onFatto,
+  onSalta,
+}: {
+  o: OrdineAnalizzato | null
+  restanti: number
+  tastiera: boolean
+  onFatto: (o: OrdineAnalizzato) => void
+  onSalta: (o: OrdineAnalizzato) => void
+}) {
+  const [messaggio, setMessaggio] = useState<string | null>(null)
+
+  useEffect(() => setMessaggio(null), [o?.id])
+
+  const apriECopia = useCallback(async () => {
+    if (!o || o.prezzoConsigliato === null) return
+    const copiato = await copiaPrezzo(o.prezzoConsigliato)
+    let aperto = true
+    try {
+      await apriNelGioco(o.typeId)
+    } catch {
+      aperto = false
+    }
+    setMessaggio(
+      [
+        copiato ? 'Prezzo copiato' : 'Non riesco a copiare il prezzo',
+        aperto ? 'finestra aperta nel gioco' : 'non riesco ad aprire la finestra (gioco acceso?)',
+      ].join(' · ') + '. Nel gioco: Modifica ordine → Ctrl+V → Invio, poi «Fatto».',
+    )
+  }, [o])
+
+  // Scorciatoie da tastiera: A = apri e copia, F = fatto, S = salta.
+  useEffect(() => {
+    if (!o || !tastiera) return
+    const tasto = (e: KeyboardEvent) => {
+      const dove = (e.target as HTMLElement).tagName
+      if (dove === 'INPUT' || dove === 'SELECT' || dove === 'TEXTAREA') return
+      if (e.ctrlKey || e.altKey || e.metaKey) return
+      const k = e.key.toLowerCase()
+      if (k === 'a') apriECopia()
+      else if (k === 'f') onFatto(o)
+      else if (k === 's') onSalta(o)
+    }
+    window.addEventListener('keydown', tasto)
+    return () => window.removeEventListener('keydown', tasto)
+  }, [o, tastiera, apriECopia, onFatto, onSalta])
+
+  if (!o || o.prezzoConsigliato === null) {
+    return (
+      <div className="prossima tutto-ok" role="status">
+        <div className="prossima-titolo">✓ Niente da fare</div>
+        <p className="tenue">Nessun ordine superato da sistemare in questo momento.</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="prossima" aria-live="polite">
+      <div className="prossima-titolo">
+        Prossima azione <span className="tenue piccolo">· {restanti} in coda</span>
+      </div>
+      <div className="prossima-corpo">
+        <img src={iconaOggetto(o.typeId)} alt="" width={56} height={56} />
+        <div>
+          <span className={`tipo ${o.acquisto ? 'acquisto' : 'vendita'}`}>
+            {o.acquisto ? 'Acquisto' : 'Vendita'} superato
+          </span>
+          <div className="nome grande">{o.nome}</div>
+          <div className="tenue piccolo">{o.luogo}</div>
+          <div className="cambio-prezzo">
+            <span className="vecchio">{formattaIsk(o.prezzo)}</span>
+            <span aria-hidden="true">→</span>
+            <span className="nuovo">{formattaIsk(o.prezzoConsigliato)}</span>
+          </div>
+          {o.prezzoConcorrente !== null && (
+            <div className="tenue piccolo">concorrente a {formattaIsk(o.prezzoConcorrente)}</div>
+          )}
+        </div>
+      </div>
+      <div className="azioni">
+        <button className="primario grande" onClick={apriECopia}>
+          Apri nel gioco e copia prezzo <kbd>A</kbd>
+        </button>
+        <button className="ok" onClick={() => onFatto(o)}>
+          Fatto, prossimo <kbd>F</kbd>
+        </button>
+        <button onClick={() => onSalta(o)}>
+          Salta <kbd>S</kbd>
+        </button>
+      </div>
+      {messaggio && (
+        <div className="messaggio" role="status">
+          {messaggio}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Ordine({
+  o,
+  attesa,
+  onFatto,
+}: {
+  o: OrdineAnalizzato
+  attesa: number
+  onFatto: (o: OrdineAnalizzato) => void
+}) {
   const [messaggio, setMessaggio] = useState<string | null>(null)
 
   const avvisa = (testo: string) => {
@@ -99,12 +309,11 @@ function Ordine({ o }: { o: OrdineAnalizzato }) {
 
   const copia = async () => {
     if (o.prezzoConsigliato === null) return
-    try {
-      await navigator.clipboard.writeText(testoPerIlGioco(o.prezzoConsigliato))
-      avvisa('Prezzo copiato: incollalo nel gioco con Ctrl+V')
-    } catch {
-      avvisa('Non riesco a copiare: scrivi il prezzo a mano')
-    }
+    avvisa(
+      (await copiaPrezzo(o.prezzoConsigliato))
+        ? 'Prezzo copiato: incollalo nel gioco con Ctrl+V'
+        : 'Non riesco a copiare: scrivi il prezzo a mano',
+    )
   }
 
   const apri = async () => {
@@ -148,13 +357,19 @@ function Ordine({ o }: { o: OrdineAnalizzato }) {
               concorrente a <b>{formattaIsk(o.prezzoConcorrente)}</b>
             </span>
           )}
+          {attesa > 0 && <span className="conto piccolo">modificabile tra {mmss(attesa)}</span>}
         </div>
 
         <div className="azioni">
           {o.prezzoConsigliato !== null && (
-            <button className="primario" onClick={copia}>
-              Copia {formattaIsk(o.prezzoConsigliato)}
-            </button>
+            <>
+              <button className="primario" onClick={copia}>
+                Copia {formattaIsk(o.prezzoConsigliato)}
+              </button>
+              <button className="ok" onClick={() => onFatto(o)} disabled={attesa > 0}>
+                Fatto
+              </button>
+            </>
           )}
           <button onClick={apri}>Apri nel gioco</button>
         </div>

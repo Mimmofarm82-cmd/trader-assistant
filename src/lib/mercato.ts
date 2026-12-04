@@ -1,5 +1,6 @@
 // I tuoi ordini e il confronto con i concorrenti nella stessa stazione.
 import { esiGet, esiGetTutte, esiPost } from './esi'
+import type { Modifica } from './modifiche'
 import { prezzoSopra, prezzoSotto } from './prezzi'
 
 interface OrdineMio {
@@ -39,6 +40,7 @@ export interface OrdineAnalizzato {
   stato: StatoOrdine
   prezzoConcorrente: number | null
   prezzoConsigliato: number | null
+  ultimaModifica: number // millisecondi epoch: da CCP o dalla tua ultima modifica registrata
 }
 
 // Le strutture dei giocatori hanno id oltre mille miliardi.
@@ -115,7 +117,10 @@ export async function inParallelo<T>(voci: T[], quanti: number, lavoro: (v: T) =
   await Promise.all(operai)
 }
 
-export async function caricaOrdini(characterId: number): Promise<OrdineAnalizzato[]> {
+export async function caricaOrdini(
+  characterId: number,
+  modifiche: Record<number, Modifica> = {},
+): Promise<OrdineAnalizzato[]> {
   const miei = await esiGet<OrdineMio[]>(`/characters/${characterId}/orders`, true)
   if (miei.length === 0) return []
 
@@ -128,6 +133,11 @@ export async function caricaOrdini(characterId: number): Promise<OrdineAnalizzat
   return miei
     .map((o): OrdineAnalizzato => {
       const acquisto = !!o.is_buy_order
+      // Se hai modificato l'ordine dopo l'ultimo dato di CCP, vale il tuo nuovo prezzo.
+      const emesso = new Date(o.issued).getTime()
+      const locale = modifiche[o.order_id]
+      const prezzo = locale && locale.quando > emesso ? locale.prezzo : o.price
+      const ultimaModifica = Math.max(emesso, locale?.quando ?? 0)
       const altri = (mercato?.get(`${o.location_id}:${o.type_id}`) ?? []).filter(
         (x) => x.is_buy_order === acquisto && !mieiId.has(x.order_id),
       )
@@ -139,7 +149,7 @@ export async function caricaOrdini(characterId: number): Promise<OrdineAnalizzat
         migliore = acquisto
           ? Math.max(...altri.map((x) => x.price))
           : Math.min(...altri.map((x) => x.price))
-        const battuto = acquisto ? migliore >= o.price : migliore <= o.price
+        const battuto = acquisto ? migliore >= prezzo : migliore <= prezzo
         stato = battuto ? 'superato' : 'migliore'
       } else if (visto || !eStruttura(o.location_id)) {
         stato = 'solo'
@@ -152,20 +162,21 @@ export async function caricaOrdini(characterId: number): Promise<OrdineAnalizzat
             : prezzoSotto(migliore)
           : null
 
-      const scadenza = new Date(new Date(o.issued).getTime() + o.duration * 86_400_000)
+      const scadenza = new Date(emesso + o.duration * 86_400_000)
       return {
         id: o.order_id,
         typeId: o.type_id,
         nome: nomiCache.get(o.type_id) ?? `Oggetto ${o.type_id}`,
         luogo: nomiCache.get(o.location_id) ?? `Luogo ${o.location_id}`,
         acquisto,
-        prezzo: o.price,
+        prezzo,
         rimanenti: o.volume_remain,
         totali: o.volume_total,
         scadenza,
         stato,
         prezzoConcorrente: migliore,
         prezzoConsigliato: consigliato,
+        ultimaModifica,
       }
     })
     .sort((a, b) => ordineStato[a.stato] - ordineStato[b.stato] || a.nome.localeCompare(b.nome))

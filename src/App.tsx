@@ -99,6 +99,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
   const [saldo, setSaldo] = useState<number | null>(null)
   const [errore, setErrore] = useState<string | null>(null)
   const [scheda, setScheda] = useState<'occasioni' | 'ordini'>('occasioni')
+  const [daFare, setDaFare] = useState(0)
 
   useEffect(() => {
     esiGet<number>(`/characters/${sessione.characterId}/wallet`, true)
@@ -140,6 +141,11 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
           onClick={() => setScheda('ordini')}
         >
           I tuoi ordini
+          {daFare > 0 && (
+            <span className="badge" aria-label={`${daFare} da sistemare`}>
+              {daFare}
+            </span>
+          )}
         </button>
       </nav>
 
@@ -148,7 +154,11 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
         <Occasioni characterId={sessione.characterId} saldo={saldo} />
       </div>
       <div hidden={scheda !== 'ordini'}>
-        <Ordini characterId={sessione.characterId} />
+        <Ordini
+          characterId={sessione.characterId}
+          attiva={scheda === 'ordini'}
+          onDaFare={setDaFare}
+        />
       </div>
     </>
   )

@@ -8,6 +8,10 @@ export const TASSE = {
   riduzioneBrokerRelations: 0.003, // -0,3 punti per livello di Broker Relations
 }
 
+// Nel gioco, dopo aver cambiato il prezzo di un ordine, bisogna aspettare
+// 5 minuti prima di poterlo cambiare di nuovo.
+export const ATTESA_MODIFICA_MS = 5 * 60_000
+
 export const SKILL = {
   accounting: 16622,
   brokerRelations: 3446,
