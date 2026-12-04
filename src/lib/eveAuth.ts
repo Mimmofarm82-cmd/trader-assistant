@@ -1,0 +1,208 @@
+// Login con l'account EVE (EVE SSO v2, flusso PKCE).
+// Tutto avviene nel browser: nessuna Secret Key, nessun server nostro.
+
+const CLIENT_ID = import.meta.env.VITE_EVE_CLIENT_ID as string
+const CALLBACK_URL = import.meta.env.VITE_EVE_CALLBACK_URL as string
+
+const AUTHORIZE_URL = 'https://login.eveonline.com/v2/oauth/authorize'
+const TOKEN_URL = 'https://login.eveonline.com/v2/oauth/token'
+const REVOKE_URL = 'https://login.eveonline.com/v2/oauth/revoke'
+
+// Solo lettura (più l'apertura di finestre nel client): nessun permesso
+// permette di comprare o vendere, per scelta di CCP.
+export const SCOPES = [
+  'esi-markets.read_character_orders.v1',
+  'esi-markets.structure_markets.v1',
+  'esi-skills.read_skills.v1',
+  'esi-wallet.read_character_wallet.v1',
+  'esi-universe.read_structures.v1',
+  'esi-ui.open_window.v1',
+]
+
+// Chiavi della memoria del browser
+const CHIAVE_SESSIONE = 'ta.sessione' // localStorage: token del personaggio
+const CHIAVE_PKCE = 'ta.pkce' // sessionStorage: dati temporanei del login
+
+export interface Sessione {
+  characterId: number
+  characterName: string
+  accessToken: string
+  refreshToken: string
+  scadenza: number // millisecondi epoch
+}
+
+interface RispostaToken {
+  access_token: string
+  expires_in: number
+  refresh_token: string
+}
+
+export function clientIdPresente(): boolean {
+  return typeof CLIENT_ID === 'string' && CLIENT_ID.trim().length > 0
+}
+
+// ---------- utilità ----------
+
+function base64Url(bytes: Uint8Array): string {
+  let s = ''
+  bytes.forEach((b) => (s += String.fromCharCode(b)))
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+function casuale(lunghezza = 32): string {
+  const b = new Uint8Array(lunghezza)
+  crypto.getRandomValues(b)
+  return base64Url(b)
+}
+
+async function sha256(testo: string): Promise<string> {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(testo))
+  return base64Url(new Uint8Array(h))
+}
+
+function leggiJwt(token: string): { sub: string; name: string } {
+  const parte = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+  const json = decodeURIComponent(
+    atob(parte)
+      .split('')
+      .map((c) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'))
+      .join(''),
+  )
+  return JSON.parse(json)
+}
+
+function sessioneDaToken(t: RispostaToken): Sessione {
+  const p = leggiJwt(t.access_token)
+  // sub ha la forma "CHARACTER:EVE:123456789"
+  const id = Number(p.sub.split(':')[2])
+  return {
+    characterId: id,
+    characterName: p.name,
+    accessToken: t.access_token,
+    refreshToken: t.refresh_token,
+    scadenza: Date.now() + t.expires_in * 1000,
+  }
+}
+
+async function chiediToken(parametri: Record<string, string>): Promise<RispostaToken> {
+  const r = await fetch(TOKEN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: CLIENT_ID, ...parametri }),
+  })
+  if (!r.ok) throw new Error(`Il login di CCP ha risposto ${r.status}`)
+  return r.json()
+}
+
+// ---------- memoria ----------
+
+export function leggiSessione(): Sessione | null {
+  try {
+    const s = localStorage.getItem(CHIAVE_SESSIONE)
+    return s ? (JSON.parse(s) as Sessione) : null
+  } catch {
+    return null
+  }
+}
+
+function salvaSessione(s: Sessione | null) {
+  try {
+    if (s) localStorage.setItem(CHIAVE_SESSIONE, JSON.stringify(s))
+    else localStorage.removeItem(CHIAVE_SESSIONE)
+  } catch {
+    /* memoria non disponibile: la sessione dura finché la pagina è aperta */
+  }
+}
+
+// ---------- flusso di login ----------
+
+export async function avviaLogin(): Promise<void> {
+  const verifier = casuale(48)
+  const state = casuale(16)
+  sessionStorage.setItem(CHIAVE_PKCE, JSON.stringify({ verifier, state }))
+
+  const url = new URL(AUTHORIZE_URL)
+  url.search = new URLSearchParams({
+    response_type: 'code',
+    redirect_uri: CALLBACK_URL,
+    client_id: CLIENT_ID,
+    scope: SCOPES.join(' '),
+    code_challenge: await sha256(verifier),
+    code_challenge_method: 'S256',
+    state,
+  }).toString()
+  window.location.assign(url.toString())
+}
+
+let callbackInCorso: Promise<Sessione> | null = null
+
+// Chiamata sulla pagina /callback dopo il ritorno da CCP.
+export function completaLogin(): Promise<Sessione> {
+  // In sviluppo React esegue gli effetti due volte: il codice vale una volta sola.
+  if (!callbackInCorso) callbackInCorso = scambiaCodice()
+  return callbackInCorso
+}
+
+async function scambiaCodice(): Promise<Sessione> {
+  const q = new URLSearchParams(window.location.search)
+  const code = q.get('code')
+  const state = q.get('state')
+  const salvato = sessionStorage.getItem(CHIAVE_PKCE)
+  sessionStorage.removeItem(CHIAVE_PKCE)
+
+  if (!code || !salvato) throw new Error('Login non completato: riprova.')
+  const { verifier, state: atteso } = JSON.parse(salvato)
+  if (state !== atteso) throw new Error('Login non valido (state diverso): riprova.')
+
+  const t = await chiediToken({
+    grant_type: 'authorization_code',
+    code,
+    code_verifier: verifier,
+  })
+  const s = sessioneDaToken(t)
+  salvaSessione(s)
+  return s
+}
+
+let rinnovoInCorso: Promise<Sessione> | null = null
+
+// Restituisce un token valido, rinnovandolo se scade entro un minuto.
+export async function tokenValido(): Promise<Sessione> {
+  const s = leggiSessione()
+  if (!s) throw new Error('Non sei collegato.')
+  if (s.scadenza - Date.now() > 60_000) return s
+
+  if (!rinnovoInCorso) {
+    rinnovoInCorso = chiediToken({ grant_type: 'refresh_token', refresh_token: s.refreshToken })
+      .then((t) => {
+        const nuova = sessioneDaToken(t)
+        salvaSessione(nuova)
+        return nuova
+      })
+      .catch((e) => {
+        salvaSessione(null)
+        throw e
+      })
+      .finally(() => {
+        rinnovoInCorso = null
+      })
+  }
+  return rinnovoInCorso
+}
+
+export async function esci(): Promise<void> {
+  const s = leggiSessione()
+  salvaSessione(null)
+  if (s) {
+    // Revoca il permesso presso CCP; se non riesce, la sessione locale è già cancellata.
+    await fetch(REVOKE_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        token_type_hint: 'refresh_token',
+        token: s.refreshToken,
+        client_id: CLIENT_ID,
+      }),
+    }).catch(() => {})
+  }
+}

@@ -1,121 +1,124 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { useEffect, useState } from 'react'
 import './App.css'
+import {
+  avviaLogin,
+  clientIdPresente,
+  completaLogin,
+  esci,
+  leggiSessione,
+  type Sessione,
+} from './lib/eveAuth'
+import { esiGet, formattaIsk, ritratto } from './lib/esi'
 
 function App() {
-  const [count, setCount] = useState(0)
+  const [sessione, setSessione] = useState<Sessione | null>(() => leggiSessione())
+  const [errore, setErrore] = useState<string | null>(null)
+  const [inCorso, setInCorso] = useState(window.location.pathname === '/callback')
+
+  // Ritorno dal login di CCP
+  useEffect(() => {
+    if (window.location.pathname !== '/callback') return
+    completaLogin()
+      .then(setSessione)
+      .catch((e: Error) => setErrore(e.message))
+      .finally(() => {
+        window.history.replaceState(null, '', '/')
+        setInCorso(false)
+      })
+  }, [])
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
+    <div className="app">
+      <header className="testata">
+        <h1>
+          Trader <span>Assistant</span>
+        </h1>
+        {sessione && (
+          <button
+            onClick={async () => {
+              await esci()
+              setSessione(null)
+            }}
+          >
+            Esci
+          </button>
+        )}
+      </header>
+
+      {inCorso ? (
+        <div className="pannello benvenuto">
+          <p>Collegamento con EVE in corso…</p>
         </div>
+      ) : sessione ? (
+        <Personaggio sessione={sessione} />
+      ) : (
+        <Benvenuto />
+      )}
+
+      {errore && (
+        <div className="errore" role="alert">
+          {errore}
+        </div>
+      )}
+
+      <p className="nota">
+        Strumento non ufficiale. Legge i tuoi dati tramite l'API di CCP e non compra né vende al
+        posto tuo.
+      </p>
+    </div>
+  )
+}
+
+function Benvenuto() {
+  if (!clientIdPresente()) {
+    return (
+      <div className="pannello benvenuto">
+        <p>
+          Manca il Client ID: inseriscilo nel file <code>.env.local</code> e riavvia il programma.
+        </p>
+      </div>
+    )
+  }
+  return (
+    <div className="pannello benvenuto">
+      <p>
+        Collega il tuo personaggio per vedere ordini, portafoglio e profitti.
+        <br />
+        Il login avviene sul sito ufficiale di CCP: la tua password non passa da qui.
+      </p>
+      <button className="primario" onClick={() => avviaLogin()}>
+        Entra con EVE Online
+      </button>
+    </div>
+  )
+}
+
+function Personaggio({ sessione }: { sessione: Sessione }) {
+  const [saldo, setSaldo] = useState<number | null>(null)
+  const [errore, setErrore] = useState<string | null>(null)
+
+  useEffect(() => {
+    esiGet<number>(`/characters/${sessione.characterId}/wallet`, true)
+      .then(setSaldo)
+      .catch((e: Error) => setErrore(e.message))
+  }, [sessione.characterId])
+
+  return (
+    <div className="pannello">
+      <div className="personaggio">
+        <img src={ritratto(sessione.characterId)} alt={`Ritratto di ${sessione.characterName}`} />
         <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
+          <h2>{sessione.characterName}</h2>
+          <div className="etichetta">Portafoglio</div>
+          <div className="isk">{saldo === null ? '…' : formattaIsk(saldo)}</div>
         </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
+      </div>
+      {errore && (
+        <div className="errore" role="alert">
+          {errore}
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+      )}
+    </div>
   )
 }
 
