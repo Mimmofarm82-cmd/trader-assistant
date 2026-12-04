@@ -35,6 +35,7 @@ export interface Luogo {
 
 export interface MerceFerma {
   typeId: number
+  luogoId: number
   nome: string
   quantita: number
   luogo: string
@@ -131,7 +132,7 @@ export async function caricaMagazzino(characterId: number, hub: Hub): Promise<Ma
 
     if (a.is_singleton || MONTATO.test(a.location_flag) || inVendita.has(a.type_id) || !(subito || ordine)) continue
     const k = `${a.type_id}:${l}`
-    const f = ferma.get(k) ?? { typeId: a.type_id, nome: nomiO.get(a.type_id) ?? String(a.type_id), quantita: 0, luogo: luogo.nome, nelHub: luogo.nelHub, subito: 0, ordine: 0 }
+    const f = ferma.get(k) ?? { typeId: a.type_id, luogoId: l, nome: nomiO.get(a.type_id) ?? String(a.type_id), quantita: 0, luogo: luogo.nome, nelHub: luogo.nelHub, subito: 0, ordine: 0 }
     f.quantita += a.quantity
     f.subito += subito
     f.ordine += ordine

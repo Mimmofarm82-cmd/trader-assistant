@@ -4,6 +4,7 @@ import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { locale, t, tx } from './lib/lingua'
 import { apriNelGioco } from './lib/mercato'
+import Rotta from './Rotta'
 import { testoPerIlGioco } from './lib/prezzi'
 import { tasseDelPersonaggio, type Tasse } from './lib/tasse'
 import { registraUso } from './lib/traguardi'
@@ -212,12 +213,24 @@ export default function Trasporto({ characterId, saldo }: { characterId: number;
         </div>
       )}
 
-      {risultato && <Risultato r={risultato} da={da.nome} a={a.nome} />}
+      {risultato && <Risultato r={risultato} da={da.nome} a={a.nome} daStazione={da.stazione} aStazione={a.stazione} />}
     </section>
   )
 }
 
-function Risultato({ r, da, a }: { r: RisultatoTrasporto; da: string; a: string }) {
+function Risultato({
+  r,
+  da,
+  a,
+  daStazione,
+  aStazione,
+}: {
+  r: RisultatoTrasporto
+  da: string
+  a: string
+  daStazione: number
+  aStazione: number
+}) {
   const salti = r.rotta?.salti ?? 0
   const c = r.carico
   return (
@@ -247,6 +260,10 @@ function Risultato({ r, da, a }: { r: RisultatoTrasporto; da: string; a: string 
               )}
             </p>
           )}
+          <div className="azioni">
+            <Rotta destinazione={daStazione} nome={da} />
+            <Rotta destinazione={aStazione} nome={a} />
+          </div>
         </div>
       )}
 

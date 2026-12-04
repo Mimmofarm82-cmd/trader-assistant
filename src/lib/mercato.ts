@@ -189,3 +189,14 @@ const ordineStato: Record<StatoOrdine, number> = { superato: 0, sconosciuto: 1, 
 export async function apriNelGioco(typeId: number): Promise<void> {
   await esiPost(`/ui/openwindow/marketdetails?type_id=${typeId}`, undefined, true)
 }
+
+export const PERMESSO_ROTTA = 'esi-ui.write_waypoint.v1'
+
+/** Imposta nel client di EVE la rotta fino a una stazione, struttura o sistema (permesso esi-ui.write_waypoint). */
+export async function impostaRotta(destinazione: number): Promise<void> {
+  await esiPost(
+    `/ui/autopilot/waypoint?destination_id=${destinazione}&add_to_beginning=false&clear_other_waypoints=true`,
+    undefined,
+    true,
+  )
+}

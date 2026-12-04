@@ -6,6 +6,7 @@ import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { t } from './lib/lingua'
 import { caricaMagazzino, type Magazzino as Dati } from './lib/magazzino'
 import { apriNelGioco } from './lib/mercato'
+import Rotta from './Rotta'
 
 export default function Magazzino({ characterId }: { characterId: number }) {
   const imp = useImpostazioni()
@@ -142,6 +143,8 @@ export default function Magazzino({ characterId }: { characterId: number }) {
                       </div>
                       <div className="azioni">
                         <button onClick={() => apri(f.typeId)}>{t('Apri nel gioco')}</button>
+                        {f.luogoId >= 30_000_000 && <Rotta destinazione={f.luogoId} nome={f.luogo} />}
+                        {!f.nelHub && <Rotta destinazione={hub.stazione} nome={hub.nome} />}
                       </div>
                     </div>
                   </li>
