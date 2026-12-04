@@ -98,7 +98,7 @@ export default function Profitti({ characterId, attiva }: { characterId: number;
 
           <p className="tenue piccolo">
             {t(
-              "Previsioni salvate per la taratura automatica: {n}. Ogni volta che copi il prezzo d'acquisto di un'occasione, il programma ricorda cosa aveva previsto; tra qualche settimana le confronteremo con i tuoi guadagni veri.",
+              'Previsioni salvate: {n}. Il confronto con i tuoi guadagni veri è in Risultati → Statistiche.',
               { n: leggiPrevisioni().length },
             )}
           </p>

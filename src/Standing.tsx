@@ -110,7 +110,7 @@ function Guadagno({ dati, hub }: { dati: Dati; hub: (typeof HUB)[number] }) {
       {ordinato > 0 ? (
         <p>
           {t(
-            'Con i tuoi ordini degli ultimi 30 giorni a {hub}, un punto di standing in più con {corp} ti fa risparmiare circa {isk_corp} ISK al mese; con {fazione} circa {isk_fazione} ISK.',
+            'Con le commissioni che hai pagato negli ultimi 30 giorni, se fai trading a {hub} un punto di standing in più con {corp} ti fa risparmiare circa {isk_corp} ISK al mese; con {fazione} circa {isk_fazione} ISK.',
             {
               hub: hub.nome,
               corp: hub.corp.nome,

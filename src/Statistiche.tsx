@@ -7,6 +7,7 @@ import {
   iconaOggetto,
 } from './lib/esi'
 import { esportaCompravendite, esportaGiorni } from './lib/esporta'
+import PrevisioniRealta from './PrevisioniRealta'
 import { locale, t } from './lib/lingua'
 import { caricaStatistiche, type Settimana, type StatOggetto, type Statistiche as Dati } from './lib/statistiche'
 
@@ -75,6 +76,7 @@ export default function Statistiche({ characterId, attiva }: { characterId: numb
           <CostiPagati c={dati.costi} settimane={dati.andamento.settimane} />
           <Oggetti migliori={dati.migliori} peggiori={dati.peggiori} />
           <Ordini d={dati} />
+          <PrevisioniRealta characterId={characterId} attiva={attiva} />
           <Esporta characterId={characterId} />
         </>
       )}
