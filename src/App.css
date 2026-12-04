@@ -1596,3 +1596,16 @@ select.lingua {
   align-items: center;
   gap: 4px 8px;
 }
+
+.divisione {
+  margin: 12px 0;
+}
+
+.divisione summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}

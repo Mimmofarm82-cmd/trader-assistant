@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { HUB, OBIETTIVI, PROFILI, RICERCA, type NomeProfilo, type Obiettivo } from './config'
 import { salvaPrevisione } from './lib/previsioni'
 import { calcolaPunteggio, valorePerObiettivo, type Punteggio } from './lib/punteggio'
+import Divisione from './Divisione'
 import Grafico from './Grafico'
 import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { locale, t, tx } from './lib/lingua'
@@ -290,6 +291,8 @@ export default function Occasioni({
       {visibili?.length === 0 && (
         <p className="tenue">{t('Nessuna occasione con questi filtri. Prova ad alzare il budget.')}</p>
       )}
+
+      {visibili && visibili.length > 0 && <Divisione characterId={characterId} saldo={saldo} occasioni={visibili} />}
 
       <ol className="elenco">
         {visibili?.map(({ o, p }, i) => (
