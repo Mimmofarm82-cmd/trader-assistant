@@ -109,9 +109,18 @@ export async function cercaOccasioni(
       const storia = await esiGet<{ date: string; volume: number }[]>(
         `/markets/${hub.regione}/history?type_id=${k.typeId}`,
       )
-      const ultimi = storia.slice(-30)
-      const volume = ultimi.reduce((s, g) => s + g.volume, 0) / 30
-      if (volume >= RICERCA.volumeMinimoGiornaliero) {
+      const giorno = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)
+      const ultimi30 = storia.filter((g) => g.date >= giorno(30))
+      const ultimi7 = storia.filter((g) => g.date >= giorno(7))
+      // Scambiato quasi ogni giorno e da abbastanza tempo: niente fiammate da evento.
+      const costante = ultimi30.length >= RICERCA.giorniAttiviMinimi
+      const vecchio = storia.length > 0 && storia[0].date <= giorno(RICERCA.storiaMinimaGiorni)
+      // Volume prudente: il più basso tra media a 7 e a 30 giorni (scarta i picchi passati).
+      const volume = Math.min(
+        ultimi30.reduce((s, g) => s + g.volume, 0) / 30,
+        ultimi7.reduce((s, g) => s + g.volume, 0) / 7,
+      )
+      if (costante && vecchio && volume >= RICERCA.volumeMinimoGiornaliero) {
         const pezzi = Math.floor(Math.min(volume * RICERCA.quotaMercato, budget / k.acquisto))
         if (pezzi >= 1) {
           risultati.push({
@@ -138,12 +147,17 @@ export async function cercaOccasioni(
       avanza(`3/4 · Vendite reali: ${controllati}/${candidati.length} oggetti controllati`)
   })
 
-  const migliori = risultati
-    .sort((a, b) => b.profittoGiornaliero - a.profittoGiornaliero)
-    .slice(0, RICERCA.quanti)
+  // 5. Solo prodotti normali del mercato: niente SKIN, oggetti da evento o legacy
+  avanza('4/4 · Escludo oggetti da evento e legacy…')
+  risultati.sort((a, b) => b.profittoGiornaliero - a.profittoGiornaliero)
+  const migliori: Occasione[] = []
+  for (let i = 0; i < risultati.length && migliori.length < RICERCA.riserva; i += 12) {
+    const blocco = risultati.slice(i, i + 12)
+    const ok = await Promise.all(blocco.map((o) => prodottoNormale(o.typeId)))
+    blocco.forEach((o, j) => ok[j] && migliori.length < RICERCA.riserva && migliori.push(o))
+  }
 
-  // 5. Nomi
-  avanza('4/4 · Nomi degli oggetti…')
+  // 6. Nomi
   if (migliori.length) {
     const nomi = await esiPost<{ id: number; name: string }[]>(
       '/universe/names',
@@ -154,4 +168,39 @@ export async function cercaOccasioni(
 
   cache.set(chiave, { quando: Date.now(), dati: migliori })
   return migliori
+}
+
+// ---------- gruppi di mercato ----------
+
+const percorsiGruppi = new Map<number, Promise<string[]>>()
+
+/** Il percorso di un gruppo di mercato, es. ["Ship Equipment", "Hull & Armor", …]. */
+function percorsoGruppo(id: number): Promise<string[]> {
+  let p = percorsiGruppi.get(id)
+  if (!p) {
+    p = esiGet<{ name: string; parent_group_id?: number }>(`/markets/groups/${id}`).then(
+      async (g) => [...(g.parent_group_id ? await percorsoGruppo(g.parent_group_id) : []), g.name],
+    )
+    percorsiGruppi.set(id, p)
+  }
+  return p
+}
+
+const esitiProdotti = new Map<number, boolean>()
+
+async function prodottoNormale(typeId: number): Promise<boolean> {
+  const noto = esitiProdotti.get(typeId)
+  if (noto !== undefined) return noto
+  let esito = false
+  try {
+    const t = await esiGet<{ published: boolean; market_group_id?: number }>(`/universe/types/${typeId}`)
+    if (t.published && t.market_group_id) {
+      const percorso = await percorsoGruppo(t.market_group_id)
+      esito = !percorso.some((nome) => RICERCA.gruppiEsclusi.includes(nome))
+    }
+  } catch {
+    esito = false
+  }
+  esitiProdotti.set(typeId, esito)
+  return esito
 }

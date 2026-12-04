@@ -3,6 +3,7 @@ import { HUB, RICERCA } from './config'
 import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { apriNelGioco } from './lib/mercato'
 import { cercaOccasioni, type Occasione } from './lib/occasioni'
+import { leggiNascosti, salvaNascosti } from './lib/nascosti'
 import { mmss, useAdesso } from './lib/orologio'
 import { testoPerIlGioco } from './lib/prezzi'
 import { tasseDelPersonaggio, type Tasse } from './lib/tasse'
@@ -26,6 +27,18 @@ export default function Occasioni({
   const [occasioni, setOccasioni] = useState<Occasione[] | null>(null)
   const [avanzamento, setAvanzamento] = useState<string | null>(null)
   const [errore, setErrore] = useState<string | null>(null)
+  const [nascosti, setNascosti] = useState<number[]>(() => leggiNascosti())
+
+  const nascondi = (typeId: number) => {
+    const nuovi = [...nascosti, typeId]
+    setNascosti(nuovi)
+    salvaNascosti(nuovi)
+  }
+  const mostraTutti = () => {
+    setNascosti([])
+    salvaNascosti([])
+  }
+  const visibili = occasioni?.filter((o) => !nascosti.includes(o.typeId)).slice(0, RICERCA.quanti)
 
   useEffect(() => {
     tasseDelPersonaggio(characterId)
@@ -82,7 +95,8 @@ export default function Occasioni({
       <p className="tenue">
         Station trading: compri con un ordine di acquisto e rivendi con un ordine di vendita nella
         stessa stazione. Ti mostro i {RICERCA.quanti} oggetti con il profitto giornaliero stimato più
-        alto.
+        alto, solo prodotti normali del mercato scambiati ogni giorno: niente SKIN, oggetti da evento
+        o legacy.
       </p>
 
       <div className="filtri">
@@ -167,15 +181,26 @@ export default function Occasioni({
         </div>
       )}
 
-      {occasioni?.length === 0 && (
+      {visibili?.length === 0 && (
         <p className="tenue">Nessuna occasione con questi filtri. Prova ad alzare il budget.</p>
       )}
 
       <ol className="elenco">
-        {occasioni?.map((o, i) => <Scheda key={o.typeId} o={o} posizione={i + 1} />)}
+        {visibili?.map((o, i) => (
+          <Scheda key={o.typeId} o={o} posizione={i + 1} onNascondi={() => nascondi(o.typeId)} />
+        ))}
       </ol>
 
-      {occasioni && occasioni.length > 0 && (
+      {nascosti.length > 0 && (
+        <p className="tenue piccolo">
+          Oggetti che hai nascosto: {nascosti.length}.{' '}
+          <button className="collegamento" onClick={mostraTutti}>
+            Mostrali di nuovo
+          </button>
+        </p>
+      )}
+
+      {visibili && visibili.length > 0 && (
         <p className="tenue piccolo">
           Stime basate sui prezzi attuali e sulle vendite medie degli ultimi 30 giorni; il «pezzi al
           giorno» presume che tu riesca a prenderti il {percentuale(RICERCA.quotaMercato)} del
@@ -187,7 +212,15 @@ export default function Occasioni({
   )
 }
 
-function Scheda({ o, posizione }: { o: Occasione; posizione: number }) {
+function Scheda({
+  o,
+  posizione,
+  onNascondi,
+}: {
+  o: Occasione
+  posizione: number
+  onNascondi: () => void
+}) {
   const [messaggio, setMessaggio] = useState<string | null>(null)
   const avvisa = (t: string) => {
     setMessaggio(t)
@@ -246,6 +279,9 @@ function Scheda({ o, posizione }: { o: Occasione; posizione: number }) {
             Copia prezzo acquisto
           </button>
           <button onClick={() => copia(o.prezzoVendita, 'vendita')}>Copia prezzo vendita</button>
+          <button className="nascondi" onClick={onNascondi} title="Non mostrarmi più questo oggetto">
+            Nascondi
+          </button>
         </div>
         {messaggio && (
           <div className="messaggio" role="status">

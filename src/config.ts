@@ -37,8 +37,16 @@ export const RICERCA = {
   margineMassimo: 0.6, // sopra il 60% di solito è un prezzo-trappola o un mercato morto
   ordiniMinimiPerLato: 3, // servono acquirenti e venditori attivi
   volumeMinimoGiornaliero: 20, // pezzi al giorno, media 30 giorni
-  candidatiDaVerificare: 200, // quanti oggetti controllare con lo storico vendite
+  candidatiDaVerificare: 300, // quanti oggetti controllare con lo storico vendite
   quanti: 10,
+  riserva: 30, // ne preparo di più, così se ne nascondi uno sale il successivo
+
+  // Filtri contro gli oggetti da evento, legacy o fuori produzione
+  giorniAttiviMinimi: 25, // scambiato in almeno 25 degli ultimi 30 giorni
+  storiaMinimaGiorni: 60, // sul mercato da almeno 2 mesi (niente novità da evento)
+  // Rami del mercato esclusi (nome di un gruppo in qualsiasi punto del percorso).
+  // «Trade Goods» contiene soprattutto merci da evento, missioni e oggetti legacy.
+  gruppiEsclusi: ['Special Edition Assets', 'Apparel', 'Ship SKINs', 'Personalization', 'Trade Goods'],
   // Ogni quanto rifare la ricerca da sola. I prezzi di CCP cambiano ogni 5 minuti,
   // il riassunto di Fuzzwork più lentamente: 10 minuti è un buon compromesso.
   aggiornaOgniMinuti: 10,

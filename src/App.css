@@ -588,3 +588,18 @@ kbd {
   background: var(--accento);
   transition: width 1s linear;
 }
+
+button.nascondi {
+  margin-left: auto;
+  color: var(--tenue);
+  border-style: dashed;
+}
+
+button.collegamento {
+  min-height: 44px;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: var(--accento);
+  text-decoration: underline;
+}
