@@ -25,9 +25,9 @@ export interface Impostazioni {
   modoVendita: ModoVendita
   // Schede: il programma riapre dove eri rimasto
   gruppo: Gruppo
-  schedaAffari: 'stazione' | 'trasporto' | 'preferiti'
+  schedaAffari: 'stazione' | 'trasporto' | 'preferiti' | 'contratti' | 'guida'
   schedaRisultati: 'profitti' | 'statistiche' | 'traguardi'
-  schedaIndustria: 'classifica' | 'calcolatore' | 'minerale'
+  schedaIndustria: 'classifica' | 'calcolatore' | 'minerale' | 'lavori'
   schedaPersonaggio: 'base' | 'piano' | 'magazzino'
   attivitaSkill: Attivita // «Piano skill»: cosa vuoi fare nel gioco
   // Scheda «Industria»

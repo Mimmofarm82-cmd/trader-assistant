@@ -1636,3 +1636,48 @@ select.lingua {
 .bentornato-cose li {
   list-style: none;
 }
+
+/* ---------- lavori di industria e contratti ---------- */
+.contratti .preferito {
+  grid-template-columns: 1fr;
+}
+
+.preferito.da-sistemare {
+  border-color: var(--errore);
+}
+
+.lavori .barra.sottile {
+  margin: 2px 0;
+}
+
+/* ---------- guida per chi inizia ---------- */
+.guida-passi {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+  display: grid;
+  gap: 10px;
+}
+
+.guida-passi > li h3 {
+  margin: 0;
+}
+
+.guida-passi > li.prossimo {
+  border-color: var(--accento);
+}
+
+.guida-passi > li.fatto {
+  opacity: 0.75;
+}
+
+.guida-passi p {
+  margin: 6px 0;
+}
+
+.guida-errori {
+  margin: 6px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}

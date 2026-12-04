@@ -23,6 +23,9 @@ import Statistiche from './Statistiche'
 import Traguardi from './Traguardi'
 import Trasporto from './Trasporto'
 import Industria from './Industria'
+import Contratti from './Contratti'
+import Guida from './Guida'
+import Lavori from './Lavori'
 import { cambiaImpostazioni, useImpostazioni, type Gruppo, type Impostazioni } from './lib/impostazioni'
 import { altriPersonaggi, cambiaPersonaggio, parcheggia, riprendi } from './lib/personaggi'
 
@@ -264,6 +267,8 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
             { id: 'stazione', etichetta: t('Nella stazione') },
             { id: 'trasporto', etichetta: t('Trasporto') },
             { id: 'preferiti', etichetta: t('Preferiti') },
+            { id: 'contratti', etichetta: t('Contratti') },
+            { id: 'guida', etichetta: t('Guida') },
           ]}
           attiva={imp.schedaAffari}
           scegli={(id) => cambiaImpostazioni({ schedaAffari: id as Impostazioni['schedaAffari'] })}
@@ -276,6 +281,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
             { id: 'classifica', etichetta: t('Cosa costruire') },
             { id: 'calcolatore', etichetta: t('Calcolatore') },
             { id: 'minerale', etichetta: t('Minerale') },
+            { id: 'lavori', etichetta: t('Lavori in corso') },
           ]}
           attiva={imp.schedaIndustria}
           scegli={(id) => cambiaImpostazioni({ schedaIndustria: id as Impostazioni['schedaIndustria'] })}
@@ -318,9 +324,13 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
         characterId={sessione.characterId}
         attiva={gruppo === 'affari' && imp.schedaAffari === 'preferiti'}
       />
+      {gruppo === 'affari' && imp.schedaAffari === 'contratti' && <Contratti characterId={sessione.characterId} />}
+      {gruppo === 'affari' && imp.schedaAffari === 'guida' && <Guida />}
       <div hidden={gruppo !== 'industria'}>
         <Industria characterId={sessione.characterId} saldo={saldo} />
       </div>
+      {/* Sempre montata: avvisa quando un lavoro di industria finisce, anche da un'altra scheda */}
+      <Lavori characterId={sessione.characterId} attiva={gruppo === 'industria' && imp.schedaIndustria === 'lavori'} />
       <div hidden={gruppo !== 'ordini'}>
         <Ordini characterId={sessione.characterId} attiva={gruppo === 'ordini'} onDaFare={setDaFare} />
       </div>
