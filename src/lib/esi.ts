@@ -1,5 +1,6 @@
 // Chiamate all'API ufficiale di CCP (ESI).
 import { tokenValido } from './eveAuth'
+import { locale, t } from './lingua'
 
 const BASE = 'https://esi.evetech.net'
 const COMPATIBILITY_DATE = '2025-08-26'
@@ -14,7 +15,7 @@ async function intestazioni(conLogin: boolean): Promise<Record<string, string>> 
 }
 
 async function controlla(r: Response, percorso: string) {
-  if (!r.ok) throw new Error(`ESI ha risposto ${r.status} per ${percorso}`)
+  if (!r.ok) throw new Error(t('ESI ha risposto {stato} per {percorso}', { stato: r.status, percorso }))
 }
 
 export async function esiGet<T>(percorso: string, conLogin = false): Promise<T> {
@@ -60,8 +61,16 @@ export function iconaOggetto(typeId: number, size = 64): string {
   return `https://images.evetech.net/types/${typeId}/icon?size=${size}`
 }
 
-const fmtIsk = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const fmtIsk = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export const formattaIsk = (n: number) => fmtIsk.format(n) + ' ISK'
 
-const fmtNum = new Intl.NumberFormat('it-IT')
+const fmtNum = new Intl.NumberFormat(locale)
+
+/** Numero breve: 1,2 Mln (italiano) o 1.2M (inglese). */
+const fmtBreve = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 2 })
+export const formattaBreve = (n: number) => fmtBreve.format(n)
+
+/** Data in formato locale, da una data ISO completa o da AAAA-MM-GG. */
+export const formattaData = (iso: string) =>
+  new Date(iso.length === 10 ? iso + 'T12:00:00Z' : iso).toLocaleDateString(locale)
 export const formattaNumero = (n: number) => fmtNum.format(n)

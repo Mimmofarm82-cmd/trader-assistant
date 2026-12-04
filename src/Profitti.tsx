@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
+import { formattaData } from './lib/esi'
+import { t } from './lib/lingua'
 import { leggiPrevisioni } from './lib/previsioni'
 import { calcolaProfitti, type Riepilogo } from './lib/profitti'
 
 const PERIODI: { etichetta: string; giorni: number | null }[] = [
-  { etichetta: '24 ore', giorni: 1 },
-  { etichetta: '7 giorni', giorni: 7 },
-  { etichetta: '30 giorni', giorni: 30 },
-  { etichetta: 'Tutto', giorni: null },
+  { etichetta: t('24 ore'), giorni: 1 },
+  { etichetta: t('7 giorni'), giorni: 7 },
+  { etichetta: t('30 giorni'), giorni: 30 },
+  { etichetta: t('Tutto'), giorni: null },
 ]
 
 export default function Profitti({ characterId, attiva }: { characterId: number; attiva: boolean }) {
@@ -38,13 +40,13 @@ export default function Profitti({ characterId, attiva }: { characterId: number;
   return (
     <section className="profitti">
       <div className="ordini-testata">
-        <h2>Profitti</h2>
+        <h2>{t('Profitti')}</h2>
         <button onClick={carica} disabled={caricamento}>
-          {caricamento ? 'Calcolo…' : 'Aggiorna'}
+          {caricamento ? t('Calcolo…') : t('Aggiorna')}
         </button>
       </div>
 
-      <div className="schede piccole" role="tablist" aria-label="Periodo">
+      <div className="schede piccole" role="tablist" aria-label={t('Periodo')}>
         {PERIODI.map((p, i) => (
           <button
             key={p.etichetta}
@@ -68,36 +70,41 @@ export default function Profitti({ characterId, attiva }: { characterId: number;
         <>
           <div className="riepilogo">
             <div className="riquadro">
-              <div className="etichetta">Profitto netto</div>
+              <div className="etichetta">{t('Profitto netto')}</div>
               <div className={`valore isk-piccolo ${segno(dati.profittoNetto)}`}>
                 {formattaIsk(dati.profittoNetto)}
               </div>
             </div>
             <div className="riquadro">
-              <div className="etichetta">Venduto</div>
+              <div className="etichetta">{t('Venduto')}</div>
               <div className="valore isk-piccolo">{formattaIsk(dati.incasso)}</div>
             </div>
             <div className="riquadro">
-              <div className="etichetta">Comprato</div>
+              <div className="etichetta">{t('Comprato')}</div>
               <div className="valore isk-piccolo">{formattaIsk(dati.spesa)}</div>
             </div>
           </div>
           <p className="tenue piccolo">
-            Profitto sulle vendite {formattaIsk(dati.profittoLordo)} − tasse di vendita{' '}
-            {formattaIsk(dati.tasse)} − commissioni broker {formattaIsk(dati.commissioni)}. Il costo
-            di ogni pezzo venduto è il prezzo medio a cui l'hai comprato.
-            {dati.daQuando &&
-              ` Storico salvato dal ${new Date(dati.daQuando).toLocaleDateString('it-IT')}.`}
+            {t(
+              "Profitto sulle vendite {lordo} − tasse di vendita {tasse} − commissioni broker {commissioni}. Il costo di ogni pezzo venduto è il prezzo medio a cui l'hai comprato.",
+              {
+                lordo: formattaIsk(dati.profittoLordo),
+                tasse: formattaIsk(dati.tasse),
+                commissioni: formattaIsk(dati.commissioni),
+              },
+            )}
+            {dati.daQuando && ' ' + t('Storico salvato dal {data}.', { data: formattaData(dati.daQuando) })}
           </p>
 
           <p className="tenue piccolo">
-            Previsioni salvate per la taratura automatica: {leggiPrevisioni().length}. Ogni volta che
-            copi il prezzo d'acquisto di un'occasione, il programma ricorda cosa aveva previsto; tra
-            qualche settimana le confronteremo con i tuoi guadagni veri.
+            {t(
+              "Previsioni salvate per la taratura automatica: {n}. Ogni volta che copi il prezzo d'acquisto di un'occasione, il programma ricorda cosa aveva previsto; tra qualche settimana le confronteremo con i tuoi guadagni veri.",
+              { n: leggiPrevisioni().length },
+            )}
           </p>
 
           {dati.righe.length === 0 && (
-            <p className="tenue">Nessuna compravendita in questo periodo.</p>
+            <p className="tenue">{t('Nessuna compravendita in questo periodo.')}</p>
           )}
 
           <ul className="elenco">
@@ -108,15 +115,18 @@ export default function Profitti({ characterId, attiva }: { characterId: number;
                   <strong className="nome">{r.nome}</strong>
                   <div className="ordine-riga dati">
                     <span>
-                      Comprati {formattaNumero(r.compratiPz)} pz · venduti {formattaNumero(r.vendutiPz)} pz
+                      {t('Comprati {comprati} pz · venduti {venduti} pz', {
+                        comprati: formattaNumero(r.compratiPz),
+                        venduti: formattaNumero(r.vendutiPz),
+                      })}
                     </span>
                     {r.profitto !== null ? (
                       <span className={`profitto-riga ${segno(r.profitto)}`}>
-                        {r.profitto >= 0 ? 'Guadagno' : 'Perdita'} {formattaIsk(r.profitto)}
+                        {r.profitto >= 0 ? t('Guadagno') : t('Perdita')} {formattaIsk(r.profitto)}
                       </span>
                     ) : (
                       <span className="tenue">
-                        {r.vendutiPz > 0 ? 'costo d’acquisto sconosciuto' : 'ancora da vendere'}
+                        {r.vendutiPz > 0 ? t('costo d’acquisto sconosciuto') : t('ancora da vendere')}
                       </span>
                     )}
                   </div>

@@ -2,6 +2,8 @@
 import { useEffect, useState } from 'react'
 import type { NomeProfilo, Obiettivo } from '../config'
 import { esiGet, esiPost } from './esi'
+import type { Lingua } from './lingua'
+import { t } from './lingua'
 
 export interface Impostazioni {
   base: { sistemaId: number; nome: string; regioneId: number; regioneNome: string } | null
@@ -11,6 +13,7 @@ export interface Impostazioni {
   profilo: NomeProfilo
   obiettivo: Obiettivo
   traguardoIsk: number | null // patrimonio da raggiungere (scheda «Traguardi»)
+  lingua?: Lingua // la legge e la cambia src/lib/lingua.ts
 }
 
 const CHIAVE = 'ta.impostazioni' // localStorage
@@ -65,7 +68,7 @@ export function useImpostazioni(): Impostazioni {
 export async function cercaSistema(nome: string): Promise<NonNullable<Impostazioni['base']>> {
   const r = await esiPost<{ systems?: { id: number; name: string }[] }>('/universe/ids', [nome.trim()])
   const s = r?.systems?.[0]
-  if (!s) throw new Error(`Non trovo il sistema «${nome}». Scrivi il nome esatto, es. Ardene.`)
+  if (!s) throw new Error(t('Non trovo il sistema «{nome}». Scrivi il nome esatto, es. Ardene.', { nome }))
   const sistema = await esiGet<{ constellation_id: number }>(`/universe/systems/${s.id}`)
   const cost = await esiGet<{ region_id: number }>(`/universe/constellations/${sistema.constellation_id}`)
   const reg = await esiGet<{ name: string }>(`/universe/regions/${cost.region_id}`)

@@ -1,5 +1,6 @@
 // I tuoi ordini e il confronto con i concorrenti nella stessa stazione.
 import { esiGet, esiGetTutte, esiPost } from './esi'
+import { t } from './lingua'
 import type { Modifica } from './modifiche'
 import { prezzoSopra, prezzoSotto } from './prezzi'
 
@@ -63,7 +64,7 @@ async function nomi(ids: number[]): Promise<void> {
       const s = await esiGet<{ name: string }>(`/universe/structures/${id}`, true)
       nomiCache.set(id, s.name)
     } catch {
-      nomiCache.set(id, `Struttura ${id}`)
+      nomiCache.set(id, t('Struttura {id}', { id }))
     }
   }
 }
@@ -166,8 +167,8 @@ export async function caricaOrdini(
       return {
         id: o.order_id,
         typeId: o.type_id,
-        nome: nomiCache.get(o.type_id) ?? `Oggetto ${o.type_id}`,
-        luogo: nomiCache.get(o.location_id) ?? `Luogo ${o.location_id}`,
+        nome: nomiCache.get(o.type_id) ?? t('Oggetto {id}', { id: o.type_id }),
+        luogo: nomiCache.get(o.location_id) ?? t('Luogo {id}', { id: o.location_id }),
         acquisto,
         prezzo,
         rimanenti: o.volume_remain,

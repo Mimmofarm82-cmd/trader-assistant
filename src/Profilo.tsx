@@ -3,6 +3,7 @@ import { HUB, SKILL } from './config'
 import { esiGet } from './lib/esi'
 import { cambiaImpostazioni, cercaSistema, salti, useImpostazioni } from './lib/impostazioni'
 import { attivaNotifiche, suonaAvviso } from './lib/avvisi'
+import { t, tx } from './lib/lingua'
 import {
   arriva,
   caricaSkill,
@@ -15,10 +16,10 @@ import {
 
 const descriviRaggio = (lv: number) => {
   const r = raggio(lv)
-  if (r < 0) return 'solo stando attraccato in stazione'
-  if (r === 0) return 'stesso sistema'
-  if (r === Infinity) return 'tutta la regione'
-  return `fino a ${r} salti`
+  if (r < 0) return t('solo stando attraccato in stazione')
+  if (r === 0) return t('stesso sistema')
+  if (r === Infinity) return t('tutta la regione')
+  return t('fino a {n} salti', { n: r })
 }
 
 /** Il livello minimo che serve per arrivare a una certa distanza. */
@@ -68,7 +69,7 @@ export default function Profilo({ characterId }: { characterId: number }) {
   const salvaBase = async () => {
     setErroreBase(null)
     if (!testoBase.trim()) {
-      setErroreBase('Scrivi il nome del sistema della tua base.')
+      setErroreBase(t('Scrivi il nome del sistema della tua base.'))
       document.getElementById('base')?.focus()
       return
     }
@@ -88,9 +89,9 @@ export default function Profilo({ characterId }: { characterId: number }) {
 
   const righe = skill
     ? [
-        { cosa: 'Comprare (ordini di acquisto)', id: SKILL.procurement, nome: 'Procurement' },
-        { cosa: 'Vendere (ordini di vendita)', id: SKILL.marketing, nome: 'Marketing' },
-        { cosa: 'Modificare i prezzi', id: SKILL.daytrading, nome: 'Daytrading' },
+        { cosa: t('Comprare (ordini di acquisto)'), id: SKILL.procurement, nome: 'Procurement' },
+        { cosa: t('Vendere (ordini di vendita)'), id: SKILL.marketing, nome: 'Marketing' },
+        { cosa: t('Modificare i prezzi'), id: SKILL.daytrading, nome: 'Daytrading' },
       ].map((r) => {
         const lv = livello(skill, r.id)
         const allenato = livelloAllenato(skill, r.id)
@@ -102,20 +103,20 @@ export default function Profilo({ characterId }: { characterId: number }) {
 
   return (
     <section className="profilo">
-      <h2>Base e skill</h2>
+      <h2>{t('Base e skill')}</h2>
 
       <div className="pannello blocco">
-        <h3>La tua base</h3>
+        <h3>{t('La tua base')}</h3>
         <div className="filtri">
           <label>
             <span className={`etichetta ${erroreBase ? 'da-correggere' : ''}`}>
-              Sistema solare della base {erroreBase && <em>da correggere</em>}
+              {t('Sistema solare della base')} {erroreBase && <em>{t('da correggere')}</em>}
             </span>
             <input
               id="base"
               name="base"
               value={testoBase}
-              placeholder="es. Ardene"
+              placeholder={t('es. Ardene')}
               aria-invalid={erroreBase ? true : undefined}
               onChange={(e) => {
                 setTestoBase(e.target.value)
@@ -125,7 +126,7 @@ export default function Profilo({ characterId }: { characterId: number }) {
             />
           </label>
           <button className="primario" onClick={salvaBase} disabled={salvataggio}>
-            {salvataggio ? 'Cerco…' : 'Salva'}
+            {salvataggio ? t('Cerco…') : t('Salva')}
           </button>
         </div>
         {erroreBase && (
@@ -135,14 +136,14 @@ export default function Profilo({ characterId }: { characterId: number }) {
         )}
         {imp.base && (
           <p className="tenue">
-            Base: <b>{imp.base.nome}</b> ({imp.base.regioneNome})
+            {tx('Base: {nome} ({regione})', { nome: <b>{imp.base.nome}</b>, regione: imp.base.regioneNome })}
           </p>
         )}
 
-        <h3>Hub preferito</h3>
+        <h3>{t('Hub preferito')}</h3>
         <div className="filtri">
           <label>
-            <span className="etichetta">Dove fai trading</span>
+            <span className="etichetta">{t('Dove fai trading')}</span>
             <select
               value={imp.hubIndice}
               onChange={(e) => cambiaImpostazioni({ hubIndice: Number(e.target.value) })}
@@ -156,27 +157,33 @@ export default function Profilo({ characterId }: { characterId: number }) {
           </label>
         </div>
         <p className="tenue piccolo">
-          Nella finestra «Select Station» del gioco scegli: <b>{hub.nomeStazione}</b>
+          {tx('Nella finestra «Select Station» del gioco scegli: {stazione}', {
+            stazione: <b>{hub.nomeStazione}</b>,
+          })}
         </p>
         {imp.base && distanza !== null && (
           <p>
-            Da {imp.base.nome} a {hub.nome}: <b>{distanza} salti</b>
-            {stessaRegione ? ', stessa regione' : ', regione diversa'}.
+            {tx('Da {base} a {hub}: {salti}', {
+              base: imp.base.nome,
+              hub: hub.nome,
+              salti: <b>{t('{n} salti', { n: distanza })}</b>,
+            })}
+            {stessaRegione ? t(', stessa regione') : t(', regione diversa')}.
           </p>
         )}
       </div>
 
       <div className="pannello blocco">
         <div className="ordini-testata">
-          <h3>Cosa puoi fare a distanza</h3>
+          <h3>{t('Cosa puoi fare a distanza')}</h3>
           <button onClick={rileggiSkill} disabled={rilettura}>
-            {rilettura ? 'Rileggo…' : 'Rileggi le skill'}
+            {rilettura ? t('Rileggo…') : t('Rileggi le skill')}
           </button>
         </div>
         <p className="tenue piccolo">
-          CCP aggiorna le skill per i programmi esterni con qualche minuto di ritardo.
+          {t('CCP aggiorna le skill per i programmi esterni con qualche minuto di ritardo.')}
         </p>
-        {!imp.base && <p className="tenue">Salva prima la tua base per vedere i controlli.</p>}
+        {!imp.base && <p className="tenue">{t('Salva prima la tua base per vedere i controlli.')}</p>}
         {errore && (
           <div className="errore" role="alert">
             {errore}
@@ -186,23 +193,36 @@ export default function Profilo({ characterId }: { characterId: number }) {
           {righe.map((r) => (
             <li key={r.id}>
               <span className={`esito ${r.ok === null ? '' : r.ok ? 'si' : 'no'}`}>
-                {r.ok === null ? '…' : r.ok ? '✔ Sì' : '✘ No'}
+                {r.ok === null ? '…' : r.ok ? '✔ ' + t('Sì') : '✘ ' + t('No')}
               </span>
               <div>
-                <b>{r.cosa}</b> a {hub.nome}
+                {tx('{cosa} a {hub}', { cosa: <b>{r.cosa}</b>, hub: hub.nome })}
                 <div className="tenue piccolo">
-                  {r.nome} livello {r.lv}: {descriviRaggio(r.lv)}.
+                  {t('{skill} livello {lv}: {raggio}.', { skill: r.nome, lv: r.lv, raggio: descriviRaggio(r.lv) })}
                   {r.ok === false &&
                     r.allenato <= r.lv &&
-                    (r.serve
-                      ? ` Ti serve ${r.nome} ${r.serve}, oppure devi volare a ${hub.nome}.`
-                      : ` Fuori regione non arrivi: devi volare a ${hub.nome}.`)}
+                    ' ' +
+                      (r.serve
+                        ? t('Ti serve {skill} {lv}, oppure devi volare a {hub}.', {
+                            skill: r.nome,
+                            lv: r.serve,
+                            hub: hub.nome,
+                          })
+                        : t('Fuori regione non arrivi: devi volare a {hub}.', { hub: hub.nome }))}
                 </div>
                 {r.allenato > r.lv && (
                   <div className="avviso-omega piccolo">
-                    Hai allenato {r.nome} {r.allenato}, ma il gioco te ne fa usare solo il livello{' '}
-                    {r.lv}: succede con un account <b>Alpha</b>, quando la skill (o quel livello)
-                    richiede <b>Omega</b>. Con Omega varrebbe {descriviRaggio(r.allenato)}.
+                    {tx(
+                      'Hai allenato {skill} {allenato}, ma il gioco te ne fa usare solo il livello {lv}: succede con un account {alpha}, quando la skill (o quel livello) richiede {omega}. Con Omega varrebbe {raggio}.',
+                      {
+                        skill: r.nome,
+                        allenato: r.allenato,
+                        lv: r.lv,
+                        alpha: <b>Alpha</b>,
+                        omega: <b>Omega</b>,
+                        raggio: descriviRaggio(r.allenato),
+                      },
+                    )}
                   </div>
                 )}
               </div>
@@ -212,7 +232,10 @@ export default function Profilo({ characterId }: { characterId: number }) {
 
         {massimi !== null && (
           <p>
-            Ordini attivi: <b>{ordiniAttivi ?? '…'}</b> su <b>{massimi}</b> possibili
+            {tx('Ordini attivi: {attivi} su {massimi} possibili', {
+              attivi: <b>{ordiniAttivi ?? '…'}</b>,
+              massimi: <b>{massimi}</b>,
+            })}
             <span className="tenue piccolo">
               {' '}
               (Trade {livello(skill!, SKILL.trade)}, Retail {livello(skill!, SKILL.retail)}, Wholesale{' '}
@@ -223,16 +246,16 @@ export default function Profilo({ characterId }: { characterId: number }) {
       </div>
 
       <div className="pannello blocco">
-        <h3>Avvisi quando vieni superato</h3>
+        <h3>{t('Avvisi quando vieni superato')}</h3>
         <label className="interruttore">
           <input
             type="checkbox"
             checked={imp.avvisoSonoro}
             onChange={(e) => cambiaImpostazioni({ avvisoSonoro: e.target.checked })}
           />
-          Suono
+          {t('Suono')}
         </label>
-        <button onClick={suonaAvviso}>Prova il suono</button>
+        <button onClick={suonaAvviso}>{t('Prova il suono')}</button>
         <label className="interruttore">
           <input
             type="checkbox"
@@ -241,13 +264,13 @@ export default function Profilo({ characterId }: { characterId: number }) {
               if (!e.target.checked) return cambiaImpostazioni({ notifiche: false })
               const ok = await attivaNotifiche()
               cambiaImpostazioni({ notifiche: ok })
-              if (!ok) setErrore('Il browser non ha dato il permesso per le notifiche.')
+              if (!ok) setErrore(t('Il browser non ha dato il permesso per le notifiche.'))
             }}
           />
-          Notifica di Windows (anche mentre guardi il gioco)
+          {t('Notifica di Windows (anche mentre guardi il gioco)')}
         </label>
         <p className="tenue piccolo">
-          Funzionano finché la pagina del programma resta aperta, anche in secondo piano.
+          {t('Funzionano finché la pagina del programma resta aperta, anche in secondo piano.')}
         </p>
       </div>
     </section>

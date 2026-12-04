@@ -4,7 +4,7 @@ Assistente di **station trading** per EVE Online, in italiano, **gratis per tutt
 Ti dice cosa conviene comprare e rivendere, ti avvisa quando un tuo ordine viene superato
 e calcola i tuoi profitti veri.
 
-*An Italian-language station trading assistant for EVE Online. Free, read-only, no bots.*
+*A station trading assistant for EVE Online, in Italian and English. Free, read-only, no bots.*
 
 ## Cosa fa
 - **Occasioni**: le 10 migliori occasioni di compravendita nell'hub che scegli (Jita, Amarr, Dodixie, Rens, Hek),
@@ -15,6 +15,7 @@ e calcola i tuoi profitti veri.
 - **Traguardi**: obiettivo di patrimonio, record e traguardi da sbloccare.
 - **Base e skill**: cosa puoi fare a distanza con le tue skill di trading.
 - Si installa sul telefono e sul computer come un'app.
+- In italiano e in inglese (scelta in alto a destra).
 
 ## Sicurezza
 - Il login avviene **sul sito ufficiale di CCP** (EVE SSO): la tua password non passa mai da qui.

@@ -1,11 +1,10 @@
+import { formattaBreve as breve } from './lib/esi'
+import { t } from './lib/lingua'
 import type { GiornoStorico } from './lib/rischi'
 
 const L = 300 // larghezza del disegno
 const A = 84 // altezza
 const MARGINE = 4
-
-const breve = (n: number) =>
-  new Intl.NumberFormat('it-IT', { notation: 'compact', maximumFractionDigits: 2 }).format(n)
 
 /** Mini-grafico di 30 giorni: prezzo medio (linea), volume (barre), i tuoi prezzi (tratteggio). */
 export default function Grafico({
@@ -30,9 +29,15 @@ export default function Grafico({
   const larghezzaBarra = Math.max(1, (L - 2 * MARGINE) / storia.length - 2)
 
   const linea = storia.map((g, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(g.media).toFixed(1)}`).join(' ')
-  const tendenza = variazione7 > 0.05 ? 'in salita' : variazione7 < -0.05 ? 'in calo' : 'stabile'
+  const tendenza = variazione7 > 0.05 ? 'in-salita' : variazione7 < -0.05 ? 'in-calo' : 'stabile'
+  const testoTendenza = { 'in-salita': t('in salita'), 'in-calo': t('in calo'), stabile: t('stabile') }[tendenza]
   const freccia = variazione7 > 0.05 ? '↗' : variazione7 < -0.05 ? '↘' : '→'
-  const descrizione = `Prezzo medio negli ultimi ${storia.length} giorni tra ${breve(Math.min(...storia.map((g) => g.media)))} e ${breve(Math.max(...storia.map((g) => g.media)))} ISK, ${tendenza}.`
+  const descrizione = t('Prezzo medio negli ultimi {giorni} giorni tra {min} e {max} ISK, {tendenza}.', {
+    giorni: storia.length,
+    min: breve(Math.min(...storia.map((g) => g.media))),
+    max: breve(Math.max(...storia.map((g) => g.media))),
+    tendenza: testoTendenza,
+  })
 
   return (
     <figure className="grafico">
@@ -55,20 +60,20 @@ export default function Grafico({
         <path d={linea} className="g-linea" />
       </svg>
       <figcaption className="piccolo">
-        <span className={`tendenza ${tendenza.replace(' ', '-')}`}>
-          {freccia} {tendenza}
+        <span className={`tendenza ${tendenza}`}>
+          {freccia} {testoTendenza}
         </span>
         <span className="legenda">
-          <i className="l-linea" /> media giornaliera
+          <i className="l-linea" /> {t('media giornaliera')}
         </span>
         <span className="legenda">
-          <i className="l-vendita" /> tua vendita
+          <i className="l-vendita" /> {t('tua vendita')}
         </span>
         <span className="legenda">
-          <i className="l-acquisto" /> tuo acquisto
+          <i className="l-acquisto" /> {t('tuo acquisto')}
         </span>
         <span className="legenda">
-          <i className="l-volume" /> volume
+          <i className="l-volume" /> {t('volume')}
         </span>
       </figcaption>
     </figure>

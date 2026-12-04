@@ -1042,3 +1042,20 @@ button.collegamento {
 .sostieni p {
   margin: 6px 0 10px;
 }
+
+/* ---------- scelta della lingua ---------- */
+.testata-azioni {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+select.lingua {
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--bordo);
+  background: var(--pannello);
+  color: var(--testo);
+  font: inherit;
+}

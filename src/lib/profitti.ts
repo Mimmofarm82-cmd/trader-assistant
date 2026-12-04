@@ -2,6 +2,7 @@
 // CCP conserva solo gli ultimi ~30 giorni: il programma le salva in questo browser,
 // così lo storico cresce a ogni visita.
 import { esiGet, esiPost } from './esi'
+import { t } from './lingua'
 
 export interface Transazione {
   transaction_id: number
@@ -130,7 +131,7 @@ export async function calcolaProfitti(characterId: number, giorni: number | null
       const n = await esiPost<{ id: number; name: string }[]>('/universe/names', ids.slice(i, i + 900))
       n.forEach((x) => nomi.set(x.id, x.name))
     }
-    righe.forEach((r) => (r.nome = nomi.get(r.typeId) ?? `Oggetto ${r.typeId}`))
+    righe.forEach((r) => (r.nome = nomi.get(r.typeId) ?? t('Oggetto {id}', { id: r.typeId })))
   }
 
   const nelPeriodo = registro.filter((v) => v.date >= limite)

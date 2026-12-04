@@ -3,6 +3,8 @@
 
 // Il programma è gratis per tutti; chi vuole può sostenerlo con ISK (regole CCP, Developer
 // License Agreement 4.4). PROVVISORIO: il personaggio che riceve le donazioni lo decide Domenico.
+import { t } from './lib/lingua'
+
 export const DONAZIONI = {
   personaggio: 'Don Mimmo Asteroide',
 }
@@ -114,18 +116,18 @@ export type NomeProfilo = 'prudente' | 'equilibrato' | 'aggressivo'
 
 export const PROFILI: Record<NomeProfilo, { etichetta: string; descrizione: string; pesi: Record<ChiaveFattore, number> }> = {
   prudente: {
-    etichetta: '🛡️ Prudente',
-    descrizione: 'Rischio basso, prezzi stabili, vendite veloci.',
+    etichetta: '🛡️ ' + t('Prudente'),
+    descrizione: t('Rischio basso, prezzi stabili, vendite veloci.'),
     pesi: { concorrenza: 1.3, merce: 1.5, calo: 1.6, bolla: 1.5, instabilita: 1.8, venditaCara: 1.5, acquistoLento: 1.2, stimaIncerta: 1.5 },
   },
   equilibrato: {
-    etichetta: '⚖️ Equilibrato',
-    descrizione: 'Un giusto mezzo tra guadagno e rischio.',
+    etichetta: '⚖️ ' + t('Equilibrato'),
+    descrizione: t('Un giusto mezzo tra guadagno e rischio.'),
     pesi: { concorrenza: 1, merce: 1, calo: 1, bolla: 1, instabilita: 1, venditaCara: 1, acquistoLento: 1, stimaIncerta: 1 },
   },
   aggressivo: {
-    etichetta: '🔥 Aggressivo',
-    descrizione: 'Margini alti, accetti instabilità e concorrenza.',
+    etichetta: '🔥 ' + t('Aggressivo'),
+    descrizione: t('Margini alti, accetti instabilità e concorrenza.'),
     pesi: { concorrenza: 0.8, merce: 0.6, calo: 0.6, bolla: 0.4, instabilita: 0.4, venditaCara: 0.6, acquistoLento: 0.6, stimaIncerta: 0.5 },
   },
 }
@@ -133,14 +135,14 @@ export const PROFILI: Record<NomeProfilo, { etichetta: string; descrizione: stri
 export type Obiettivo = 'profitto' | 'rendimento' | 'pocoLavoro'
 
 export const OBIETTIVI: Record<Obiettivo, { etichetta: string; descrizione: string }> = {
-  profitto: { etichetta: 'Profitto al giorno', descrizione: 'Più ISK possibili ogni giorno.' },
+  profitto: { etichetta: t('Profitto al giorno'), descrizione: t('Più ISK possibili ogni giorno.') },
   rendimento: {
-    etichetta: 'Rendimento sul capitale',
-    descrizione: 'Quanto rende ogni ISK investito: il migliore con un budget piccolo.',
+    etichetta: t('Rendimento sul capitale'),
+    descrizione: t('Quanto rende ogni ISK investito: il migliore con un budget piccolo.'),
   },
   pocoLavoro: {
-    etichetta: 'Poco lavoro',
-    descrizione: 'Profitto per ogni intervento: premia gli oggetti con pochi cambi di prezzo.',
+    etichetta: t('Poco lavoro'),
+    descrizione: t('Profitto per ogni intervento: premia gli oggetti con pochi cambi di prezzo.'),
   },
 }
 

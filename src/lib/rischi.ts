@@ -1,5 +1,7 @@
 // Allarme trappole: segnali che un'occasione bella sulla carta potrebbe non esserlo.
 import { TRAPPOLE } from '../config'
+import { formattaBreve as breve } from './esi'
+import { t } from './lingua'
 
 export interface GiornoStorico {
   data: string
@@ -36,8 +38,6 @@ export interface Analisi {
 }
 
 const pct = (n: number) => `${Math.round(Math.abs(n) * 100)}%`
-const breve = (n: number) =>
-  new Intl.NumberFormat('it-IT', { notation: 'compact', maximumFractionDigits: 2 }).format(n)
 
 export function analizza(
   storia: GiornoStorico[],
@@ -65,44 +65,44 @@ export function analizza(
   if (prezzoVendita > massimo)
     segnali.push({
       gravita: 'pericolo',
-      testo: `Nessuno ha mai pagato così tanto negli ultimi 30 giorni (massimo ${breve(massimo)} ISK): rischi di non vendere.`,
+      testo: t('Nessuno ha mai pagato così tanto negli ultimi 30 giorni (massimo {prezzo} ISK): rischi di non vendere.', { prezzo: breve(massimo) }),
     })
   else if (prezzoVendita > altoTipico * (1 + TRAPPOLE.sopraMassimiTipici))
     segnali.push({
       gravita: 'attenzione',
-      testo: `Prezzo di vendita ${pct(prezzoVendita / altoTipico - 1)} sopra i prezzi più alti di un giorno tipico: venderai solo ogni tanto.`,
+      testo: t('Prezzo di vendita {pct} sopra i prezzi più alti di un giorno tipico: venderai solo ogni tanto.', { pct: pct(prezzoVendita / altoTipico - 1) }),
     })
   if (prezzoAcquisto < minimo)
     segnali.push({
       gravita: 'attenzione',
-      testo: `Nessuno ha venduto così in basso negli ultimi 30 giorni (minimo ${breve(minimo)} ISK): il tuo ordine di acquisto potrebbe riempirsi poco.`,
+      testo: t('Nessuno ha venduto così in basso negli ultimi 30 giorni (minimo {prezzo} ISK): il tuo ordine di acquisto potrebbe riempirsi poco.', { prezzo: breve(minimo) }),
     })
 
   if (variazione7 <= -TRAPPOLE.variazioneSettimana)
-    segnali.push({ gravita: 'pericolo', testo: `Prezzo in calo: −${pct(variazione7)} nell'ultima settimana.` })
+    segnali.push({ gravita: 'pericolo', testo: t("Prezzo in calo: −{pct} nell'ultima settimana.", { pct: pct(variazione7) }) })
   else if (variazione7 >= TRAPPOLE.variazioneSettimana)
     segnali.push({
       gravita: 'attenzione',
-      testo: `Prezzo salito del ${pct(variazione7)} in una settimana: può essere una bolla.`,
+      testo: t('Prezzo salito del {pct} in una settimana: può essere una bolla.', { pct: pct(variazione7) }),
     })
 
   if (instabilita > TRAPPOLE.instabilita)
-    segnali.push({ gravita: 'attenzione', testo: `Prezzo instabile: oscilla di circa il ${pct(instabilita)} da un giorno all'altro.` })
+    segnali.push({ gravita: 'attenzione', testo: t("Prezzo instabile: oscilla di circa il {pct} da un giorno all'altro.", { pct: pct(instabilita) }) })
 
   const giorniDiMerce = volumeGiornaliero > 0 ? merceInVendita / volumeGiornaliero : Infinity
   if (giorniDiMerce >= TRAPPOLE.giorniDiMercePericolo)
     segnali.push({
       gravita: 'pericolo',
-      testo: `Muro di merce: in vendita ci sono ${Math.round(giorniDiMerce)} giorni di vendite. Vendere sarà lentissimo.`,
+      testo: t('Muro di merce: in vendita ci sono {giorni} giorni di vendite. Vendere sarà lentissimo.', { giorni: Math.round(giorniDiMerce) }),
     })
   else if (giorniDiMerce >= TRAPPOLE.giorniDiMerceAttenzione)
     segnali.push({
       gravita: 'attenzione',
-      testo: `In vendita ci sono già ${Math.round(giorniDiMerce)} giorni di merce: vendere sarà lento.`,
+      testo: t('In vendita ci sono già {giorni} giorni di merce: vendere sarà lento.', { giorni: Math.round(giorniDiMerce) }),
     })
 
   if (concorrentiVendita >= TRAPPOLE.concorrentiMolti)
-    segnali.push({ gravita: 'attenzione', testo: `Molta concorrenza: ${concorrentiVendita} venditori in stazione.` })
+    segnali.push({ gravita: 'attenzione', testo: t('Molta concorrenza: {n} venditori in stazione.', { n: concorrentiVendita }) })
 
   return {
     media30,
@@ -120,12 +120,12 @@ export function segnaleGuerraPrezzi(cambiUltimaOra: number): Segnale | null {
   if (cambiUltimaOra >= TRAPPOLE.cambiUltimaOraPericolo)
     return {
       gravita: 'pericolo',
-      testo: `Guerra dei prezzi: ${cambiUltimaOra} ordini cambiati nell'ultima ora. Verrai superato di continuo.`,
+      testo: t("Guerra dei prezzi: {n} ordini cambiati nell'ultima ora. Verrai superato di continuo.", { n: cambiUltimaOra }),
     }
   if (cambiUltimaOra >= TRAPPOLE.cambiUltimaOraAttenzione)
     return {
       gravita: 'attenzione',
-      testo: `Concorrenti attivi: ${cambiUltimaOra} ordini cambiati nell'ultima ora.`,
+      testo: t("Concorrenti attivi: {n} ordini cambiati nell'ultima ora.", { n: cambiUltimaOra }),
     }
   return null
 }

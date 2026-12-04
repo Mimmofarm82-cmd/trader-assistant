@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { notifica, suonaAvviso } from './lib/avvisi'
 import { leggiImpostazioni } from './lib/impostazioni'
 import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
+import { locale, t, tx } from './lib/lingua'
 import { apriNelGioco, caricaOrdini, type OrdineAnalizzato, type StatoOrdine } from './lib/mercato'
 import { attesaRimasta, leggiModifiche, registraModifica } from './lib/modifiche'
 import { mmss, useAdesso } from './lib/orologio'
@@ -12,10 +13,10 @@ import { testoPerIlGioco } from './lib/prezzi'
 const OGNI_MINUTI = 5
 
 const etichette: Record<StatoOrdine, string> = {
-  superato: 'Superato',
-  migliore: 'Sei il migliore',
-  solo: 'Nessun concorrente',
-  sconosciuto: 'Non verificabile',
+  superato: t('Superato'),
+  migliore: t('Sei il migliore'),
+  solo: t('Nessun concorrente'),
+  sconosciuto: t('Non verificabile'),
 }
 
 async function copiaPrezzo(prezzo: number): Promise<boolean> {
@@ -58,7 +59,7 @@ export default function Ordini({
           if (imp.avvisoSonoro) suonaAvviso()
           if (imp.notifiche)
             notifica(
-              `Superato su ${appena.length} ordin${appena.length === 1 ? 'e' : 'i'}`,
+              appena.length === 1 ? t('Superato su 1 ordine') : t('Superato su {n} ordini', { n: appena.length }),
               appena.map((o) => o.nome).join(', '),
             )
         }
@@ -77,8 +78,8 @@ export default function Ordini({
 
   useEffect(() => {
     aggiorna()
-    const t = setInterval(aggiorna, OGNI_MINUTI * 60_000)
-    return () => clearInterval(t)
+    const timer = setInterval(aggiorna, OGNI_MINUTI * 60_000)
+    return () => clearInterval(timer)
   }, [aggiorna])
 
   // Coda: ordini superati e già modificabili, prima quelli che valgono di più.
@@ -124,21 +125,23 @@ export default function Ordini({
   return (
     <section className="ordini">
       <div className="ordini-testata">
-        <h2>I tuoi ordini</h2>
+        <h2>{t('I tuoi ordini')}</h2>
         <button onClick={aggiorna} disabled={caricamento}>
-          {caricamento ? 'Aggiorno…' : 'Aggiorna'}
+          {caricamento ? t('Aggiorno…') : t('Aggiorna')}
         </button>
       </div>
       <p className="tenue">
         {aggiornato ? (
           <>
-            Aggiornato alle{' '}
-            {aggiornato.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} ·{' '}
+            {t('Aggiornato alle {ora}', {
+              ora: aggiornato.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }),
+            })}{' '}
+            ·{' '}
             {caricamento ? (
-              'controllo in corso…'
+              t('controllo in corso…')
             ) : (
               <>
-                prossimo controllo tra{' '}
+                {t('prossimo controllo tra')}{' '}
                 <span className="conto">
                   {mmss(aggiornato.getTime() + OGNI_MINUTI * 60_000 - adesso)}
                 </span>
@@ -146,7 +149,7 @@ export default function Ordini({
             )}
           </>
         ) : (
-          'Carico gli ordini…'
+          t('Carico gli ordini…')
         )}
       </p>
 
@@ -168,13 +171,13 @@ export default function Ordini({
 
       {inAttesa.length > 0 && (
         <div className="attesa">
-          <h3>In attesa dei 5 minuti</h3>
+          <h3>{t('In attesa dei 5 minuti')}</h3>
           <ul>
             {inAttesa.map((o) => (
               <li key={o.id}>
                 <span className="nome">{o.nome}</span>
                 <span className="conto">
-                  modificabile tra {mmss(attesaRimasta(o.ultimaModifica, adesso))}
+                  {t('modificabile tra {tempo}', { tempo: mmss(attesaRimasta(o.ultimaModifica, adesso)) })}
                 </span>
               </li>
             ))}
@@ -185,21 +188,21 @@ export default function Ordini({
       {ordini && (
         <div className="riepilogo">
           <div className={`riquadro ${superati.length ? 'allarme' : ''}`}>
-            <div className="etichetta">Superati</div>
+            <div className="etichetta">{t('Superati')}</div>
             <div className="valore">{superati.length}</div>
           </div>
           <div className="riquadro">
-            <div className="etichetta">In vendita</div>
+            <div className="etichetta">{t('In vendita')}</div>
             <div className="valore isk-piccolo">{formattaIsk(inVendita)}</div>
           </div>
           <div className="riquadro">
-            <div className="etichetta">In acquisto</div>
+            <div className="etichetta">{t('In acquisto')}</div>
             <div className="valore isk-piccolo">{formattaIsk(inAcquisto)}</div>
           </div>
         </div>
       )}
 
-      {ordini?.length === 0 && <p className="tenue">Non hai ordini attivi.</p>}
+      {ordini?.length === 0 && <p className="tenue">{t('Non hai ordini attivi.')}</p>}
 
       <ul className="elenco">
         {ordini?.map((o) => (
@@ -238,9 +241,11 @@ function ProssimaAzione({
     }
     setMessaggio(
       [
-        copiato ? 'Prezzo copiato' : 'Non riesco a copiare il prezzo',
-        aperto ? 'finestra aperta nel gioco' : 'non riesco ad aprire la finestra (gioco acceso?)',
-      ].join(' · ') + '. Nel gioco: Modifica ordine → Ctrl+V → Invio, poi «Fatto».',
+        copiato ? t('Prezzo copiato') : t('Non riesco a copiare il prezzo'),
+        aperto ? t('finestra aperta nel gioco') : t('non riesco ad aprire la finestra (gioco acceso?)'),
+      ].join(' · ') +
+        '. ' +
+        t('Nel gioco: Modifica ordine → Ctrl+V → Invio, poi «Fatto».'),
     )
   }, [o])
 
@@ -263,8 +268,8 @@ function ProssimaAzione({
   if (!o || o.prezzoConsigliato === null) {
     return (
       <div className="prossima tutto-ok" role="status">
-        <div className="prossima-titolo">✓ Niente da fare</div>
-        <p className="tenue">Nessun ordine superato da sistemare in questo momento.</p>
+        <div className="prossima-titolo">✓ {t('Niente da fare')}</div>
+        <p className="tenue">{t('Nessun ordine superato da sistemare in questo momento.')}</p>
       </div>
     )
   }
@@ -272,13 +277,13 @@ function ProssimaAzione({
   return (
     <div className="prossima" aria-live="polite">
       <div className="prossima-titolo">
-        Prossima azione <span className="tenue piccolo">· {restanti} in coda</span>
+        {t('Prossima azione')} <span className="tenue piccolo">· {t('{n} in coda', { n: restanti })}</span>
       </div>
       <div className="prossima-corpo">
         <img src={iconaOggetto(o.typeId)} alt="" width={56} height={56} />
         <div>
           <span className={`tipo ${o.acquisto ? 'acquisto' : 'vendita'}`}>
-            {o.acquisto ? 'Acquisto' : 'Vendita'} superato
+            {o.acquisto ? t('Acquisto superato') : t('Vendita superata')}
           </span>
           <div className="nome grande">{o.nome}</div>
           <div className="tenue piccolo">{o.luogo}</div>
@@ -288,19 +293,21 @@ function ProssimaAzione({
             <span className="nuovo">{formattaIsk(o.prezzoConsigliato)}</span>
           </div>
           {o.prezzoConcorrente !== null && (
-            <div className="tenue piccolo">concorrente a {formattaIsk(o.prezzoConcorrente)}</div>
+            <div className="tenue piccolo">
+              {t('concorrente a {prezzo}', { prezzo: formattaIsk(o.prezzoConcorrente) })}
+            </div>
           )}
         </div>
       </div>
       <div className="azioni">
         <button className="primario grande" onClick={apriECopia}>
-          Apri nel gioco e copia prezzo <kbd>A</kbd>
+          {t('Apri nel gioco e copia prezzo')} <kbd>A</kbd>
         </button>
         <button className="ok" onClick={() => onFatto(o)}>
-          Fatto, prossimo <kbd>F</kbd>
+          {t('Fatto, prossimo')} <kbd>F</kbd>
         </button>
         <button onClick={() => onSalta(o)}>
-          Salta <kbd>S</kbd>
+          {t('Salta')} <kbd>S</kbd>
         </button>
       </div>
       {messaggio && (
@@ -332,17 +339,17 @@ function Ordine({
     if (o.prezzoConsigliato === null) return
     avvisa(
       (await copiaPrezzo(o.prezzoConsigliato))
-        ? 'Prezzo copiato: incollalo nel gioco con Ctrl+V'
-        : 'Non riesco a copiare: scrivi il prezzo a mano',
+        ? t('Prezzo copiato: incollalo nel gioco con Ctrl+V')
+        : t('Non riesco a copiare: scrivi il prezzo a mano'),
     )
   }
 
   const apri = async () => {
     try {
       await apriNelGioco(o.typeId)
-      avvisa('Finestra aperta nel gioco')
+      avvisa(t('Finestra aperta nel gioco'))
     } catch {
-      avvisa('Non riesco ad aprirla: il gioco è acceso con questo personaggio?')
+      avvisa(t('Non riesco ad aprirla: il gioco è acceso con questo personaggio?'))
     }
   }
 
@@ -354,20 +361,18 @@ function Ordine({
       <div className="ordine-corpo">
         <div className="ordine-riga">
           <span className={`tipo ${o.acquisto ? 'acquisto' : 'vendita'}`}>
-            {o.acquisto ? 'Acquisto' : 'Vendita'}
+            {o.acquisto ? t('Acquisto') : t('Vendita')}
           </span>
           <strong className="nome">{o.nome}</strong>
         </div>
         <div className="tenue piccolo">{o.luogo}</div>
         <div className="ordine-riga dati">
+          <span>{tx('Il tuo prezzo: {prezzo}', { prezzo: <b>{formattaIsk(o.prezzo)}</b> })}</span>
           <span>
-            Il tuo prezzo: <b>{formattaIsk(o.prezzo)}</b>
-          </span>
-          <span>
-            {formattaNumero(o.rimanenti)} / {formattaNumero(o.totali)} pz
+            {formattaNumero(o.rimanenti)} / {formattaNumero(o.totali)} {t('pz')}
           </span>
           <span className={giorniRimasti <= 3 ? 'scade' : ''}>
-            {giorniRimasti > 0 ? `scade tra ${giorniRimasti} gg` : 'scaduto'}
+            {giorniRimasti > 0 ? t('scade tra {n} gg', { n: giorniRimasti }) : t('scaduto')}
           </span>
         </div>
 
@@ -375,24 +380,26 @@ function Ordine({
           <span className={`stato stato-${o.stato}`}>{etichette[o.stato]}</span>
           {o.stato === 'superato' && o.prezzoConcorrente !== null && (
             <span className="piccolo">
-              concorrente a <b>{formattaIsk(o.prezzoConcorrente)}</b>
+              {tx('concorrente a {prezzo}', { prezzo: <b>{formattaIsk(o.prezzoConcorrente)}</b> })}
             </span>
           )}
-          {attesa > 0 && <span className="conto piccolo">modificabile tra {mmss(attesa)}</span>}
+          {attesa > 0 && (
+            <span className="conto piccolo">{t('modificabile tra {tempo}', { tempo: mmss(attesa) })}</span>
+          )}
         </div>
 
         <div className="azioni">
           {o.prezzoConsigliato !== null && (
             <>
               <button className="primario" onClick={copia}>
-                Copia {formattaIsk(o.prezzoConsigliato)}
+                {t('Copia {prezzo}', { prezzo: formattaIsk(o.prezzoConsigliato) })}
               </button>
               <button className="ok" onClick={() => onFatto(o)} disabled={attesa > 0}>
-                Fatto
+                {t('Fatto')}
               </button>
             </>
           )}
-          <button onClick={apri}>Apri nel gioco</button>
+          <button onClick={apri}>{t('Apri nel gioco')}</button>
         </div>
         {messaggio && (
           <div className="messaggio" role="status">

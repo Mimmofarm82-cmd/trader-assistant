@@ -28,6 +28,12 @@ dagli i comandi esatti (PowerShell) e aspetta «fatto» prima del passo successi
 7. **Costi**: prima di usare un servizio nuovo o un piano diverso, verifica limiti e costi e dillo a Domenico.
    Raggruppa le modifiche: commit locali sì, push quando c'è qualcosa da vedere online.
 
+## Lingue
+- Italiano e inglese. I testi restano in italiano nel codice dentro `t('…')` o `tx('…', { … })` (src/lib/lingua.ts);
+  le traduzioni stanno in `src/lingue/en.ts` con la frase italiana come chiave.
+- Ogni testo nuovo va tradotto: `node scripts/controlla-traduzioni.ts` deve dire tutto tradotto.
+- Numeri e date con `locale` (o `formattaIsk`, `formattaData`, `formattaBreve`), mai `'it-IT'` scritto a mano.
+
 ## Modo di lavorare
 - Commit piccoli con messaggi in italiano.
 - Modifica i file con Edit/Write o con l'API .NET UTF-8: `Get-Content`/`Set-Content` di PowerShell 5.1

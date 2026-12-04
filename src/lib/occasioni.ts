@@ -6,6 +6,7 @@
 // (riassunto dei prezzi per stazione, servizio gratuito della community).
 import { RICERCA, type Hub } from '../config'
 import { esiGet, esiGetTutte, esiPost } from './esi'
+import { t } from './lingua'
 import { inParallelo } from './mercato'
 import { prezzoSopra, prezzoSotto } from './prezzi'
 import {
@@ -68,7 +69,7 @@ export async function cercaOccasioni(
   if (!forza && c && Date.now() - c.quando < DIECI_MINUTI) return c.dati
 
   // 1. Tutti gli oggetti con ordini nella regione
-  avanza(`1/4 · Elenco degli oggetti in vendita a ${hub.nome}…`)
+  avanza('1/4 · ' + t('Elenco degli oggetti in vendita a {hub}…', { hub: hub.nome }))
   const tipi = await esiGetTutte<number>(`/markets/${hub.regione}/types`)
 
   // 2. Prezzi migliori in stazione (a blocchi di 1000)
@@ -80,10 +81,10 @@ export async function cercaOccasioni(
     const r = await fetch(
       `https://market.fuzzwork.co.uk/aggregates/?station=${hub.stazione}&types=${b.join(',')}`,
     )
-    if (!r.ok) throw new Error(`Il servizio prezzi (Fuzzwork) ha risposto ${r.status}`)
+    if (!r.ok) throw new Error(t('Il servizio prezzi (Fuzzwork) ha risposto {stato}', { stato: r.status }))
     Object.assign(prezzi, await r.json())
     fatti++
-    avanza(`2/4 · Prezzi di ${hub.nome}: ${fatti}/${blocchi.length} blocchi`)
+    avanza('2/4 · ' + t('Prezzi di {hub}: {fatti}/{totale} blocchi', { hub: hub.nome, fatti, totale: blocchi.length }))
   })
 
   // 3. Primo filtro: margine netto e budget
@@ -195,11 +196,11 @@ export async function cercaOccasioni(
     }
     controllati++
     if (controllati % 10 === 0)
-      avanza(`3/4 · Vendite reali: ${controllati}/${candidati.length} oggetti controllati`)
+      avanza('3/4 · ' + t('Vendite reali: {fatti}/{totale} oggetti controllati', { fatti: controllati, totale: candidati.length }))
   })
 
   // 5. Solo prodotti normali del mercato: niente SKIN, oggetti da evento o legacy
-  avanza('4/4 · Escludo oggetti da evento e legacy e cerco le trappole…')
+  avanza('4/4 · ' + t('Escludo oggetti da evento e legacy e cerco le trappole…'))
   const migliori: Occasione[] = []
   // Prendo i migliori per profitto e, a parte, quelli con il margine più alto:
   // servono quando l'obiettivo è il rendimento sul capitale.
@@ -253,7 +254,7 @@ export async function cercaOccasioni(
       '/universe/names',
       migliori.map((o) => o.typeId),
     )
-    migliori.forEach((o) => (o.nome = nomi.find((n) => n.id === o.typeId)?.name ?? `Oggetto ${o.typeId}`))
+    migliori.forEach((o) => (o.nome = nomi.find((n) => n.id === o.typeId)?.name ?? t('Oggetto {id}', { id: o.typeId })))
   }
 
   cache.set(chiave, { quando: Date.now(), dati: migliori })

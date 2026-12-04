@@ -1,6 +1,7 @@
 // Obiettivi, traguardi (achievement) e record. Tutto calcolato dai dati veri del
 // personaggio (transazioni, registro, ordini) e salvato solo in questo browser.
 import { esiGet, esiPost } from './esi'
+import { t } from './lingua'
 import { leggiPrevisioni } from './previsioni'
 import { aggiornaStorico, costiMedi, type Transazione, type VoceRegistro } from './profitti'
 
@@ -191,23 +192,23 @@ export interface Traguardo {
 
 const M = 1_000_000
 export const TRAGUARDI: Traguardo[] = [
-  { id: 'primo-acquisto', icona: '🛒', nome: 'Primo acquisto', descrizione: 'Compra qualcosa con un ordine.', misura: (s) => [s.acquisti, 1] },
-  { id: 'prima-vendita', icona: '💰', nome: 'Prima vendita', descrizione: 'Vendi qualcosa con un ordine.', misura: (s) => [s.vendite, 1] },
-  { id: 'primo-profitto', icona: '📈', nome: 'Primo guadagno', descrizione: 'Chiudi un oggetto in attivo.', misura: (s) => [s.oggettiInAttivo, 1] },
-  { id: 'cinque-oggetti', icona: '🧺', nome: 'Portafoglio vario', descrizione: '5 oggetti diversi in attivo.', misura: (s) => [s.oggettiInAttivo, 5] },
-  { id: 'primo-milione', icona: '🥉', nome: 'Primo milione', descrizione: '1 milione di profitto netto in totale.', misura: (s) => [s.profittoTotale, M] },
-  { id: 'dieci-milioni', icona: '🥈', nome: 'Dieci milioni', descrizione: '10 milioni di profitto netto in totale.', misura: (s) => [s.profittoTotale, 10 * M] },
-  { id: 'cento-milioni', icona: '🥇', nome: 'Cento milioni', descrizione: '100 milioni di profitto netto in totale.', misura: (s) => [s.profittoTotale, 100 * M] },
-  { id: 'miliardo', icona: '👑', nome: 'Il primo miliardo', descrizione: '1 miliardo di profitto netto in totale.', misura: (s) => [s.profittoTotale, 1000 * M] },
-  { id: 'giornata-1m', icona: '☀️', nome: 'Bella giornata', descrizione: '1 milione di profitto in un solo giorno.', misura: (s) => [s.migliorGiorno?.profitto ?? 0, M] },
-  { id: 'giornata-10m', icona: '🌟', nome: 'Giornata d\'oro', descrizione: '10 milioni di profitto in un solo giorno.', misura: (s) => [s.migliorGiorno?.profitto ?? 0, 10 * M] },
-  { id: 'dieci-vendite', icona: '⚡', nome: 'Mercante instancabile', descrizione: '10 vendite in un solo giorno.', misura: (s) => [s.venditeMaxGiorno, 10] },
-  { id: 'tre-di-fila', icona: '🔥', nome: 'Tre di fila', descrizione: '3 giorni di fila in attivo.', misura: (s) => [s.serieMax, 3] },
-  { id: 'settimana', icona: '🏆', nome: 'Settimana perfetta', descrizione: '7 giorni di fila in attivo.', misura: (s) => [s.serieMax, 7] },
-  { id: 'patrimonio-100m', icona: '🏦', nome: 'Cento milioni in cassa', descrizione: 'Patrimonio di 100 milioni.', misura: (s) => [s.patrimonioMax, 100 * M] },
-  { id: 'patrimonio-1b', icona: '💎', nome: 'Miliardario', descrizione: 'Patrimonio di 1 miliardo.', misura: (s) => [s.patrimonioMax, 1000 * M] },
-  { id: 'bussola', icona: '🧭', nome: 'Segui la bussola', descrizione: 'Copia 10 occasioni (previsioni salvate).', misura: (s) => [s.previsioni, 10] },
-  { id: 'obiettivo', icona: '🎯', nome: 'Obiettivo centrato', descrizione: 'Raggiungi l\'obiettivo che ti sei dato.', misura: (_s, e) => [e.obiettivoRaggiunto ? 1 : 0, 1] },
+  { id: 'primo-acquisto', icona: '🛒', nome: t('Primo acquisto'), descrizione: t('Compra qualcosa con un ordine.'), misura: (s) => [s.acquisti, 1] },
+  { id: 'prima-vendita', icona: '💰', nome: t('Prima vendita'), descrizione: t('Vendi qualcosa con un ordine.'), misura: (s) => [s.vendite, 1] },
+  { id: 'primo-profitto', icona: '📈', nome: t('Primo guadagno'), descrizione: t('Chiudi un oggetto in attivo.'), misura: (s) => [s.oggettiInAttivo, 1] },
+  { id: 'cinque-oggetti', icona: '🧺', nome: t('Portafoglio vario'), descrizione: t('5 oggetti diversi in attivo.'), misura: (s) => [s.oggettiInAttivo, 5] },
+  { id: 'primo-milione', icona: '🥉', nome: t('Primo milione'), descrizione: t('1 milione di profitto netto in totale.'), misura: (s) => [s.profittoTotale, M] },
+  { id: 'dieci-milioni', icona: '🥈', nome: t('Dieci milioni'), descrizione: t('10 milioni di profitto netto in totale.'), misura: (s) => [s.profittoTotale, 10 * M] },
+  { id: 'cento-milioni', icona: '🥇', nome: t('Cento milioni'), descrizione: t('100 milioni di profitto netto in totale.'), misura: (s) => [s.profittoTotale, 100 * M] },
+  { id: 'miliardo', icona: '👑', nome: t('Il primo miliardo'), descrizione: t('1 miliardo di profitto netto in totale.'), misura: (s) => [s.profittoTotale, 1000 * M] },
+  { id: 'giornata-1m', icona: '☀️', nome: t('Bella giornata'), descrizione: t('1 milione di profitto in un solo giorno.'), misura: (s) => [s.migliorGiorno?.profitto ?? 0, M] },
+  { id: 'giornata-10m', icona: '🌟', nome: t("Giornata d'oro"), descrizione: t('10 milioni di profitto in un solo giorno.'), misura: (s) => [s.migliorGiorno?.profitto ?? 0, 10 * M] },
+  { id: 'dieci-vendite', icona: '⚡', nome: t('Mercante instancabile'), descrizione: t('10 vendite in un solo giorno.'), misura: (s) => [s.venditeMaxGiorno, 10] },
+  { id: 'tre-di-fila', icona: '🔥', nome: t('Tre di fila'), descrizione: t('3 giorni di fila in attivo.'), misura: (s) => [s.serieMax, 3] },
+  { id: 'settimana', icona: '🏆', nome: t('Settimana perfetta'), descrizione: t('7 giorni di fila in attivo.'), misura: (s) => [s.serieMax, 7] },
+  { id: 'patrimonio-100m', icona: '🏦', nome: t('Cento milioni in cassa'), descrizione: t('Patrimonio di 100 milioni.'), misura: (s) => [s.patrimonioMax, 100 * M] },
+  { id: 'patrimonio-1b', icona: '💎', nome: t('Miliardario'), descrizione: t('Patrimonio di 1 miliardo.'), misura: (s) => [s.patrimonioMax, 1000 * M] },
+  { id: 'bussola', icona: '🧭', nome: t('Segui la bussola'), descrizione: t('Copia 10 occasioni (previsioni salvate).'), misura: (s) => [s.previsioni, 10] },
+  { id: 'obiettivo', icona: '🎯', nome: t('Obiettivo centrato'), descrizione: t("Raggiungi l'obiettivo che ti sei dato."), misura: (_s, e) => [e.obiettivoRaggiunto ? 1 : 0, 1] },
 ]
 
 export type Sbloccati = Record<string, string> // id → data ISO
@@ -247,7 +248,7 @@ export async function caricaQuadro(characterId: number, traguardoIsk: number | n
   const s = statistiche(transazioni, registro, patrimonio.totale)
   if (s.migliorOggetto) {
     const [n] = await esiPost<{ name: string }[]>('/universe/names', [s.migliorOggetto.typeId])
-    s.migliorOggetto.nome = n?.name ?? `Oggetto ${s.migliorOggetto.typeId}`
+    s.migliorOggetto.nome = n?.name ?? t('Oggetto {id}', { id: s.migliorOggetto.typeId })
   }
   const obiettivoRaggiunto = traguardoIsk !== null && patrimonio.totale >= traguardoIsk
   return { patrimonio, statistiche: s, ...controllaTraguardi(s, { obiettivoRaggiunto }) }

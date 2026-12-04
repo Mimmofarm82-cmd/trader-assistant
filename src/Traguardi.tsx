@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
+import { formattaBreve as breve, formattaData as dataIt, formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
+import { t } from './lib/lingua'
 import { suonaAvviso } from './lib/avvisi'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { caricaQuadro, obiettivoProposto, TRAGUARDI, type Quadro, type Traguardo } from './lib/traguardi'
 
-const breve = (n: number) =>
-  new Intl.NumberFormat('it-IT', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
-const dataIt = (iso: string) => new Date(iso.length === 10 ? iso + 'T12:00:00Z' : iso).toLocaleDateString('it-IT')
 
 export default function Traguardi({ characterId, attiva }: { characterId: number; attiva: boolean }) {
   const imp = useImpostazioni()
@@ -42,7 +40,7 @@ export default function Traguardi({ characterId, attiva }: { characterId: number
   function salvaObiettivo() {
     const milioni = Number(testo.replace(/\./g, '').replace(',', '.'))
     if (!testo.trim() || !Number.isFinite(milioni) || milioni <= 0) {
-      setErroreObiettivo('Scrivi un numero di milioni maggiore di zero, es. 100.')
+      setErroreObiettivo(t('Scrivi un numero di milioni maggiore di zero, es. 100.'))
       campo.current?.focus()
       return
     }
@@ -61,9 +59,9 @@ export default function Traguardi({ characterId, attiva }: { characterId: number
   return (
     <section className="traguardi">
       <div className="ordini-testata">
-        <h2>Obiettivi e traguardi</h2>
+        <h2>{t('Obiettivi e traguardi')}</h2>
         <button onClick={carica} disabled={caricamento}>
-          {caricamento ? 'Calcolo…' : 'Aggiorna'}
+          {caricamento ? t('Calcolo…') : t('Aggiorna')}
         </button>
       </div>
 
@@ -75,33 +73,38 @@ export default function Traguardi({ characterId, attiva }: { characterId: number
 
       {nuovi.length > 0 && (
         <div className="festa" role="status">
-          <strong>🎉 {nuovi.length === 1 ? 'Nuovo traguardo!' : `${nuovi.length} nuovi traguardi!`}</strong>
-          <div>{nuovi.map((t) => `${t.icona} ${t.nome}`).join(' · ')}</div>
+          <strong>🎉 {nuovi.length === 1 ? t('Nuovo traguardo!') : t('{n} nuovi traguardi!', { n: nuovi.length })}</strong>
+          <div>{nuovi.map((tr) => `${tr.icona} ${tr.nome}`).join(' · ')}</div>
           <button className="collegamento" onClick={() => setNuovi([])}>
-            Chiudi
+            {t('Chiudi')}
           </button>
         </div>
       )}
 
       {/* ---------- obiettivo ---------- */}
       <div className="pannello blocco">
-        <h3>Il tuo obiettivo</h3>
+        <h3>{t('Il tuo obiettivo')}</h3>
         {p && (
           <>
             <div className="riepilogo">
               <div className="riquadro">
-                <div className="etichetta">Patrimonio di trading</div>
+                <div className="etichetta">{t('Patrimonio di trading')}</div>
                 <div className="valore isk-piccolo">{formattaIsk(p.totale)}</div>
               </div>
               <div className="riquadro">
-                <div className="etichetta">Obiettivo</div>
-                <div className="valore isk-piccolo">{obiettivo ? formattaIsk(obiettivo) : 'non scelto'}</div>
+                <div className="etichetta">{t('Obiettivo')}</div>
+                <div className="valore isk-piccolo">{obiettivo ? formattaIsk(obiettivo) : t('non scelto')}</div>
               </div>
             </div>
             <p className="tenue piccolo">
-              Portafoglio {formattaIsk(p.portafoglio)} + ISK negli ordini d'acquisto{' '}
-              {formattaIsk(p.inAcquisto)} + merce in vendita ai tuoi prezzi {formattaIsk(p.inVendita)}. La
-              merce ferma nell'hangar non è contata.
+              {t(
+                "Portafoglio {portafoglio} + ISK negli ordini d'acquisto {acquisto} + merce in vendita ai tuoi prezzi {vendita}. La merce ferma nell'hangar non è contata.",
+                {
+                  portafoglio: formattaIsk(p.portafoglio),
+                  acquisto: formattaIsk(p.inAcquisto),
+                  vendita: formattaIsk(p.inVendita),
+                },
+              )}
             </p>
           </>
         )}
@@ -114,7 +117,7 @@ export default function Traguardi({ characterId, attiva }: { characterId: number
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(quota * 100)}
-              aria-label="Avanzamento verso l'obiettivo"
+              aria-label={t("Avanzamento verso l'obiettivo")}
             >
               <div className="barra-piena" style={{ width: `${quota * 100}%` }} />
             </div>
@@ -123,13 +126,16 @@ export default function Traguardi({ characterId, attiva }: { characterId: number
               {mancano > 0 ? (
                 <>
                   {' '}
-                  · mancano {formattaIsk(mancano)}
+                  · {t('mancano {isk}', { isk: formattaIsk(mancano) })} ·{' '}
                   {giorniStimati !== null
-                    ? ` · al ritmo dell'ultima settimana (${breve(s!.mediaUltimi7)} ISK al giorno) ci arrivi in circa ${formattaNumero(giorniStimati)} giorni`
-                    : ' · servono alcuni giorni di vendite in attivo per stimare quando ci arrivi'}
+                    ? t("al ritmo dell'ultima settimana ({media} ISK al giorno) ci arrivi in circa {giorni} giorni", {
+                        media: breve(s!.mediaUltimi7),
+                        giorni: formattaNumero(giorniStimati),
+                      })
+                    : t('servono alcuni giorni di vendite in attivo per stimare quando ci arrivi')}
                 </>
               ) : (
-                ' · obiettivo raggiunto! 🎯 Scegline uno nuovo.'
+                ' · ' + t('obiettivo raggiunto! 🎯 Scegline uno nuovo.')
               )}
             </p>
           </>
@@ -138,8 +144,8 @@ export default function Traguardi({ characterId, attiva }: { characterId: number
         <div className="filtri">
           <label>
             <span className={`etichetta ${erroreObiettivo ? 'da-correggere' : ''}`}>
-              {obiettivo ? 'Cambia obiettivo' : 'Scegli un obiettivo'} (milioni di ISK){' '}
-              {erroreObiettivo && <em>da correggere</em>}
+              {obiettivo ? t('Cambia obiettivo (milioni di ISK)') : t('Scegli un obiettivo (milioni di ISK)')}{' '}
+              {erroreObiettivo && <em>{t('da correggere')}</em>}
             </span>
             <input
               ref={campo}
@@ -147,7 +153,7 @@ export default function Traguardi({ characterId, attiva }: { characterId: number
               name="obiettivo-isk"
               inputMode="decimal"
               value={testo}
-              placeholder={p ? `es. ${formattaNumero(obiettivoProposto(p.totale) / 1_000_000)}` : 'es. 100'}
+              placeholder={t('es. {n}', { n: p ? formattaNumero(obiettivoProposto(p.totale) / 1_000_000) : 100 })}
               aria-invalid={erroreObiettivo ? true : undefined}
               onChange={(e) => {
                 setTesto(e.target.value)
@@ -157,7 +163,7 @@ export default function Traguardi({ characterId, attiva }: { characterId: number
             />
           </label>
           <button className="primario" onClick={salvaObiettivo}>
-            Salva
+            {t('Salva')}
           </button>
         </div>
         {erroreObiettivo && (
@@ -170,7 +176,7 @@ export default function Traguardi({ characterId, attiva }: { characterId: number
       {/* ---------- grafico ---------- */}
       {s && p && (
         <div className="pannello blocco">
-          <h3>Come cresce il tuo portafoglio</h3>
+          <h3>{t('Come cresce il tuo portafoglio')}</h3>
           <GraficoSaldo punti={[...s.saldoNelTempo.filter((x) => x.data < oggi()), { data: oggi(), isk: p.portafoglio }]} />
         </div>
       )}
@@ -178,16 +184,16 @@ export default function Traguardi({ characterId, attiva }: { characterId: number
       {/* ---------- record ---------- */}
       {s && (
         <div className="pannello blocco">
-          <h3>I tuoi record</h3>
+          <h3>{t('I tuoi record')}</h3>
           <ul className="record">
             <li>
-              <span>Giorno migliore</span>
+              <span>{t('Giorno migliore')}</span>
               <b>
                 {s.migliorGiorno ? `${formattaIsk(s.migliorGiorno.profitto)} (${dataIt(s.migliorGiorno.data)})` : '—'}
               </b>
             </li>
             <li>
-              <span>Oggetto che ti ha reso di più</span>
+              <span>{t('Oggetto che ti ha reso di più')}</span>
               <b className="con-icona">
                 {s.migliorOggetto ? (
                   <>
@@ -200,27 +206,26 @@ export default function Traguardi({ characterId, attiva }: { characterId: number
               </b>
             </li>
             <li>
-              <span>Patrimonio più alto</span>
+              <span>{t('Patrimonio più alto')}</span>
               <b>{formattaIsk(s.patrimonioMax)}</b>
             </li>
             <li>
-              <span>Giorni di fila in attivo</span>
+              <span>{t('Giorni di fila in attivo')}</span>
               <b>
-                ora {s.serieAttuale} · record {s.serieMax}
+                {t('ora {attuale} · record {record}', { attuale: s.serieAttuale, record: s.serieMax })}
               </b>
             </li>
             <li>
-              <span>Vendite in un giorno</span>
+              <span>{t('Vendite in un giorno')}</span>
               <b>{formattaNumero(s.venditeMaxGiorno)}</b>
             </li>
             <li>
-              <span>Profitto netto totale</span>
+              <span>{t('Profitto netto totale')}</span>
               <b className={s.profittoTotale >= 0 ? 'positivo' : 'negativo'}>{formattaIsk(s.profittoTotale)}</b>
             </li>
           </ul>
           <p className="tenue piccolo">
-            I giorni seguono l'ora di EVE. Lo storico parte dagli ultimi ~30 giorni che CCP conserva e cresce a ogni
-            visita.
+            {t("I giorni seguono l'ora di EVE. Lo storico parte dagli ultimi ~30 giorni che CCP conserva e cresce a ogni visita.")}
           </p>
         </div>
       )}
@@ -229,30 +234,36 @@ export default function Traguardi({ characterId, attiva }: { characterId: number
       {s && quadro && (
         <div className="pannello blocco">
           <h3>
-            Traguardi ({Object.keys(quadro.sbloccati).length} di {TRAGUARDI.length})
+            {t('Traguardi ({n} di {totale})', { n: Object.keys(quadro.sbloccati).length, totale: TRAGUARDI.length })}
           </h3>
           <ul className="medaglie">
-            {TRAGUARDI.map((t) => {
-              const quando = quadro.sbloccati[t.id]
-              const [attuale, meta] = t.misura(s, { obiettivoRaggiunto: !!obiettivo && !!p && p.totale >= obiettivo })
+            {TRAGUARDI.map((tr) => {
+              const quando = quadro.sbloccati[tr.id]
+              const [attuale, meta] = tr.misura(s, { obiettivoRaggiunto: !!obiettivo && !!p && p.totale >= obiettivo })
               const avanz = Math.max(0, Math.min(1, attuale / meta))
               return (
-                <li key={t.id} className={quando ? 'sbloccato' : 'bloccato'}>
+                <li key={tr.id} className={quando ? 'sbloccato' : 'bloccato'}>
                   <span className="medaglia" aria-hidden="true">
-                    {quando ? t.icona : '🔒'}
+                    {quando ? tr.icona : '🔒'}
                   </span>
                   <div>
-                    <strong>{t.nome}</strong>
-                    <div className="piccolo">{t.descrizione}</div>
+                    <strong>{tr.nome}</strong>
+                    <div className="piccolo">{tr.descrizione}</div>
                     {quando ? (
-                      <div className="piccolo stato-ok">✔ Sbloccato il {dataIt(quando)}</div>
+                      <div className="piccolo stato-ok">✔ {t('Sbloccato il {data}', { data: dataIt(quando) })}</div>
                     ) : (
                       <>
                         <div className="barra sottile" aria-hidden="true">
                           <div className="barra-piena" style={{ width: `${avanz * 100}%` }} />
                         </div>
                         <div className="piccolo tenue">
-                          Da sbloccare · {meta >= 1_000_000 ? `${breve(Math.max(0, attuale))} di ${breve(meta)} ISK` : `${formattaNumero(Math.max(0, attuale))} di ${formattaNumero(meta)}`}
+                          {t('Da sbloccare')} ·{' '}
+                          {meta >= 1_000_000
+                            ? t('{attuale} di {meta} ISK', { attuale: breve(Math.max(0, attuale)), meta: breve(meta) })
+                            : t('{attuale} di {meta}', {
+                                attuale: formattaNumero(Math.max(0, attuale)),
+                                meta: formattaNumero(meta),
+                              })}
                         </div>
                       </>
                     )}
@@ -276,7 +287,7 @@ const MY = 10
 
 function GraficoSaldo({ punti }: { punti: { data: string; isk: number }[] }) {
   if (punti.length < 2)
-    return <p className="tenue">Il grafico comparirà dopo qualche giorno di movimenti nel portafoglio.</p>
+    return <p className="tenue">{t('Il grafico comparirà dopo qualche giorno di movimenti nel portafoglio.')}</p>
 
   const valori = punti.map((x) => x.isk)
   const min = Math.min(...valori)
@@ -288,7 +299,11 @@ function GraficoSaldo({ punti }: { punti: { data: string; isk: number }[] }) {
   const linea = punti.map((p, i) => `${i ? 'L' : 'M'}${x(p.data).toFixed(1)},${y(p.isk).toFixed(1)}`).join(' ')
   const area = `${linea} L${x(punti[punti.length - 1].data).toFixed(1)},${A} L${x(punti[0].data).toFixed(1)},${A} Z`
   const differenza = punti[punti.length - 1].isk - punti[0].isk
-  const descrizione = `Portafoglio dal ${dataIt(punti[0].data)} a oggi: da ${breve(punti[0].isk)} a ${breve(punti[punti.length - 1].isk)} ISK.`
+  const descrizione = t('Portafoglio dal {data} a oggi: da {inizio} a {fine} ISK.', {
+    data: dataIt(punti[0].data),
+    inizio: breve(punti[0].isk),
+    fine: breve(punti[punti.length - 1].isk),
+  })
 
   return (
     <figure className="grafico grande">
@@ -305,7 +320,7 @@ function GraficoSaldo({ punti }: { punti: { data: string; isk: number }[] }) {
           {breve(differenza)} ISK
         </span>
         <span>
-          oggi: {breve(punti[punti.length - 1].isk)} · max {breve(max)}
+          {t('oggi: {oggi} · max {max}', { oggi: breve(punti[punti.length - 1].isk), max: breve(max) })}
         </span>
       </figcaption>
     </figure>

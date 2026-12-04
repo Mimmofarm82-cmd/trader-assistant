@@ -4,6 +4,7 @@ import { salvaPrevisione } from './lib/previsioni'
 import { calcolaPunteggio, valorePerObiettivo, type Punteggio } from './lib/punteggio'
 import Grafico from './Grafico'
 import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
+import { locale, t, tx } from './lib/lingua'
 import { apriNelGioco } from './lib/mercato'
 import { cercaOccasioni, type Occasione } from './lib/occasioni'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
@@ -13,10 +14,16 @@ import { testoPerIlGioco } from './lib/prezzi'
 import { tasseDelPersonaggio, type Tasse } from './lib/tasse'
 
 const percentuale = (n: number) =>
-  new Intl.NumberFormat('it-IT', { style: 'percent', maximumFractionDigits: 1 }).format(n)
+  new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(n)
 
 const milioni = (n: number) =>
-  new Intl.NumberFormat('it-IT', { maximumFractionDigits: 1 }).format(n / 1_000_000) + ' M'
+  new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(n / 1_000_000) + ' M'
+
+const ETICHETTA_RISCHIO = {
+  basso: () => t('Rischio basso'),
+  medio: () => t('Rischio medio'),
+  alto: () => t('Rischio alto'),
+}
 
 export default function Occasioni({
   characterId,
@@ -33,6 +40,7 @@ export default function Occasioni({
   const [occasioni, setOccasioni] = useState<Occasione[] | null>(null)
   const [avanzamento, setAvanzamento] = useState<string | null>(null)
   const [errore, setErrore] = useState<string | null>(null)
+  const [erroreBudget, setErroreBudget] = useState(false)
   const [nascosti, setNascosti] = useState<number[]>(() => leggiNascosti())
 
   const nascondi = (typeId: number) => {
@@ -89,14 +97,16 @@ export default function Occasioni({
   const cerca = async (daSolo = false) => {
     if (!tasse) return
     if (!(budget > 0)) {
-      setErrore('Inserisci un budget per oggetto maggiore di zero.')
+      setErrore(t('Inserisci un budget per oggetto maggiore di zero.'))
+      setErroreBudget(true)
       document.getElementById('budget')?.focus()
       return
     }
     setErrore(null)
+    setErroreBudget(false)
     // Nell'aggiornamento automatico la lista vecchia resta visibile finché arriva la nuova.
     if (!daSolo) setOccasioni(null)
-    setAvanzamento('Avvio la ricerca…')
+    setAvanzamento(t('Avvio la ricerca…'))
     try {
       // Sempre dati freschi: sia il clic sia l'aggiornamento automatico rifanno la ricerca.
       const r = await cercaOccasioni(HUB[hubIndice], budget, tasse, setAvanzamento, true)
@@ -117,17 +127,17 @@ export default function Occasioni({
 
   return (
     <section className="occasioni">
-      <h2>Cerca occasioni</h2>
+      <h2>{t('Cerca occasioni')}</h2>
       <p className="tenue">
-        Station trading: compri con un ordine di acquisto e rivendi con un ordine di vendita nella
-        stessa stazione. Ti mostro i {RICERCA.quanti} oggetti con il <b>profitto atteso</b> più alto,
-        cioè il guadagno stimato già corretto per tutti i rischi. Solo prodotti normali del mercato
-        scambiati ogni giorno: niente SKIN, oggetti da evento o legacy.
+        {tx(
+          'Station trading: compri con un ordine di acquisto e rivendi con un ordine di vendita nella stessa stazione. Ti mostro i {quanti} oggetti con il {profitto} più alto, cioè il guadagno stimato già corretto per tutti i rischi. Solo prodotti normali del mercato scambiati ogni giorno: niente SKIN, oggetti da evento o legacy.',
+          { quanti: RICERCA.quanti, profitto: <b>{t('profitto atteso')}</b> },
+        )}
       </p>
 
       <div className="filtri">
         <label>
-          <span className="etichetta">Stazione</span>
+          <span className="etichetta">{t('Stazione')}</span>
           <select value={hubIndice} onChange={(e) => setHubIndice(Number(e.target.value))}>
             {HUB.map((h, i) => (
               <option key={h.stazione} value={i}>
@@ -137,18 +147,23 @@ export default function Occasioni({
           </select>
         </label>
         <label>
-          <span className="etichetta">Budget per oggetto (milioni ISK)</span>
+          <span className={`etichetta ${erroreBudget ? 'da-correggere' : ''}`}>
+            {t('Budget per oggetto (milioni ISK)')} {erroreBudget && <em>{t('da correggere')}</em>}
+          </span>
           <input
             id="budget"
             name="budget"
             inputMode="decimal"
             value={budgetMilioni}
-            onChange={(e) => setBudgetMilioni(e.target.value)}
-            aria-invalid={errore?.includes('budget') || undefined}
+            onChange={(e) => {
+              setBudgetMilioni(e.target.value)
+              setErroreBudget(false)
+            }}
+            aria-invalid={erroreBudget || undefined}
           />
         </label>
         <button className="primario" onClick={() => cerca()} disabled={!tasse || avanzamento !== null}>
-          {avanzamento ? 'Cerco…' : ultimaRicerca ? 'Cerca di nuovo' : 'Trova le migliori 10'}
+          {avanzamento ? t('Cerco…') : ultimaRicerca ? t('Cerca di nuovo') : t('Trova le migliori 10')}
         </button>
       </div>
 
@@ -156,11 +171,11 @@ export default function Occasioni({
         <div className="countdown">
           <div>
             <span className="etichetta">
-              {automatico ? 'Prossimo aggiornamento tra' : 'Aggiornamento automatico spento'}
+              {automatico ? t('Prossimo aggiornamento tra') : t('Aggiornamento automatico spento')}
             </span>
             {automatico && (
               <span className={`conto grande ${mancano !== null && mancano < 60_000 ? 'quasi' : ''}`}>
-                {avanzamento ? 'in corso…' : mmss(mancano ?? 0)}
+                {avanzamento ? t('in corso…') : mmss(mancano ?? 0)}
               </span>
             )}
           </div>
@@ -170,13 +185,13 @@ export default function Occasioni({
               checked={automatico}
               onChange={(e) => setAutomatico(e.target.checked)}
             />
-            Aggiorna da solo ogni {RICERCA.aggiornaOgniMinuti} minuti
+            {t('Aggiorna da solo ogni {minuti} minuti', { minuti: RICERCA.aggiornaOgniMinuti })}
           </label>
           {automatico && avanzamento === null && mancano !== null && (
             <div
               className="barra"
               role="progressbar"
-              aria-label="Tempo al prossimo aggiornamento"
+              aria-label={t('Tempo al prossimo aggiornamento')}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round((1 - Math.max(0, mancano) / intervallo) * 100)}
@@ -189,8 +204,8 @@ export default function Occasioni({
 
       <div className="scelta">
         <div>
-          <span className="etichetta">Stile</span>
-          <div className="segmenti" role="radiogroup" aria-label="Stile di trading">
+          <span className="etichetta">{t('Stile')}</span>
+          <div className="segmenti" role="radiogroup" aria-label={t('Stile di trading')}>
             {(Object.keys(PROFILI) as NomeProfilo[]).map((k) => (
               <button
                 key={k}
@@ -206,8 +221,8 @@ export default function Occasioni({
           <p className="tenue piccolo">{PROFILI[imp.profilo].descrizione}</p>
         </div>
         <div>
-          <span className="etichetta">Obiettivo</span>
-          <div className="segmenti" role="radiogroup" aria-label="Obiettivo">
+          <span className="etichetta">{t('Obiettivo')}</span>
+          <div className="segmenti" role="radiogroup" aria-label={t('Obiettivo')}>
             {(Object.keys(OBIETTIVI) as Obiettivo[]).map((k) => (
               <button
                 key={k}
@@ -225,15 +240,22 @@ export default function Occasioni({
       </div>
 
       <p className="stazione-gioco">
-        Nella finestra «Select Station» del gioco scegli:{' '}
-        <b>{(HUB[hubIndice] ?? HUB[0]).nomeStazione}</b>
+        {tx('Nella finestra «Select Station» del gioco scegli: {stazione}', {
+          stazione: <b>{(HUB[hubIndice] ?? HUB[0]).nomeStazione}</b>,
+        })}
       </p>
 
       {tasse && (
         <p className="tenue piccolo">
-          Le tue tasse: vendita {percentuale(tasse.vendita)} (Accounting {tasse.accounting}),
-          broker {percentuale(tasse.broker)} (Broker Relations {tasse.brokerRelations}). Le
-          standing, che abbassano il broker, non sono ancora considerate: la stima è prudente.
+          {t(
+            'Le tue tasse: vendita {vendita} (Accounting {accounting}), broker {broker} (Broker Relations {broker_relations}). Le standing, che abbassano il broker, non sono ancora considerate: la stima è prudente.',
+            {
+              vendita: percentuale(tasse.vendita),
+              accounting: tasse.accounting,
+              broker: percentuale(tasse.broker),
+              broker_relations: tasse.brokerRelations,
+            },
+          )}
         </p>
       )}
 
@@ -255,12 +277,14 @@ export default function Occasioni({
           checked={escludiRischiose}
           onChange={(e) => setEscludiRischiose(e.target.checked)}
         />
-        Escludi le occasioni ad alto rischio
-        {rischioseEscluse > 0 && <span className="tenue piccolo">({rischioseEscluse} escluse)</span>}
+        {t('Escludi le occasioni ad alto rischio')}
+        {rischioseEscluse > 0 && (
+          <span className="tenue piccolo">{t('({n} escluse)', { n: rischioseEscluse })}</span>
+        )}
       </label>
 
       {visibili?.length === 0 && (
-        <p className="tenue">Nessuna occasione con questi filtri. Prova ad alzare il budget.</p>
+        <p className="tenue">{t('Nessuna occasione con questi filtri. Prova ad alzare il budget.')}</p>
       )}
 
       <ol className="elenco">
@@ -281,19 +305,19 @@ export default function Occasioni({
 
       {nascosti.length > 0 && (
         <p className="tenue piccolo">
-          Oggetti che hai nascosto: {nascosti.length}.{' '}
+          {t('Oggetti che hai nascosto: {n}.', { n: nascosti.length })}{' '}
           <button className="collegamento" onClick={mostraTutti}>
-            Mostrali di nuovo
+            {t('Mostrali di nuovo')}
           </button>
         </p>
       )}
 
       {visibili && visibili.length > 0 && (
         <p className="tenue piccolo">
-          Classifica per profitto atteso: il profitto stimato (margine netto × pezzi al giorno, con
-          il {percentuale(RICERCA.quotaMercato)} del volume) ridotto per concorrenza, merce già in
-          vendita, andamento, instabilità, prezzi fuori norma e affidabilità della stima. Non è una
-          garanzia di guadagno: controlla sempre il mercato nel gioco prima di comprare.
+          {t(
+            'Classifica per profitto atteso: il profitto stimato (margine netto × pezzi al giorno, con il {quota} del volume) ridotto per concorrenza, merce già in vendita, andamento, instabilità, prezzi fuori norma e affidabilità della stima. Non è una garanzia di guadagno: controlla sempre il mercato nel gioco prima di comprare.',
+            { quota: percentuale(RICERCA.quotaMercato) },
+          )}
         </p>
       )}
     </section>
@@ -316,32 +340,36 @@ function Scheda({
   onScelta: () => void // hai copiato il prezzo d'acquisto: salvo la previsione
 }) {
   const [messaggio, setMessaggio] = useState<string | null>(null)
-  const avvisa = (t: string) => {
-    setMessaggio(t)
+  const avvisa = (testo: string) => {
+    setMessaggio(testo)
     setTimeout(() => setMessaggio(null), 3000)
   }
   const copiaQuantita = async () => {
     try {
       await navigator.clipboard.writeText(String(o.pezziAlGiorno))
-      avvisa('Quantità copiata: incollala nel campo Quantity con Ctrl+V')
+      avvisa(t('Quantità copiata: incollala nel campo Quantity con Ctrl+V'))
     } catch {
-      avvisa('Non riesco a copiare: scrivi la quantità a mano')
+      avvisa(t('Non riesco a copiare: scrivi la quantità a mano'))
     }
   }
-  const copia = async (prezzo: number, cosa: string) => {
+  const copia = async (prezzo: number, acquisto: boolean) => {
     try {
       await navigator.clipboard.writeText(testoPerIlGioco(prezzo))
-      avvisa(`Prezzo di ${cosa} copiato: incollalo nel gioco con Ctrl+V`)
+      avvisa(
+        acquisto
+          ? t('Prezzo di acquisto copiato: incollalo nel gioco con Ctrl+V')
+          : t('Prezzo di vendita copiato: incollalo nel gioco con Ctrl+V'),
+      )
     } catch {
-      avvisa('Non riesco a copiare: scrivi il prezzo a mano')
+      avvisa(t('Non riesco a copiare: scrivi il prezzo a mano'))
     }
   }
   const apri = async () => {
     try {
       await apriNelGioco(o.typeId)
-      avvisa('Finestra aperta nel gioco')
+      avvisa(t('Finestra aperta nel gioco'))
     } catch {
-      avvisa('Non riesco ad aprirla: il gioco è acceso con questo personaggio?')
+      avvisa(t('Non riesco ad aprirla: il gioco è acceso con questo personaggio?'))
     }
   }
   const migliore = posizione === 1
@@ -354,38 +382,40 @@ function Scheda({
       <img src={iconaOggetto(o.typeId)} alt="" width={48} height={48} />
       <div className="ordine-corpo">
         <div className="ordine-riga">
-          {migliore && <div className="bollino">★ Migliore occasione</div>}
-          <span className={`rischio rischio-${o.rischio}`}>Rischio {o.rischio}</span>
+          {migliore && <div className="bollino">★ {t('Migliore occasione')}</div>}
+          <span className={`rischio rischio-${o.rischio}`}>{ETICHETTA_RISCHIO[o.rischio]()}</span>
         </div>
         <strong className="nome">{o.nome}</strong>
         {obiettivo === 'rendimento' && (
           <div className="metrica">
-            {percentuale(p.rendimento)} <span className="tenue piccolo">al giorno sul capitale investito</span>
+            {percentuale(p.rendimento)}{' '}
+            <span className="tenue piccolo">{t('al giorno sul capitale investito')}</span>
           </div>
         )}
         {obiettivo === 'pocoLavoro' && (
           <div className="metrica">
             {formattaIsk(p.perIntervento)}{' '}
             <span className="tenue piccolo">
-              per intervento (circa {p.interventi} cambi di prezzo al giorno)
+              {t('per intervento (circa {n} cambi di prezzo al giorno)', { n: p.interventi })}
             </span>
           </div>
         )}
         <div className="profitto">
-          {formattaIsk(p.atteso)} <span className="tenue piccolo">al giorno · profitto atteso</span>
+          {formattaIsk(p.atteso)} <span className="tenue piccolo">{t('al giorno · profitto atteso')}</span>
         </div>
         <details className="perche">
           <summary>
-            Perché questo numero? Stimato {formattaIsk(o.profittoGiornaliero)}, ne resta il{' '}
-            {percentuale(o.profittoGiornaliero > 0 ? p.atteso / o.profittoGiornaliero : 0)} dopo i
-            rischi
+            {t('Perché questo numero? Stimato {stima}, ne resta il {quota} dopo i rischi', {
+              stima: formattaIsk(o.profittoGiornaliero),
+              quota: percentuale(o.profittoGiornaliero > 0 ? p.atteso / o.profittoGiornaliero : 0),
+            })}
           </summary>
           {p.fattori.length === 0 ? (
-            <p className="piccolo">Nessun rischio rilevato: il profitto atteso coincide con la stima.</p>
+            <p className="piccolo">{t('Nessun rischio rilevato: il profitto atteso coincide con la stima.')}</p>
           ) : (
             <ul>
               {p.fattori.map((f) => (
-                <li key={f.nome}>
+                <li key={f.chiave}>
                   <b>{f.nome}</b> −{percentuale(1 - f.valore)}{' '}
                   <span className="tenue">({f.spiegazione})</span>
                 </li>
@@ -394,23 +424,22 @@ function Scheda({
           )}
         </details>
         <div className="ordine-riga dati">
+          <span>{tx('Compra a {prezzo}', { prezzo: <b>{formattaIsk(o.prezzoAcquisto)}</b> })}</span>
+          <span>{tx('Vendi a {prezzo}', { prezzo: <b>{formattaIsk(o.prezzoVendita)}</b> })}</span>
           <span>
-            Compra a <b>{formattaIsk(o.prezzoAcquisto)}</b>
-          </span>
-          <span>
-            Vendi a <b>{formattaIsk(o.prezzoVendita)}</b>
-          </span>
-          <span>
-            Quantità consigliata <b>{formattaNumero(o.pezziAlGiorno)} pz</b>
+            {tx('Quantità consigliata {n}', { n: <b>{formattaNumero(o.pezziAlGiorno)} {t('pz')}</b> })}
           </span>
         </div>
         <div className="ordine-riga dati tenue">
-          <span>Margine netto {percentuale(o.margine)}</span>
-          <span>Venduti {formattaNumero(Math.round(o.volumeGiornaliero))}/giorno</span>
-          <span>Tu: {formattaNumero(o.pezziAlGiorno)} pz/giorno</span>
-          <span>Investi {milioni(o.investimento)}</span>
+          <span>{t('Margine netto {pct}', { pct: percentuale(o.margine) })}</span>
+          <span>{t('Venduti {n}/giorno', { n: formattaNumero(Math.round(o.volumeGiornaliero)) })}</span>
+          <span>{t('Tu: {n} pz/giorno', { n: formattaNumero(o.pezziAlGiorno) })}</span>
+          <span>{t('Investi {isk}', { isk: milioni(o.investimento) })}</span>
           <span>
-            Concorrenti {o.concorrentiAcquisto} in acquisto, {o.concorrentiVendita} in vendita
+            {t('Concorrenti {acquisto} in acquisto, {vendita} in vendita', {
+              acquisto: o.concorrentiAcquisto,
+              vendita: o.concorrentiVendita,
+            })}
           </span>
         </div>
         <Grafico
@@ -425,7 +454,7 @@ function Scheda({
               <li key={s.testo} className={`segnale ${s.gravita}`}>
                 <span aria-hidden="true">{s.gravita === 'pericolo' ? '⛔' : '⚠️'}</span>{' '}
                 <span className="visivamente-nascosto">
-                  {s.gravita === 'pericolo' ? 'Pericolo: ' : 'Attenzione: '}
+                  {s.gravita === 'pericolo' ? t('Pericolo:') : t('Attenzione:')}{' '}
                 </span>
                 {s.testo}
               </li>
@@ -433,20 +462,20 @@ function Scheda({
           </ul>
         )}
         <div className="azioni">
-          <button onClick={apri}>Apri nel gioco</button>
+          <button onClick={apri}>{t('Apri nel gioco')}</button>
           <button
             className="primario"
             onClick={() => {
               onScelta()
-              copia(o.prezzoAcquisto, 'acquisto')
+              copia(o.prezzoAcquisto, true)
             }}
           >
-            Copia prezzo acquisto
+            {t('Copia prezzo acquisto')}
           </button>
-          <button onClick={copiaQuantita}>Copia quantità</button>
-          <button onClick={() => copia(o.prezzoVendita, 'vendita')}>Copia prezzo vendita</button>
-          <button className="nascondi" onClick={onNascondi} title="Non mostrarmi più questo oggetto">
-            Nascondi
+          <button onClick={copiaQuantita}>{t('Copia quantità')}</button>
+          <button onClick={() => copia(o.prezzoVendita, false)}>{t('Copia prezzo vendita')}</button>
+          <button className="nascondi" onClick={onNascondi} title={t('Non mostrarmi più questo oggetto')}>
+            {t('Nascondi')}
           </button>
         </div>
         {messaggio && (

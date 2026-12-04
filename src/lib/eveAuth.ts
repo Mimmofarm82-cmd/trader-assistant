@@ -1,6 +1,8 @@
 // Login con l'account EVE (EVE SSO v2, flusso PKCE).
 // Tutto avviene nel browser: nessuna Secret Key, nessun server nostro.
 
+import { t } from './lingua'
+
 const CLIENT_ID = import.meta.env.VITE_EVE_CLIENT_ID as string
 // Se non è indicato, è l'indirizzo del sito stesso + /callback: così la stessa
 // versione funziona sia sul computer (localhost) sia online.
@@ -93,7 +95,7 @@ async function chiediToken(parametri: Record<string, string>): Promise<RispostaT
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: CLIENT_ID, ...parametri }),
   })
-  if (!r.ok) throw new Error(`Il login di CCP ha risposto ${r.status}`)
+  if (!r.ok) throw new Error(t('Il login di CCP ha risposto {stato}', { stato: r.status }))
   return r.json()
 }
 
@@ -153,16 +155,16 @@ async function scambiaCodice(): Promise<Sessione> {
   const salvato = sessionStorage.getItem(CHIAVE_PKCE)
   sessionStorage.removeItem(CHIAVE_PKCE)
 
-  if (!code || !salvato) throw new Error('Login non completato: riprova.')
+  if (!code || !salvato) throw new Error(t('Login non completato: riprova.'))
   const { verifier, state: atteso } = JSON.parse(salvato)
-  if (state !== atteso) throw new Error('Login non valido (state diverso): riprova.')
+  if (state !== atteso) throw new Error(t('Login non valido (state diverso): riprova.'))
 
-  const t = await chiediToken({
+  const token = await chiediToken({
     grant_type: 'authorization_code',
     code,
     code_verifier: verifier,
   })
-  const s = sessioneDaToken(t)
+  const s = sessioneDaToken(token)
   salvaSessione(s)
   return s
 }
@@ -172,7 +174,7 @@ let rinnovoInCorso: Promise<Sessione> | null = null
 // Restituisce un token valido, rinnovandolo se scade entro un minuto.
 export async function tokenValido(): Promise<Sessione> {
   const s = leggiSessione()
-  if (!s) throw new Error('Non sei collegato.')
+  if (!s) throw new Error(t('Non sei collegato.'))
   if (s.scadenza - Date.now() > 60_000) return s
 
   if (!rinnovoInCorso) {
