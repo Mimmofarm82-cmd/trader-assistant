@@ -43,10 +43,11 @@ export async function cercaOccasioni(
   budget: number,
   tasse: Tasse,
   avanza: Avanzamento,
+  forza = false,
 ): Promise<Occasione[]> {
   const chiave = `${hub.stazione}:${budget}:${tasse.vendita}:${tasse.broker}`
   const c = cache.get(chiave)
-  if (c && Date.now() - c.quando < DIECI_MINUTI) return c.dati
+  if (!forza && c && Date.now() - c.quando < DIECI_MINUTI) return c.dati
 
   // 1. Tutti gli oggetti con ordini nella regione
   avanza(`1/4 · Elenco degli oggetti in vendita a ${hub.nome}…`)

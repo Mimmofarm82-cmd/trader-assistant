@@ -3,6 +3,7 @@ import { HUB, RICERCA } from './config'
 import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { apriNelGioco } from './lib/mercato'
 import { cercaOccasioni, type Occasione } from './lib/occasioni'
+import { mmss, useAdesso } from './lib/orologio'
 import { testoPerIlGioco } from './lib/prezzi'
 import { tasseDelPersonaggio, type Tasse } from './lib/tasse'
 
@@ -40,7 +41,13 @@ export default function Occasioni({
 
   const budget = Number(budgetMilioni.replace(',', '.')) * 1_000_000
 
-  const cerca = async () => {
+  const [ultimaRicerca, setUltimaRicerca] = useState<number | null>(null)
+  const [automatico, setAutomatico] = useState(true)
+  const adesso = useAdesso()
+  const intervallo = RICERCA.aggiornaOgniMinuti * 60_000
+  const mancano = ultimaRicerca === null ? null : ultimaRicerca + intervallo - adesso
+
+  const cerca = async (daSolo = false) => {
     if (!tasse) return
     if (!(budget > 0)) {
       setErrore('Inserisci un budget per oggetto maggiore di zero.')
@@ -48,16 +55,26 @@ export default function Occasioni({
       return
     }
     setErrore(null)
-    setOccasioni(null)
+    // Nell'aggiornamento automatico la lista vecchia resta visibile finché arriva la nuova.
+    if (!daSolo) setOccasioni(null)
+    setAvanzamento('Avvio la ricerca…')
     try {
-      const r = await cercaOccasioni(HUB[hubIndice], budget, tasse, setAvanzamento)
+      // Sempre dati freschi: sia il clic sia l'aggiornamento automatico rifanno la ricerca.
+      const r = await cercaOccasioni(HUB[hubIndice], budget, tasse, setAvanzamento, true)
       setOccasioni(r)
     } catch (e) {
       setErrore((e as Error).message)
     } finally {
       setAvanzamento(null)
+      setUltimaRicerca(Date.now())
     }
   }
+
+  // Allo zero del conto alla rovescia la ricerca riparte da sola.
+  useEffect(() => {
+    if (automatico && mancano !== null && mancano <= 0 && avanzamento === null) cerca(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [automatico, mancano, avanzamento])
 
   return (
     <section className="occasioni">
@@ -90,10 +107,45 @@ export default function Occasioni({
             aria-invalid={errore?.includes('budget') || undefined}
           />
         </label>
-        <button className="primario" onClick={cerca} disabled={!tasse || avanzamento !== null}>
-          {avanzamento ? 'Cerco…' : 'Trova le migliori 10'}
+        <button className="primario" onClick={() => cerca()} disabled={!tasse || avanzamento !== null}>
+          {avanzamento ? 'Cerco…' : ultimaRicerca ? 'Cerca di nuovo' : 'Trova le migliori 10'}
         </button>
       </div>
+
+      {ultimaRicerca !== null && (
+        <div className="countdown">
+          <div>
+            <span className="etichetta">
+              {automatico ? 'Prossimo aggiornamento tra' : 'Aggiornamento automatico spento'}
+            </span>
+            {automatico && (
+              <span className={`conto grande ${mancano !== null && mancano < 60_000 ? 'quasi' : ''}`}>
+                {avanzamento ? 'in corso…' : mmss(mancano ?? 0)}
+              </span>
+            )}
+          </div>
+          <label className="interruttore">
+            <input
+              type="checkbox"
+              checked={automatico}
+              onChange={(e) => setAutomatico(e.target.checked)}
+            />
+            Aggiorna da solo ogni {RICERCA.aggiornaOgniMinuti} minuti
+          </label>
+          {automatico && avanzamento === null && mancano !== null && (
+            <div
+              className="barra"
+              role="progressbar"
+              aria-label="Tempo al prossimo aggiornamento"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round((1 - Math.max(0, mancano) / intervallo) * 100)}
+            >
+              <div style={{ width: `${(1 - Math.max(0, mancano) / intervallo) * 100}%` }} />
+            </div>
+          )}
+        </div>
+      )}
 
       {tasse && (
         <p className="tenue piccolo">

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { apriNelGioco, caricaOrdini, type OrdineAnalizzato, type StatoOrdine } from './lib/mercato'
 import { attesaRimasta, leggiModifiche, registraModifica } from './lib/modifiche'
+import { mmss, useAdesso } from './lib/orologio'
 import { testoPerIlGioco } from './lib/prezzi'
 
 // CCP aggiorna i tuoi ordini circa ogni 20 minuti e il mercato ogni 5:
@@ -13,21 +14,6 @@ const etichette: Record<StatoOrdine, string> = {
   migliore: 'Sei il migliore',
   solo: 'Nessun concorrente',
   sconosciuto: 'Non verificabile',
-}
-
-const mmss = (ms: number) => {
-  const s = Math.ceil(ms / 1000)
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-}
-
-/** Un orologio che batte ogni secondo, per i conti alla rovescia. */
-function useAdesso(): number {
-  const [adesso, setAdesso] = useState(Date.now())
-  useEffect(() => {
-    const t = setInterval(() => setAdesso(Date.now()), 1000)
-    return () => clearInterval(t)
-  }, [])
-  return adesso
 }
 
 async function copiaPrezzo(prezzo: number): Promise<boolean> {
@@ -124,9 +110,24 @@ export default function Ordini({
         </button>
       </div>
       <p className="tenue">
-        {aggiornato
-          ? `Aggiornato alle ${aggiornato.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}, nuovo controllo ogni ${OGNI_MINUTI} minuti.`
-          : 'Carico gli ordini…'}
+        {aggiornato ? (
+          <>
+            Aggiornato alle{' '}
+            {aggiornato.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} ·{' '}
+            {caricamento ? (
+              'controllo in corso…'
+            ) : (
+              <>
+                prossimo controllo tra{' '}
+                <span className="conto">
+                  {mmss(aggiornato.getTime() + OGNI_MINUTI * 60_000 - adesso)}
+                </span>
+              </>
+            )}
+          </>
+        ) : (
+          'Carico gli ordini…'
+        )}
       </p>
 
       {errore && (

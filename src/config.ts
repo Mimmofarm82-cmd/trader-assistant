@@ -39,4 +39,7 @@ export const RICERCA = {
   volumeMinimoGiornaliero: 20, // pezzi al giorno, media 30 giorni
   candidatiDaVerificare: 200, // quanti oggetti controllare con lo storico vendite
   quanti: 10,
+  // Ogni quanto rifare la ricerca da sola. I prezzi di CCP cambiano ogni 5 minuti,
+  // il riassunto di Fuzzwork più lentamente: 10 minuti è un buon compromesso.
+  aggiornaOgniMinuti: 10,
 }

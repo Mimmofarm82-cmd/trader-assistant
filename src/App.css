@@ -532,3 +532,59 @@ kbd {
   font-weight: 700;
   line-height: 1.6em;
 }
+
+/* ---------- conto alla rovescia della ricerca ---------- */
+.countdown {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--bordo);
+  background: var(--pannello);
+}
+
+.countdown > div:first-child {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.conto.grande {
+  font-size: 1.6rem;
+  font-weight: 800;
+}
+
+.conto.quasi {
+  color: var(--isk);
+}
+
+.interruttore {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+  color: var(--tenue);
+}
+
+.interruttore input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--accento);
+}
+
+.barra {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--fondo);
+  overflow: hidden;
+}
+
+.barra > div {
+  height: 100%;
+  background: var(--accento);
+  transition: width 1s linear;
+}
