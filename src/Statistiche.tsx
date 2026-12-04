@@ -6,6 +6,7 @@ import {
   formattaNumero,
   iconaOggetto,
 } from './lib/esi'
+import { esportaCompravendite, esportaGiorni } from './lib/esporta'
 import { locale, t } from './lib/lingua'
 import { caricaStatistiche, type Settimana, type StatOggetto, type Statistiche as Dati } from './lib/statistiche'
 
@@ -74,9 +75,49 @@ export default function Statistiche({ characterId, attiva }: { characterId: numb
           <CostiPagati c={dati.costi} settimane={dati.andamento.settimane} />
           <Oggetti migliori={dati.migliori} peggiori={dati.peggiori} />
           <Ordini d={dati} />
+          <Esporta characterId={characterId} />
         </>
       )}
     </section>
+  )
+}
+
+// ---------- esporta ----------
+
+function Esporta({ characterId }: { characterId: number }) {
+  const [errore, setErrore] = useState<string | null>(null)
+  const [inCorso, setInCorso] = useState(false)
+  const scarica = async (f: (id: number) => Promise<void>) => {
+    setInCorso(true)
+    try {
+      await f(characterId)
+      setErrore(null)
+    } catch (e) {
+      setErrore((e as Error).message)
+    } finally {
+      setInCorso(false)
+    }
+  }
+  return (
+    <div className="pannello blocco">
+      <h3>{t('Scarica i dati per Excel')}</h3>
+      <p className="tenue piccolo">
+        {t('Un file CSV che si apre con Excel, LibreOffice o Google Fogli. Contiene tutto lo storico salvato in questo browser.')}
+      </p>
+      <div className="azioni">
+        <button onClick={() => scarica(esportaCompravendite)} disabled={inCorso}>
+          ⬇ {t('Compravendite')}
+        </button>
+        <button onClick={() => scarica(esportaGiorni)} disabled={inCorso}>
+          ⬇ {t('Guadagno per giorno')}
+        </button>
+      </div>
+      {errore && (
+        <div className="errore" role="alert">
+          {errore}
+        </div>
+      )}
+    </div>
   )
 }
 
