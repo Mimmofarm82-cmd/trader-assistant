@@ -1,32 +1,39 @@
-# React + TypeScript + Vite
+# Trader Assistant per EVE Online
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Assistente di **station trading** per EVE Online, in italiano, **gratis per tutti**.
+Ti dice cosa conviene comprare e rivendere, ti avvisa quando un tuo ordine viene superato
+e calcola i tuoi profitti veri.
 
-Currently, two official plugins are available:
+*An Italian-language station trading assistant for EVE Online. Free, read-only, no bots.*
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Cosa fa
+- **Occasioni**: le 10 migliori occasioni di compravendita nell'hub che scegli (Jita, Amarr, Dodixie, Rens, Hek),
+  pesate per guadagno, rischio, concorrenza e budget, con grafico dei prezzi e allarme trappole.
+- **Ordini**: ti mostra quali ordini sono stati superati e ti prepara il prezzo giusto da incollare nel gioco,
+  rispettando l'attesa di 5 minuti tra una modifica e l'altra.
+- **Profitti**: profitto netto dalle tue transazioni, con tasse e commissioni.
+- **Traguardi**: obiettivo di patrimonio, record e traguardi da sbloccare.
+- **Base e skill**: cosa puoi fare a distanza con le tue skill di trading.
+- Si installa sul telefono e sul computer come un'app.
 
-## React Compiler
+## Sicurezza
+- Il login avviene **sul sito ufficiale di CCP** (EVE SSO): la tua password non passa mai da qui.
+- Il programma **legge** soltanto i tuoi dati: le API di CCP non permettono di comprare o vendere,
+  e il programma non automatizza il gioco (niente bot, niente macro).
+- I tuoi dati restano **nel tuo browser**: non c'è nessun server nostro.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Sostieni il progetto
+Il programma è gratis e non ha funzioni a pagamento. Se ti è utile puoi mandare ISK nel gioco
+al personaggio indicato nella pagina («Give Money»).
 
-## Expanding the Oxlint configuration
+## Per sviluppatori
+1. Registra un'applicazione su https://developers.eveonline.com con Callback URL `http://localhost:5173/callback`
+   e gli scope elencati in `src/lib/eveAuth.ts`.
+2. Copia `.env.example` in `.env.local` e inserisci il tuo Client ID.
+3. `npm install` e poi `npm run dev`, quindi apri http://localhost:5173.
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+Dati di mercato: [ESI](https://developers.eveonline.com) di CCP e [Fuzzwork Market](https://market.fuzzwork.co.uk).
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Note legali
+Strumento non ufficiale, non associato a CCP hf. EVE Online e tutti i marchi collegati sono
+proprietà di CCP hf. Codice distribuito con licenza MIT (vedi `LICENSE`).
