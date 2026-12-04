@@ -2,7 +2,7 @@
 // (wiki EVE University): PROVVISORIE, da ricontrollare se CCP le cambia.
 
 // Il programma è gratis per tutti; chi vuole può sostenerlo con ISK (regole CCP, Developer
-// License Agreement 4.4). PROVVISORIO: il personaggio che riceve le donazioni lo decide Domenico.
+// License Agreement 4.4). Personaggio confermato da Domenico il 04/12/2026.
 import { t } from './lib/lingua'
 
 export const DONAZIONI = {
