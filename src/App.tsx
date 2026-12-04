@@ -13,6 +13,7 @@ import Occasioni from './Occasioni'
 import Ordini from './Ordini'
 import Profilo from './Profilo'
 import Profitti from './Profitti'
+import Traguardi from './Traguardi'
 
 function App() {
   const [sessione, setSessione] = useState<Sessione | null>(() => leggiSessione())
@@ -160,17 +161,21 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
       <div hidden={scheda !== 'profitti'}>
         <Profitti characterId={sessione.characterId} attiva={scheda === 'profitti'} />
       </div>
+      <div hidden={scheda !== 'traguardi'}>
+        <Traguardi characterId={sessione.characterId} attiva={scheda === 'traguardi'} />
+      </div>
       {scheda === 'profilo' && <Profilo characterId={sessione.characterId} />}
     </>
   )
 }
 
-type Scheda = 'occasioni' | 'ordini' | 'profitti' | 'profilo'
+type Scheda = 'occasioni' | 'ordini' | 'profitti' | 'traguardi' | 'profilo'
 
 const SCHEDE: { id: Scheda; etichetta: string }[] = [
   { id: 'occasioni', etichetta: 'Occasioni' },
   { id: 'ordini', etichetta: 'Ordini' },
   { id: 'profitti', etichetta: 'Profitti' },
+  { id: 'traguardi', etichetta: 'Traguardi' },
   { id: 'profilo', etichetta: 'Base e skill' },
 ]
 

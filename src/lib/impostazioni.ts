@@ -10,6 +10,7 @@ export interface Impostazioni {
   notifiche: boolean
   profilo: NomeProfilo
   obiettivo: Obiettivo
+  traguardoIsk: number | null // patrimonio da raggiungere (scheda «Traguardi»)
 }
 
 const CHIAVE = 'ta.impostazioni' // localStorage
@@ -20,6 +21,7 @@ const PREDEFINITE: Impostazioni = {
   notifiche: false,
   profilo: 'equilibrato',
   obiettivo: 'rendimento', // con un budget piccolo conta quanto rende ogni ISK
+  traguardoIsk: null,
 }
 
 function leggi(): Impostazioni {

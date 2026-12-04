@@ -3,7 +3,7 @@
 // così lo storico cresce a ogni visita.
 import { esiGet, esiPost } from './esi'
 
-interface Transazione {
+export interface Transazione {
   transaction_id: number
   date: string
   type_id: number
@@ -12,11 +12,12 @@ interface Transazione {
   is_buy: boolean
 }
 
-interface VoceRegistro {
+export interface VoceRegistro {
   id: number
   date: string
   ref_type: string
   amount?: number
+  balance?: number // saldo del portafoglio dopo questa voce
 }
 
 export interface RigaProfitto {
@@ -67,17 +68,20 @@ function unisci<T>(chiave: string, nuove: T[], id: (x: T) => number, data: (x: T
   return elenco
 }
 
-export async function calcolaProfitti(characterId: number, giorni: number | null): Promise<Riepilogo> {
+/** Scarica da CCP le transazioni e il registro, li unisce a quelli salvati e li restituisce. */
+export async function aggiornaStorico(characterId: number) {
   const [t, r] = await Promise.all([
     esiGet<Transazione[]>(`/characters/${characterId}/wallet/transactions`, true),
     esiGet<VoceRegistro[]>(`/characters/${characterId}/wallet/journal`, true),
   ])
-  const transazioni = unisci(CHIAVE_T, t, (x) => x.transaction_id, (x) => x.date)
-  const registro = unisci(CHIAVE_R, r, (x) => x.id, (x) => x.date)
+  return {
+    transazioni: unisci(CHIAVE_T, t, (x) => x.transaction_id, (x) => x.date),
+    registro: unisci(CHIAVE_R, r, (x) => x.id, (x) => x.date),
+  }
+}
 
-  const limite = giorni === null ? '' : new Date(Date.now() - giorni * 86_400_000).toISOString()
-
-  // Costo medio da TUTTI gli acquisti salvati, così le vendite di oggi trovano il loro costo.
+/** Costo medio d'acquisto per oggetto, da tutti gli acquisti salvati. */
+export function costiMedi(transazioni: Transazione[]): Map<number, number> {
   const acquisti = new Map<number, { pz: number; spesa: number }>()
   for (const x of transazioni.filter((x) => x.is_buy)) {
     const a = acquisti.get(x.type_id) ?? { pz: 0, spesa: 0 }
@@ -85,6 +89,18 @@ export async function calcolaProfitti(characterId: number, giorni: number | null
     a.spesa += x.quantity * x.unit_price
     acquisti.set(x.type_id, a)
   }
+  const costi = new Map<number, number>()
+  acquisti.forEach((a, id) => a.pz > 0 && costi.set(id, a.spesa / a.pz))
+  return costi
+}
+
+export async function calcolaProfitti(characterId: number, giorni: number | null): Promise<Riepilogo> {
+  const { transazioni, registro } = await aggiornaStorico(characterId)
+
+  const limite = giorni === null ? '' : new Date(Date.now() - giorni * 86_400_000).toISOString()
+
+  // Costo medio da TUTTI gli acquisti salvati, così le vendite di oggi trovano il loro costo.
+  const costi = costiMedi(transazioni)
 
   const perOggetto = new Map<number, RigaProfitto>()
   for (const x of transazioni.filter((x) => x.date >= limite)) {
@@ -102,8 +118,7 @@ export async function calcolaProfitti(characterId: number, giorni: number | null
   }
 
   for (const r of perOggetto.values()) {
-    const a = acquisti.get(r.typeId)
-    r.costoMedio = a && a.pz > 0 ? a.spesa / a.pz : null
+    r.costoMedio = costi.get(r.typeId) ?? null
     r.profitto = r.vendutiPz > 0 && r.costoMedio !== null ? r.incasso - r.vendutiPz * r.costoMedio : null
   }
 

@@ -914,3 +914,121 @@ button.collegamento {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
+/* ---------- obiettivi e traguardi ---------- */
+.barra {
+  height: 18px;
+  background: var(--fondo);
+  border: 1px solid var(--bordo);
+  border-radius: 9px;
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.barra.sottile {
+  height: 6px;
+  margin: 6px 0 2px;
+}
+
+.barra-piena {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accento), var(--isk));
+  transition: width 0.6s ease;
+}
+
+.barra-testo {
+  margin: 6px 0 12px;
+}
+
+.grafico.grande svg {
+  height: 140px;
+}
+
+.g-area {
+  fill: var(--accento);
+  opacity: 0.12;
+}
+
+.record {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.record li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--bordo);
+}
+
+.record b {
+  font-variant-numeric: tabular-nums;
+}
+
+.con-icona {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.medaglie {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+
+.medaglie li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--bordo);
+  border-radius: 10px;
+  background: var(--fondo);
+}
+
+.medaglie li.sbloccato {
+  border-color: var(--isk);
+}
+
+.medaglie li.bloccato .medaglia {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.medaglia {
+  font-size: 1.8rem;
+  line-height: 1;
+}
+
+.stato-ok {
+  color: var(--ok);
+}
+
+.festa {
+  border: 1px solid var(--isk);
+  background: color-mix(in srgb, var(--isk) 12%, var(--pannello));
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin: 12px 0;
+  animation: festa 0.6s ease;
+}
+
+@keyframes festa {
+  from { transform: scale(0.96); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .festa { animation: none; }
+  .barra-piena { transition: none; }
+}
+.medaglie li > div {
+  flex: 1;
+  min-width: 0;
+}
