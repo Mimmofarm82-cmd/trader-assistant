@@ -15,6 +15,7 @@ import Occasioni from './Occasioni'
 import Ordini from './Ordini'
 import Profilo from './Profilo'
 import PianoSkill from './PianoSkill'
+import Preferiti from './Preferiti'
 import Profitti from './Profitti'
 import Statistiche from './Statistiche'
 import Traguardi from './Traguardi'
@@ -210,6 +211,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
           voci={[
             { id: 'stazione', etichetta: t('Nella stazione') },
             { id: 'trasporto', etichetta: t('Trasporto') },
+            { id: 'preferiti', etichetta: t('Preferiti') },
           ]}
           attiva={imp.schedaAffari}
           scegli={(id) => cambiaImpostazioni({ schedaAffari: id as Impostazioni['schedaAffari'] })}
@@ -257,6 +259,11 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
       <div hidden={!(gruppo === 'affari' && imp.schedaAffari === 'trasporto')}>
         <Trasporto characterId={sessione.characterId} saldo={saldo} />
       </div>
+      {/* Sempre montata: controlla i preferiti ogni 5 minuti e avvisa anche da un'altra scheda */}
+      <Preferiti
+        characterId={sessione.characterId}
+        attiva={gruppo === 'affari' && imp.schedaAffari === 'preferiti'}
+      />
       <div hidden={gruppo !== 'industria'}>
         <Industria characterId={sessione.characterId} saldo={saldo} />
       </div>

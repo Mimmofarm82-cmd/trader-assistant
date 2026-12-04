@@ -1530,3 +1530,30 @@ select.lingua {
     padding-right: 6px;
   }
 }
+
+/* ---------- preferiti ---------- */
+.preferiti-elenco {
+  margin: 12px 0 0;
+}
+
+.preferito {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  gap: 12px;
+  align-items: start;
+  padding: 10px 12px;
+  border: 1px solid var(--bordo);
+  border-radius: 10px;
+  background: var(--fondo);
+  margin-bottom: 8px;
+}
+
+.preferito.buono {
+  border-color: var(--ok);
+}
+
+.preferito-corpo {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}

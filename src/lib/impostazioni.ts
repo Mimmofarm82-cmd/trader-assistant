@@ -25,7 +25,7 @@ export interface Impostazioni {
   modoVendita: ModoVendita
   // Schede: il programma riapre dove eri rimasto
   gruppo: Gruppo
-  schedaAffari: 'stazione' | 'trasporto'
+  schedaAffari: 'stazione' | 'trasporto' | 'preferiti'
   schedaRisultati: 'profitti' | 'statistiche' | 'traguardi'
   schedaIndustria: 'classifica' | 'calcolatore'
   schedaPersonaggio: 'base' | 'piano'

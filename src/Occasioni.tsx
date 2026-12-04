@@ -9,6 +9,7 @@ import { apriNelGioco } from './lib/mercato'
 import { cercaOccasioni, type Occasione } from './lib/occasioni'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { leggiNascosti, salvaNascosti } from './lib/nascosti'
+import { aggiungiPreferito, togliPreferito, usePreferiti } from './lib/preferiti'
 import { mmss, useAdesso } from './lib/orologio'
 import { testoPerIlGioco } from './lib/prezzi'
 import { tasseDelPersonaggio, type Tasse } from './lib/tasse'
@@ -373,6 +374,7 @@ function Scheda({
     }
   }
   const migliore = posizione === 1
+  const preferito = usePreferiti().ids.includes(o.typeId)
 
   return (
     <li className={`occasione ${migliore ? 'la-migliore' : ''}`}>
@@ -474,6 +476,12 @@ function Scheda({
           </button>
           <button onClick={copiaQuantita}>{t('Copia quantità')}</button>
           <button onClick={() => copia(o.prezzoVendita, false)}>{t('Copia prezzo vendita')}</button>
+          <button
+            aria-pressed={preferito}
+            onClick={() => (preferito ? togliPreferito(o.typeId) : aggiungiPreferito(o.typeId))}
+          >
+            {preferito ? '⭐ ' + t('Nei preferiti') : '☆ ' + t('Aggiungi ai preferiti')}
+          </button>
           <button className="nascondi" onClick={onNascondi} title={t('Non mostrarmi più questo oggetto')}>
             {t('Nascondi')}
           </button>
