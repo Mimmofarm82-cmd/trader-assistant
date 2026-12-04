@@ -163,3 +163,23 @@ export const TRAPPOLE = {
   cambiUltimaOraAttenzione: 3, // concorrenti che hanno cambiato prezzo nell'ultima ora
   cambiUltimaOraPericolo: 8,
 }
+
+// Trasporto tra hub: valori PROVVISORI, da ritoccare con l'esperienza.
+export const TRASPORTO = {
+  stivaPredefinita: 5_000, // m³: un'industriale T1 senza moduli
+  margineMinimo: 0.08, // guadagno netto sul costo, tasse incluse: sotto l'8% non vale il viaggio
+  margineMassimo: 1, // oltre il 100% di solito è un prezzo-trappola
+  candidatiVolume: 200, // oggetti di cui leggere il volume in m³
+  daVerificare: 60, // oggetti di cui leggere gli ordini veri
+  quanti: 10,
+  // Vendita con un tuo ordine: parte delle vendite giornaliere a destinazione che puoi
+  // prenderti, e in quanti giorni al massimo vuoi aver venduto tutto.
+  quotaMercato: 0.1,
+  giorniPerVendere: 7,
+  vociCarico: 6, // quanti oggetti diversi al massimo nel carico consigliato
+  profittoMinimo: 300_000, // un oggetto che rende meno di così in un viaggio non vale la fatica
+  // Carico che vale più di così: rischio di essere attaccati (gank) anche in alta sicurezza.
+  valoreAttenzione: 500_000_000,
+  // Ordine d'acquisto oltre il 30% sopra i prezzi più alti del mese: forse una truffa.
+  acquistoSospetto: 0.3,
+}

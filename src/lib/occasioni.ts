@@ -277,16 +277,36 @@ function percorsoGruppo(id: number): Promise<string[]> {
   return p
 }
 
+export interface InfoOggetto {
+  published: boolean
+  market_group_id?: number
+  volume?: number
+  packaged_volume?: number // volume imballato in m³: quello che conta nella stiva
+}
+
+const infoOggetti = new Map<number, Promise<InfoOggetto>>()
+
+/** Dati dell'oggetto da ESI (una sola lettura per oggetto). */
+export function infoOggetto(typeId: number): Promise<InfoOggetto> {
+  let p = infoOggetti.get(typeId)
+  if (!p) {
+    p = esiGet<InfoOggetto>(`/universe/types/${typeId}`)
+    p.catch(() => infoOggetti.delete(typeId))
+    infoOggetti.set(typeId, p)
+  }
+  return p
+}
+
 const esitiProdotti = new Map<number, boolean>()
 
-async function prodottoNormale(typeId: number): Promise<boolean> {
+export async function prodottoNormale(typeId: number): Promise<boolean> {
   const noto = esitiProdotti.get(typeId)
   if (noto !== undefined) return noto
   let esito = false
   try {
-    const t = await esiGet<{ published: boolean; market_group_id?: number }>(`/universe/types/${typeId}`)
-    if (t.published && t.market_group_id) {
-      const percorso = await percorsoGruppo(t.market_group_id)
+    const info = await infoOggetto(typeId)
+    if (info.published && info.market_group_id) {
+      const percorso = await percorsoGruppo(info.market_group_id)
       esito = !percorso.some((nome) => RICERCA.gruppiEsclusi.includes(nome))
     }
   } catch {

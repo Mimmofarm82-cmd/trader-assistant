@@ -1,9 +1,10 @@
 // Preferenze personali, salvate solo in questo browser.
 import { useEffect, useState } from 'react'
-import type { NomeProfilo, Obiettivo } from '../config'
+import { TRASPORTO, type NomeProfilo, type Obiettivo } from '../config'
 import { esiGet, esiPost } from './esi'
 import type { Lingua } from './lingua'
 import { t } from './lingua'
+import type { ModoVendita } from './trasporto'
 
 export interface Impostazioni {
   base: { sistemaId: number; nome: string; regioneId: number; regioneNome: string } | null
@@ -14,6 +15,11 @@ export interface Impostazioni {
   obiettivo: Obiettivo
   traguardoIsk: number | null // patrimonio da raggiungere (scheda «Traguardi»)
   lingua?: Lingua // la legge e la cambia src/lib/lingua.ts
+  // Scheda «Trasporto»
+  trasportoDa: number // indice in HUB
+  trasportoA: number
+  stiva: number // m³
+  modoVendita: ModoVendita
 }
 
 const CHIAVE = 'ta.impostazioni' // localStorage
@@ -25,6 +31,10 @@ const PREDEFINITE: Impostazioni = {
   profilo: 'equilibrato',
   obiettivo: 'rendimento', // con un budget piccolo conta quanto rende ogni ISK
   traguardoIsk: null,
+  trasportoDa: 0, // Jita
+  trasportoA: 2, // Dodixie
+  stiva: TRASPORTO.stivaPredefinita,
+  modoVendita: 'subito',
 }
 
 function leggi(): Impostazioni {

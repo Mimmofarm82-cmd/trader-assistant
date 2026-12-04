@@ -9,6 +9,8 @@ e calcola i tuoi profitti veri.
 ## Cosa fa
 - **Occasioni**: le 10 migliori occasioni di compravendita nell'hub che scegli (Jita, Amarr, Dodixie, Rens, Hek),
   pesate per guadagno, rischio, concorrenza e budget, con grafico dei prezzi e allarme trappole.
+- **Trasporto**: cosa conviene comprare in un hub e rivendere in un altro, con il carico consigliato
+  per la tua stiva e il tuo budget, i salti e la sicurezza della rotta.
 - **Ordini**: ti mostra quali ordini sono stati superati e ti prepara il prezzo giusto da incollare nel gioco,
   rispettando l'attesa di 5 minuti tra una modifica e l'altra.
 - **Profitti**: profitto netto dalle tue transazioni, con tasse e commissioni.

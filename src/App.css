@@ -301,7 +301,8 @@ button:disabled {
   color: var(--testo);
 }
 
-.filtri input[aria-invalid='true'] {
+.filtri input[aria-invalid='true'],
+.filtri select[aria-invalid='true'] {
   border-color: var(--errore);
 }
 
@@ -1058,4 +1059,38 @@ select.lingua {
   background: var(--pannello);
   color: var(--testo);
   font: inherit;
+}
+
+/* ---------- trasporto ---------- */
+.trasporto h3 {
+  margin: 0 0 8px;
+}
+
+.rotta,
+.carico {
+  margin: 16px 0;
+}
+
+.rotta.allarme {
+  border-color: var(--errore);
+}
+
+.voci-carico {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.voci-carico li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.voci-carico .nome {
+  flex: 1 1 160px;
+  font-weight: 600;
 }
