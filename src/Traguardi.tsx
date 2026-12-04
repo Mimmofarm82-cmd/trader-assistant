@@ -1,10 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { formattaBreve as breve, formattaData as dataIt, formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
-import { t } from './lib/lingua'
+import { t, tx } from './lib/lingua'
 import { suonaAvviso } from './lib/avvisi'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
-import { caricaQuadro, obiettivoProposto, TRAGUARDI, type Quadro, type Traguardo } from './lib/traguardi'
+import {
+  caricaQuadro,
+  GRUPPI,
+  obiettivoProposto,
+  TRAGUARDI,
+  type Quadro,
+  type Statistiche,
+  type Traguardo,
+} from './lib/traguardi'
 
+const TAPPE = [0.25, 0.5, 0.75]
+const GIORNO = 86_400_000
 
 export default function Traguardi({ characterId, attiva }: { characterId: number; attiva: boolean }) {
   const imp = useImpostazioni()
@@ -55,6 +65,7 @@ export default function Traguardi({ characterId, attiva }: { characterId: number
   const quota = p && obiettivo ? Math.min(1, p.totale / obiettivo) : 0
   const mancano = p && obiettivo ? obiettivo - p.totale : 0
   const giorniStimati = s && mancano > 0 && s.mediaUltimi7 > 0 ? Math.ceil(mancano / s.mediaUltimi7) : null
+  const proposto = p ? obiettivoProposto(p.totale) : null
 
   return (
     <section className="traguardi">
@@ -85,60 +96,75 @@ export default function Traguardi({ characterId, attiva }: { characterId: number
       <div className="pannello blocco">
         <h3>{t('Il tuo obiettivo')}</h3>
         {p && (
-          <>
-            <div className="riepilogo">
-              <div className="riquadro">
-                <div className="etichetta">{t('Patrimonio di trading')}</div>
-                <div className="valore isk-piccolo">{formattaIsk(p.totale)}</div>
-              </div>
-              <div className="riquadro">
-                <div className="etichetta">{t('Obiettivo')}</div>
-                <div className="valore isk-piccolo">{obiettivo ? formattaIsk(obiettivo) : t('non scelto')}</div>
-              </div>
+          <div className="riepilogo">
+            <div className="riquadro">
+              <div className="etichetta">{t('Patrimonio di trading')}</div>
+              <div className="valore isk-piccolo">{formattaIsk(p.totale)}</div>
             </div>
-            <p className="tenue piccolo">
-              {t(
-                "Portafoglio {portafoglio} + ISK negli ordini d'acquisto {acquisto} + merce in vendita ai tuoi prezzi {vendita}. La merce ferma nell'hangar non è contata.",
-                {
-                  portafoglio: formattaIsk(p.portafoglio),
-                  acquisto: formattaIsk(p.inAcquisto),
-                  vendita: formattaIsk(p.inVendita),
-                },
-              )}
-            </p>
-          </>
+            <div className="riquadro">
+              <div className="etichetta">{t('Obiettivo')}</div>
+              <div className="valore isk-piccolo">{obiettivo ? formattaIsk(obiettivo) : t('non scelto')}</div>
+            </div>
+            {obiettivo && (
+              <div className={`riquadro ${mancano <= 0 ? 'raggiunto' : ''}`}>
+                <div className="etichetta">{mancano > 0 ? t('Ti mancano') : t('Stato')}</div>
+                <div className="valore isk-piccolo">
+                  {mancano > 0 ? formattaIsk(mancano) : t('Obiettivo raggiunto 🎯')}
+                </div>
+              </div>
+            )}
+          </div>
         )}
 
         {obiettivo && p && (
           <>
-            <div
-              className="barra"
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(quota * 100)}
-              aria-label={t("Avanzamento verso l'obiettivo")}
-            >
-              <div className="barra-piena" style={{ width: `${quota * 100}%` }} />
+            <div className="barra-obiettivo">
+              <div
+                className="barra"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(quota * 100)}
+                aria-label={t("Avanzamento verso l'obiettivo")}
+              >
+                <div className="barra-piena" style={{ width: `${quota * 100}%` }} />
+              </div>
+              {TAPPE.map((x) => (
+                <span key={x} className={`tappa ${quota >= x ? 'raggiunta' : ''}`} style={{ left: `${x * 100}%` }}>
+                  {quota >= x ? '✔ ' : ''}
+                  {formattaNumero(x * 100)}%
+                </span>
+              ))}
             </div>
             <p className="barra-testo">
-              <b>{formattaNumero(Math.floor(quota * 1000) / 10)}%</b>
-              {mancano > 0 ? (
-                <>
-                  {' '}
-                  · {t('mancano {isk}', { isk: formattaIsk(mancano) })} ·{' '}
-                  {giorniStimati !== null
-                    ? t("al ritmo dell'ultima settimana ({media} ISK al giorno) ci arrivi in circa {giorni} giorni", {
+              <b className="percentuale">{formattaNumero(Math.floor(quota * 1000) / 10)}%</b>{' '}
+              {mancano > 0
+                ? giorniStimati !== null
+                  ? tx(
+                      "Al ritmo dell'ultima settimana ({media} ISK al giorno) ci arrivi verso il {data}, tra circa {giorni} giorni.",
+                      {
                         media: breve(s!.mediaUltimi7),
+                        data: <b>{dataIt(new Date(Date.now() + giorniStimati * GIORNO).toISOString())}</b>,
                         giorni: formattaNumero(giorniStimati),
-                      })
-                    : t('servono alcuni giorni di vendite in attivo per stimare quando ci arrivi')}
-                </>
-              ) : (
-                ' · ' + t('obiettivo raggiunto! 🎯 Scegline uno nuovo.')
-              )}
+                      },
+                    )
+                  : t('Servono alcuni giorni di vendite in attivo per stimare quando ci arrivi.')
+                : t('Obiettivo raggiunto! Scegline uno nuovo qui sotto.')}
             </p>
           </>
+        )}
+
+        {p && (
+          <p className="tenue piccolo">
+            {t(
+              "Portafoglio {portafoglio} + ISK negli ordini d'acquisto {acquisto} + merce in vendita ai tuoi prezzi {vendita}. La merce ferma nell'hangar non è contata.",
+              {
+                portafoglio: formattaIsk(p.portafoglio),
+                acquisto: formattaIsk(p.inAcquisto),
+                vendita: formattaIsk(p.inVendita),
+              },
+            )}
+          </p>
         )}
 
         <div className="filtri">
@@ -153,7 +179,7 @@ export default function Traguardi({ characterId, attiva }: { characterId: number
               name="obiettivo-isk"
               inputMode="decimal"
               value={testo}
-              placeholder={t('es. {n}', { n: p ? formattaNumero(obiettivoProposto(p.totale) / 1_000_000) : 100 })}
+              placeholder={t('es. {n}', { n: proposto ? formattaNumero(proposto / 1_000_000) : 100 })}
               aria-invalid={erroreObiettivo ? true : undefined}
               onChange={(e) => {
                 setTesto(e.target.value)
@@ -165,6 +191,17 @@ export default function Traguardi({ characterId, attiva }: { characterId: number
           <button className="primario" onClick={salvaObiettivo}>
             {t('Salva')}
           </button>
+          {proposto && proposto !== obiettivo && (
+            <button
+              onClick={() => {
+                setErroreObiettivo(null)
+                cambiaImpostazioni({ traguardoIsk: proposto })
+              }}
+              title={t('Il doppio del tuo patrimonio di oggi, arrotondato.')}
+            >
+              {t('Usa la proposta: {isk} ISK', { isk: breve(proposto) })}
+            </button>
+          )}
         </div>
         {erroreObiettivo && (
           <div className="errore" role="alert">
@@ -185,44 +222,35 @@ export default function Traguardi({ characterId, attiva }: { characterId: number
       {s && (
         <div className="pannello blocco">
           <h3>{t('I tuoi record')}</h3>
-          <ul className="record">
-            <li>
-              <span>{t('Giorno migliore')}</span>
-              <b>
-                {s.migliorGiorno ? `${formattaIsk(s.migliorGiorno.profitto)} (${dataIt(s.migliorGiorno.data)})` : '—'}
-              </b>
-            </li>
-            <li>
-              <span>{t('Oggetto che ti ha reso di più')}</span>
-              <b className="con-icona">
-                {s.migliorOggetto ? (
-                  <>
-                    <img src={iconaOggetto(s.migliorOggetto.typeId, 32)} alt="" width={24} height={24} />
-                    {s.migliorOggetto.nome}: {formattaIsk(s.migliorOggetto.profitto)}
-                  </>
-                ) : (
-                  '—'
-                )}
-              </b>
-            </li>
-            <li>
-              <span>{t('Patrimonio più alto')}</span>
-              <b>{formattaIsk(s.patrimonioMax)}</b>
-            </li>
-            <li>
-              <span>{t('Giorni di fila in attivo')}</span>
-              <b>
-                {t('ora {attuale} · record {record}', { attuale: s.serieAttuale, record: s.serieMax })}
-              </b>
-            </li>
-            <li>
-              <span>{t('Vendite in un giorno')}</span>
-              <b>{formattaNumero(s.venditeMaxGiorno)}</b>
-            </li>
-            <li>
-              <span>{t('Profitto netto totale')}</span>
-              <b className={s.profittoTotale >= 0 ? 'positivo' : 'negativo'}>{formattaIsk(s.profittoTotale)}</b>
-            </li>
+          <ul className="record-griglia">
+            <Record icona="📅" etichetta={t('Giorno migliore')} nota={s.migliorGiorno ? dataIt(s.migliorGiorno.data) : undefined}>
+              {s.migliorGiorno ? formattaIsk(s.migliorGiorno.profitto) : '—'}
+            </Record>
+            <Record
+              icona={
+                s.migliorOggetto ? <img src={iconaOggetto(s.migliorOggetto.typeId, 32)} alt="" width={28} height={28} /> : '🏅'
+              }
+              etichetta={t('Oggetto che ti ha reso di più')}
+              nota={s.migliorOggetto?.nome}
+            >
+              {s.migliorOggetto ? formattaIsk(s.migliorOggetto.profitto) : '—'}
+            </Record>
+            <Record icona="🏦" etichetta={t('Patrimonio più alto')}>
+              {formattaIsk(s.patrimonioMax)}
+            </Record>
+            <Record
+              icona="🔥"
+              etichetta={t('Giorni di fila in attivo')}
+              nota={t('serie di adesso: {n}', { n: formattaNumero(s.serieAttuale) })}
+            >
+              {formattaNumero(s.serieMax)}
+            </Record>
+            <Record icona="⚡" etichetta={t('Vendite in un giorno')}>
+              {formattaNumero(s.venditeMaxGiorno)}
+            </Record>
+            <Record icona="💰" etichetta={t('Profitto netto totale')} classe={s.profittoTotale >= 0 ? 'positivo' : 'negativo'}>
+              {formattaIsk(s.profittoTotale)}
+            </Record>
           </ul>
           <p className="tenue piccolo">
             {t("I giorni seguono l'ora di EVE. Lo storico parte dagli ultimi ~30 giorni che CCP conserva e cresce a ogni visita.")}
@@ -232,49 +260,148 @@ export default function Traguardi({ characterId, attiva }: { characterId: number
 
       {/* ---------- traguardi ---------- */}
       {s && quadro && (
-        <div className="pannello blocco">
-          <h3>
-            {t('Traguardi ({n} di {totale})', { n: Object.keys(quadro.sbloccati).length, totale: TRAGUARDI.length })}
-          </h3>
-          <ul className="medaglie">
-            {TRAGUARDI.map((tr) => {
-              const quando = quadro.sbloccati[tr.id]
-              const [attuale, meta] = tr.misura(s, { obiettivoRaggiunto: !!obiettivo && !!p && p.totale >= obiettivo })
-              const avanz = Math.max(0, Math.min(1, attuale / meta))
-              return (
-                <li key={tr.id} className={quando ? 'sbloccato' : 'bloccato'}>
-                  <span className="medaglia" aria-hidden="true">
-                    {quando ? tr.icona : '🔒'}
-                  </span>
-                  <div>
-                    <strong>{tr.nome}</strong>
-                    <div className="piccolo">{tr.descrizione}</div>
-                    {quando ? (
-                      <div className="piccolo stato-ok">✔ {t('Sbloccato il {data}', { data: dataIt(quando) })}</div>
-                    ) : (
-                      <>
-                        <div className="barra sottile" aria-hidden="true">
-                          <div className="barra-piena" style={{ width: `${avanz * 100}%` }} />
-                        </div>
-                        <div className="piccolo tenue">
-                          {t('Da sbloccare')} ·{' '}
-                          {meta >= 1_000_000
-                            ? t('{attuale} di {meta} ISK', { attuale: breve(Math.max(0, attuale)), meta: breve(meta) })
-                            : t('{attuale} di {meta}', {
-                                attuale: formattaNumero(Math.max(0, attuale)),
-                                meta: formattaNumero(meta),
-                              })}
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        </div>
+        <ElencoTraguardi
+          s={s}
+          sbloccati={quadro.sbloccati}
+          obiettivoRaggiunto={!!obiettivo && !!p && p.totale >= obiettivo}
+        />
       )}
     </section>
+  )
+}
+
+function Record({
+  icona,
+  etichetta,
+  nota,
+  classe = '',
+  children,
+}: {
+  icona: ReactNode
+  etichetta: string
+  nota?: string
+  classe?: string
+  children: ReactNode
+}) {
+  return (
+    <li className="riquadro record-riquadro">
+      <span className="record-icona" aria-hidden="true">
+        {icona}
+      </span>
+      <div>
+        <div className="etichetta">{etichetta}</div>
+        <div className={`valore isk-piccolo ${classe}`}>{children}</div>
+        {nota && <div className="piccolo tenue">{nota}</div>}
+      </div>
+    </li>
+  )
+}
+
+// ---------- traguardi ----------
+
+interface Stato {
+  tr: Traguardo
+  quando?: string
+  attuale: number
+  meta: number
+  avanz: number
+}
+
+/** Un numero della misura: in ISK abbreviati se la meta è in milioni, altrimenti un conteggio. */
+const valore = (n: number, meta: number) => (meta >= 1_000_000 ? `${breve(Math.max(0, n))} ISK` : formattaNumero(Math.max(0, n)))
+
+function ElencoTraguardi({
+  s,
+  sbloccati,
+  obiettivoRaggiunto,
+}: {
+  s: Statistiche
+  sbloccati: Record<string, string>
+  obiettivoRaggiunto: boolean
+}) {
+  const stati: Stato[] = TRAGUARDI.map((tr) => {
+    const [attuale, meta] = tr.misura(s, { obiettivoRaggiunto })
+    return { tr, quando: sbloccati[tr.id], attuale, meta, avanz: Math.max(0, Math.min(1, attuale / meta)) }
+  })
+  const fatti = stati.filter((x) => x.quando).length
+  // Il prossimo: quello bloccato a cui manca meno, in proporzione
+  const prossimo = stati
+    .filter((x) => !x.quando)
+    .reduce<Stato | null>((m, x) => (!m || x.avanz > m.avanz ? x : m), null)
+
+  return (
+    <div className="pannello blocco">
+      <h3>{t('Traguardi ({n} di {totale})', { n: fatti, totale: TRAGUARDI.length })}</h3>
+      <div className="barra sottile" aria-hidden="true">
+        <div className="barra-piena" style={{ width: `${(fatti / TRAGUARDI.length) * 100}%` }} />
+      </div>
+
+      {prossimo ? (
+        <div className="prossimo-traguardo">
+          <span className="medaglia" aria-hidden="true">
+            {prossimo.tr.icona}
+          </span>
+          <div>
+            <div className="etichetta">{t('Il prossimo traguardo')}</div>
+            <strong>{prossimo.tr.nome}</strong> — {prossimo.tr.descrizione}
+            <div className="barra sottile" aria-hidden="true">
+              <div className="barra-piena" style={{ width: `${prossimo.avanz * 100}%` }} />
+            </div>
+            <div className="piccolo">
+              {t('{attuale} di {meta}', { attuale: valore(prossimo.attuale, prossimo.meta), meta: valore(prossimo.meta, prossimo.meta) })}{' '}
+              · {t('ti manca {n}', { n: valore(prossimo.meta - prossimo.attuale, prossimo.meta) })}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <p className="stato-ok">✔ {t('Hai sbloccato tutti i traguardi. Complimenti!')}</p>
+      )}
+
+      {GRUPPI.map((g) => {
+        const delGruppo = stati.filter((x) => x.tr.gruppo === g.id)
+        return (
+          <section key={g.id} className="gruppo-traguardi">
+            <h4>
+              {g.nome}{' '}
+              <span className="tenue piccolo">
+                {t('{n} di {totale}', { n: delGruppo.filter((x) => x.quando).length, totale: delGruppo.length })}
+              </span>
+            </h4>
+            <ul className="medaglie">
+              {delGruppo.map((x) => (
+                <Medaglia key={x.tr.id} {...x} />
+              ))}
+            </ul>
+          </section>
+        )
+      })}
+    </div>
+  )
+}
+
+function Medaglia({ tr, quando, attuale, meta, avanz }: Stato) {
+  return (
+    <li className={quando ? 'sbloccato' : 'bloccato'}>
+      <span className="medaglia" aria-hidden="true">
+        {quando ? tr.icona : '🔒'}
+      </span>
+      <div>
+        <strong>{tr.nome}</strong>
+        <div className="piccolo">{tr.descrizione}</div>
+        {quando ? (
+          <div className="piccolo stato-ok">✔ {t('Sbloccato il {data}', { data: dataIt(quando) })}</div>
+        ) : (
+          <>
+            <div className="barra sottile" aria-hidden="true">
+              <div className="barra-piena" style={{ width: `${avanz * 100}%` }} />
+            </div>
+            <div className="piccolo tenue">
+              {t('Da sbloccare')} · {t('{attuale} di {meta}', { attuale: valore(attuale, meta), meta: valore(meta, meta) })}
+            </div>
+          </>
+        )}
+      </div>
+    </li>
   )
 }
 

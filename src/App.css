@@ -949,23 +949,115 @@ button.collegamento {
   opacity: 0.12;
 }
 
-.record {
+.record-griglia {
   list-style: none;
-  margin: 0;
+  margin: 0 0 8px;
   padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
 }
 
-.record li {
+.record-riquadro {
   display: flex;
-  justify-content: space-between;
   gap: 12px;
-  flex-wrap: wrap;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--bordo);
+  align-items: flex-start;
+  background: var(--fondo);
 }
 
-.record b {
+.record-riquadro > div {
+  min-width: 0;
+}
+
+.record-riquadro .nota,
+.record-riquadro .piccolo {
+  overflow-wrap: anywhere;
+}
+
+.record-icona {
+  font-size: 1.6rem;
+  line-height: 1;
+  width: 28px;
+  flex: none;
+}
+
+.record-icona img {
+  display: block;
+  border-radius: 4px;
+}
+
+.riquadro.raggiunto {
+  border-color: var(--ok);
+}
+
+.riquadro.raggiunto .valore {
+  color: var(--ok);
+}
+
+/* barra dell'obiettivo con le tappe 25-50-75% */
+.barra-obiettivo {
+  position: relative;
+  padding-bottom: 22px;
+}
+
+.barra-obiettivo .barra {
+  height: 22px;
+  border-radius: 11px;
+}
+
+.tappa {
+  position: absolute;
+  bottom: 0;
+  transform: translateX(-50%);
+  font-size: 0.8rem;
+  color: var(--tenue);
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.tappa::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  height: 22px;
+  border-left: 2px solid var(--pannello);
+}
+
+.tappa.raggiunta {
+  color: var(--ok);
+  font-weight: 700;
+}
+
+.percentuale {
+  font-size: 1.2rem;
+  color: var(--isk);
+  margin-right: 4px;
+}
+
+/* traguardi */
+.prossimo-traguardo {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 14px 0 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--accento);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accento) 10%, var(--pannello));
+}
+
+.prossimo-traguardo > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.prossimo-traguardo .medaglia {
+  font-size: 2.2rem;
+}
+
+.gruppo-traguardi h4 {
+  margin: 18px 0 8px;
 }
 
 .con-icona {
@@ -1032,6 +1124,32 @@ button.collegamento {
 .medaglie li > div {
   flex: 1;
   min-width: 0;
+}
+
+/* telefono: record su due colonne, traguardi più compatti */
+@media (max-width: 520px) {
+  .record-griglia {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .record-riquadro,
+  .traguardi .riepilogo .riquadro {
+    padding: 8px 12px;
+  }
+  .traguardi .riepilogo {
+    gap: 8px;
+    margin: 12px 0;
+  }
+  .medaglie {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .medaglia {
+    font-size: 1.5rem;
+  }
+  .traguardi .filtri button {
+    flex: 1 1 100%;
+  }
 }
 
 /* ---------- sostieni il progetto ---------- */
