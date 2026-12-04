@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
-import { HUB, RICERCA } from './config'
+import { useEffect, useMemo, useState } from 'react'
+import { HUB, OBIETTIVI, PROFILI, RICERCA, type NomeProfilo, type Obiettivo } from './config'
+import { salvaPrevisione } from './lib/previsioni'
+import { calcolaPunteggio, valorePerObiettivo, type Punteggio } from './lib/punteggio'
 import Grafico from './Grafico'
 import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { apriNelGioco } from './lib/mercato'
@@ -43,13 +45,26 @@ export default function Occasioni({
     salvaNascosti([])
   }
   const [escludiRischiose, setEscludiRischiose] = useState(true)
-  const nonNascoste = occasioni?.filter((o) => !nascosti.includes(o.typeId))
+  const nonNascoste = useMemo(
+    () => occasioni?.filter((o) => !nascosti.includes(o.typeId)),
+    [occasioni, nascosti],
+  )
   const rischioseEscluse = escludiRischiose
     ? (nonNascoste?.filter((o) => o.rischio === 'alto').length ?? 0)
     : 0
-  const visibili = nonNascoste
-    ?.filter((o) => !escludiRischiose || o.rischio !== 'alto')
-    .slice(0, RICERCA.quanti)
+  // Algoritmo di scelta: punteggio secondo lo stile, ordine secondo l'obiettivo.
+  const valutate = useMemo(() => {
+    const elenco = (nonNascoste ?? [])
+      .filter((o) => !escludiRischiose || o.rischio !== 'alto')
+      .map((o) => ({ o, p: calcolaPunteggio(o.misure, imp.profilo) }))
+    // Per il rendimento ignoro gli oggetti che renderebbero troppo poco in assoluto.
+    const massimo = Math.max(0, ...elenco.map((x) => x.p.atteso))
+    return elenco
+      .filter((x) => imp.obiettivo !== 'rendimento' || x.p.atteso >= massimo * RICERCA.minimoPerRendimento)
+      .sort((a, b) => valorePerObiettivo(b.p, imp.obiettivo) - valorePerObiettivo(a.p, imp.obiettivo))
+      .slice(0, RICERCA.quanti)
+  }, [nonNascoste, escludiRischiose, imp.profilo, imp.obiettivo])
+  const visibili = occasioni ? valutate : undefined
 
   useEffect(() => {
     tasseDelPersonaggio(characterId)
@@ -172,6 +187,43 @@ export default function Occasioni({
         </div>
       )}
 
+      <div className="scelta">
+        <div>
+          <span className="etichetta">Stile</span>
+          <div className="segmenti" role="radiogroup" aria-label="Stile di trading">
+            {(Object.keys(PROFILI) as NomeProfilo[]).map((k) => (
+              <button
+                key={k}
+                role="radio"
+                aria-checked={imp.profilo === k}
+                className={imp.profilo === k ? 'attiva' : ''}
+                onClick={() => cambiaImpostazioni({ profilo: k })}
+              >
+                {PROFILI[k].etichetta}
+              </button>
+            ))}
+          </div>
+          <p className="tenue piccolo">{PROFILI[imp.profilo].descrizione}</p>
+        </div>
+        <div>
+          <span className="etichetta">Obiettivo</span>
+          <div className="segmenti" role="radiogroup" aria-label="Obiettivo">
+            {(Object.keys(OBIETTIVI) as Obiettivo[]).map((k) => (
+              <button
+                key={k}
+                role="radio"
+                aria-checked={imp.obiettivo === k}
+                className={imp.obiettivo === k ? 'attiva' : ''}
+                onClick={() => cambiaImpostazioni({ obiettivo: k })}
+              >
+                {OBIETTIVI[k].etichetta}
+              </button>
+            ))}
+          </div>
+          <p className="tenue piccolo">{OBIETTIVI[imp.obiettivo].descrizione}</p>
+        </div>
+      </div>
+
       <p className="stazione-gioco">
         Nella finestra «Select Station» del gioco scegli:{' '}
         <b>{(HUB[hubIndice] ?? HUB[0]).nomeStazione}</b>
@@ -212,8 +264,18 @@ export default function Occasioni({
       )}
 
       <ol className="elenco">
-        {visibili?.map((o, i) => (
-          <Scheda key={o.typeId} o={o} posizione={i + 1} onNascondi={() => nascondi(o.typeId)} />
+        {visibili?.map(({ o, p }, i) => (
+          <Scheda
+            key={o.typeId}
+            o={o}
+            p={p}
+            obiettivo={imp.obiettivo}
+            posizione={i + 1}
+            onNascondi={() => nascondi(o.typeId)}
+            onScelta={() =>
+              salvaPrevisione(o, p, (HUB[hubIndice] ?? HUB[0]).stazione, imp.profilo, imp.obiettivo)
+            }
+          />
         ))}
       </ol>
 
@@ -240,12 +302,18 @@ export default function Occasioni({
 
 function Scheda({
   o,
+  p,
+  obiettivo,
   posizione,
   onNascondi,
+  onScelta,
 }: {
   o: Occasione
+  p: Punteggio
+  obiettivo: Obiettivo
   posizione: number
   onNascondi: () => void
+  onScelta: () => void // hai copiato il prezzo d'acquisto: salvo la previsione
 }) {
   const [messaggio, setMessaggio] = useState<string | null>(null)
   const avvisa = (t: string) => {
@@ -290,21 +358,33 @@ function Scheda({
           <span className={`rischio rischio-${o.rischio}`}>Rischio {o.rischio}</span>
         </div>
         <strong className="nome">{o.nome}</strong>
+        {obiettivo === 'rendimento' && (
+          <div className="metrica">
+            {percentuale(p.rendimento)} <span className="tenue piccolo">al giorno sul capitale investito</span>
+          </div>
+        )}
+        {obiettivo === 'pocoLavoro' && (
+          <div className="metrica">
+            {formattaIsk(p.perIntervento)}{' '}
+            <span className="tenue piccolo">
+              per intervento (circa {p.interventi} cambi di prezzo al giorno)
+            </span>
+          </div>
+        )}
         <div className="profitto">
-          {formattaIsk(o.profittoAtteso)}{' '}
-          <span className="tenue piccolo">al giorno · profitto atteso</span>
+          {formattaIsk(p.atteso)} <span className="tenue piccolo">al giorno · profitto atteso</span>
         </div>
         <details className="perche">
           <summary>
             Perché questo numero? Stimato {formattaIsk(o.profittoGiornaliero)}, ne resta il{' '}
-            {percentuale(o.profittoGiornaliero > 0 ? o.profittoAtteso / o.profittoGiornaliero : 0)}{' '}
-            dopo i rischi
+            {percentuale(o.profittoGiornaliero > 0 ? p.atteso / o.profittoGiornaliero : 0)} dopo i
+            rischi
           </summary>
-          {o.fattori.length === 0 ? (
+          {p.fattori.length === 0 ? (
             <p className="piccolo">Nessun rischio rilevato: il profitto atteso coincide con la stima.</p>
           ) : (
             <ul>
-              {o.fattori.map((f) => (
+              {p.fattori.map((f) => (
                 <li key={f.nome}>
                   <b>{f.nome}</b> −{percentuale(1 - f.valore)}{' '}
                   <span className="tenue">({f.spiegazione})</span>
@@ -354,7 +434,13 @@ function Scheda({
         )}
         <div className="azioni">
           <button onClick={apri}>Apri nel gioco</button>
-          <button className="primario" onClick={() => copia(o.prezzoAcquisto, 'acquisto')}>
+          <button
+            className="primario"
+            onClick={() => {
+              onScelta()
+              copia(o.prezzoAcquisto, 'acquisto')
+            }}
+          >
             Copia prezzo acquisto
           </button>
           <button onClick={copiaQuantita}>Copia quantità</button>

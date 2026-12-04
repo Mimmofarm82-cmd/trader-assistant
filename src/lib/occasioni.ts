@@ -162,6 +162,7 @@ export async function cercaOccasioni(
             misure: {
               profittoStimato: k.guadagno * pezzi,
               pezziAlGiorno: pezzi,
+              investimento: k.acquisto * costoAcquisto * pezzi,
               prezzoAcquisto: k.acquisto,
               prezzoVendita: k.vendita,
               massimo30: a.massimo30,
@@ -199,13 +200,25 @@ export async function cercaOccasioni(
 
   // 5. Solo prodotti normali del mercato: niente SKIN, oggetti da evento o legacy
   avanza('4/4 · Escludo oggetti da evento e legacy e cerco le trappole…')
-  risultati.sort((a, b) => b.profittoGiornaliero - a.profittoGiornaliero)
   const migliori: Occasione[] = []
-  for (let i = 0; i < risultati.length && migliori.length < RICERCA.riserva; i += 12) {
-    const blocco = risultati.slice(i, i + 12)
-    const ok = await Promise.all(blocco.map((o) => prodottoNormale(o.typeId)))
-    blocco.forEach((o, j) => ok[j] && migliori.length < RICERCA.riserva && migliori.push(o))
+  // Prendo i migliori per profitto e, a parte, quelli con il margine più alto:
+  // servono quando l'obiettivo è il rendimento sul capitale.
+  const scegli = async (elenco: Occasione[], quanti: number) => {
+    let presi = 0
+    const resto = elenco.filter((o) => !migliori.includes(o))
+    for (let i = 0; i < resto.length && presi < quanti; i += 12) {
+      const blocco = resto.slice(i, i + 12)
+      const ok = await Promise.all(blocco.map((o) => prodottoNormale(o.typeId)))
+      blocco.forEach((o, j) => {
+        if (ok[j] && presi < quanti) {
+          migliori.push(o)
+          presi++
+        }
+      })
+    }
   }
+  await scegli([...risultati].sort((a, b) => b.profittoGiornaliero - a.profittoGiornaliero), RICERCA.riserva)
+  await scegli([...risultati].sort((a, b) => b.margine - a.margine), RICERCA.riservaMargine)
 
   // 6. Guerra dei prezzi: quanti ordini in stazione sono stati cambiati nell'ultima ora
   const unOraFa = new Date(Date.now() - 3_600_000).toISOString()
@@ -226,7 +239,7 @@ export async function cercaOccasioni(
     }
   })
 
-  // 7. Algoritmo di scelta: ordina per profitto atteso, cioè corretto per tutti i rischi
+  // 7. Punteggio di base (stile equilibrato); la pagina lo ricalcola con stile e obiettivo scelti
   migliori.forEach((o) => {
     const p = calcolaPunteggio(o.misure)
     o.profittoAtteso = p.atteso

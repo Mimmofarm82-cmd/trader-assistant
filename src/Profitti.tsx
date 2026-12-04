@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
+import { leggiPrevisioni } from './lib/previsioni'
 import { calcolaProfitti, type Riepilogo } from './lib/profitti'
 
 const PERIODI: { etichetta: string; giorni: number | null }[] = [
@@ -87,6 +88,12 @@ export default function Profitti({ characterId, attiva }: { characterId: number;
             di ogni pezzo venduto è il prezzo medio a cui l'hai comprato.
             {dati.daQuando &&
               ` Storico salvato dal ${new Date(dati.daQuando).toLocaleDateString('it-IT')}.`}
+          </p>
+
+          <p className="tenue piccolo">
+            Previsioni salvate per la taratura automatica: {leggiPrevisioni().length}. Ogni volta che
+            copi il prezzo d'acquisto di un'occasione, il programma ricorda cosa aveva previsto; tra
+            qualche settimana le confronteremo con i tuoi guadagni veri.
           </p>
 
           {dati.righe.length === 0 && (

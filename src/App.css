@@ -875,3 +875,42 @@ button.collegamento {
   display: grid;
   gap: 2px;
 }
+/* ---------- stile e obiettivo ---------- */
+.scelta {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--bordo);
+  background: var(--pannello);
+}
+
+.scelta p {
+  margin: 4px 0 0;
+}
+
+.segmenti {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.segmenti button {
+  flex: 1 1 140px;
+  padding: 0 10px;
+}
+
+.segmenti button.attiva {
+  border-color: var(--accento);
+  color: var(--accento);
+  font-weight: 700;
+}
+
+.metrica {
+  color: var(--accento);
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}

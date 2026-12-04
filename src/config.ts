@@ -54,7 +54,10 @@ export const RICERCA = {
   volumeMinimoGiornaliero: 20, // pezzi al giorno, media 30 giorni
   candidatiDaVerificare: 300, // quanti oggetti controllare con lo storico vendite
   quanti: 10,
-  riserva: 40, // ne preparo di più, così se ne nascondi uno sale il successivo
+  riserva: 40,
+  riservaMargine: 15, // in più, i migliori per margine (per l'obiettivo «rendimento»)
+  // Con l'obiettivo «rendimento» scarto chi farebbe meno del 25% del profitto atteso migliore
+  minimoPerRendimento: 0.25, // ne preparo di più, così se ne nascondi uno sale il successivo
 
   // Filtri contro gli oggetti da evento, legacy o fuori produzione
   giorniAttiviMinimi: 25, // scambiato in almeno 25 degli ultimi 30 giorni
@@ -87,6 +90,57 @@ export const PUNTEGGIO = {
   pezziPerFiducia: 25, // sotto i 25 pezzi al giorno la stima è meno affidabile
   fiduciaMinima: 0.6,
 }
+
+// Stili di trading. Ogni numero è un «esponente» applicato al fattore di rischio:
+// 1 = peso normale, più di 1 = il rischio pesa di più, meno di 1 = pesa di meno.
+// Esempio: un fattore 0,7 (−30%) con esponente 2 diventa 0,49 (−51%), con 0,5 diventa 0,84 (−16%).
+export type ChiaveFattore =
+  | 'concorrenza'
+  | 'merce'
+  | 'calo'
+  | 'bolla'
+  | 'instabilita'
+  | 'venditaCara'
+  | 'acquistoLento'
+  | 'stimaIncerta'
+
+export type NomeProfilo = 'prudente' | 'equilibrato' | 'aggressivo'
+
+export const PROFILI: Record<NomeProfilo, { etichetta: string; descrizione: string; pesi: Record<ChiaveFattore, number> }> = {
+  prudente: {
+    etichetta: '🛡️ Prudente',
+    descrizione: 'Rischio basso, prezzi stabili, vendite veloci.',
+    pesi: { concorrenza: 1.3, merce: 1.5, calo: 1.6, bolla: 1.5, instabilita: 1.8, venditaCara: 1.5, acquistoLento: 1.2, stimaIncerta: 1.5 },
+  },
+  equilibrato: {
+    etichetta: '⚖️ Equilibrato',
+    descrizione: 'Un giusto mezzo tra guadagno e rischio.',
+    pesi: { concorrenza: 1, merce: 1, calo: 1, bolla: 1, instabilita: 1, venditaCara: 1, acquistoLento: 1, stimaIncerta: 1 },
+  },
+  aggressivo: {
+    etichetta: '🔥 Aggressivo',
+    descrizione: 'Margini alti, accetti instabilità e concorrenza.',
+    pesi: { concorrenza: 0.8, merce: 0.6, calo: 0.6, bolla: 0.4, instabilita: 0.4, venditaCara: 0.6, acquistoLento: 0.6, stimaIncerta: 0.5 },
+  },
+}
+
+export type Obiettivo = 'profitto' | 'rendimento' | 'pocoLavoro'
+
+export const OBIETTIVI: Record<Obiettivo, { etichetta: string; descrizione: string }> = {
+  profitto: { etichetta: 'Profitto al giorno', descrizione: 'Più ISK possibili ogni giorno.' },
+  rendimento: {
+    etichetta: 'Rendimento sul capitale',
+    descrizione: 'Quanto rende ogni ISK investito: il migliore con un budget piccolo.',
+  },
+  pocoLavoro: {
+    etichetta: 'Poco lavoro',
+    descrizione: 'Profitto per ogni intervento: premia gli oggetti con pochi cambi di prezzo.',
+  },
+}
+
+// Interventi al giorno stimati: 1 di base + 2 per ogni concorrente che ha cambiato prezzo
+// nell'ultima ora (PROVVISORIO, si tarerà con i dati veri).
+export const INTERVENTI = { base: 1, perCambioUltimaOra: 2 }
 
 // Allarme trappole: soglie PROVVISORIE, da ritoccare con l'esperienza.
 export const TRAPPOLE = {

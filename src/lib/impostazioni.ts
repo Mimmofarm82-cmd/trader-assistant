@@ -1,5 +1,6 @@
 // Preferenze personali, salvate solo in questo browser.
 import { useEffect, useState } from 'react'
+import type { NomeProfilo, Obiettivo } from '../config'
 import { esiGet, esiPost } from './esi'
 
 export interface Impostazioni {
@@ -7,10 +8,19 @@ export interface Impostazioni {
   hubIndice: number
   avvisoSonoro: boolean
   notifiche: boolean
+  profilo: NomeProfilo
+  obiettivo: Obiettivo
 }
 
 const CHIAVE = 'ta.impostazioni' // localStorage
-const PREDEFINITE: Impostazioni = { base: null, hubIndice: 0, avvisoSonoro: true, notifiche: false }
+const PREDEFINITE: Impostazioni = {
+  base: null,
+  hubIndice: 0,
+  avvisoSonoro: true,
+  notifiche: false,
+  profilo: 'equilibrato',
+  obiettivo: 'rendimento', // con un budget piccolo conta quanto rende ogni ISK
+}
 
 function leggi(): Impostazioni {
   try {
