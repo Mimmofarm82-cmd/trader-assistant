@@ -107,7 +107,7 @@ async function concorrenti(miei: OrdineMio[]): Promise<Map<string, OrdineMercato
   return mappa
 }
 
-async function inParallelo<T>(voci: T[], quanti: number, lavoro: (v: T) => Promise<void>) {
+export async function inParallelo<T>(voci: T[], quanti: number, lavoro: (v: T) => Promise<void>) {
   let i = 0
   const operai = Array.from({ length: Math.min(quanti, voci.length) }, async () => {
     while (i < voci.length) await lavoro(voci[i++])

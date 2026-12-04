@@ -253,3 +253,150 @@ button:disabled {
   opacity: 0.6;
   cursor: default;
 }
+
+/* ---------- schede ---------- */
+.schede {
+  display: flex;
+  gap: 8px;
+  margin: 24px 0 8px;
+}
+
+.schede button {
+  flex: 1;
+}
+
+.schede button.attiva {
+  border-color: var(--accento);
+  color: var(--accento);
+  font-weight: 600;
+}
+
+/* ---------- cerca occasioni ---------- */
+.occasioni h2 {
+  margin: 16px 0 4px;
+}
+
+.filtri {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 16px 0 8px;
+}
+
+.filtri label {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 180px;
+}
+
+.filtri select,
+.filtri input {
+  font: inherit;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--bordo);
+  background: var(--fondo);
+  color: var(--testo);
+}
+
+.filtri input[aria-invalid='true'] {
+  border-color: var(--errore);
+}
+
+.avanzamento {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+  color: var(--accento);
+}
+
+.rotella {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--bordo);
+  border-top-color: var(--accento);
+  border-radius: 50%;
+  animation: gira 0.8s linear infinite;
+}
+
+@keyframes gira {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.occasione {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  background: var(--pannello);
+  border: 1px solid var(--bordo);
+  border-radius: 10px;
+  padding: 14px;
+}
+
+.occasione .posizione {
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: var(--tenue);
+  min-width: 1.6em;
+  text-align: center;
+}
+
+.occasione .profitto {
+  color: var(--isk);
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.bollino {
+  justify-self: start;
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--isk);
+  color: #1a1400;
+}
+
+/* La migliore occasione lampeggia */
+.occasione.la-migliore {
+  border: 2px solid var(--isk);
+  animation: lampeggia 1.2s ease-in-out infinite;
+}
+
+.occasione.la-migliore .posizione {
+  color: var(--isk);
+}
+
+@keyframes lampeggia {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(242, 201, 76, 0);
+    border-color: var(--isk);
+  }
+  50% {
+    box-shadow: 0 0 22px 4px rgba(242, 201, 76, 0.55);
+    border-color: #fff3c4;
+  }
+}
+
+/* Chi ha chiesto meno animazioni al sistema vede solo il bordo dorato */
+@media (prefers-reduced-motion: reduce) {
+  .occasione.la-migliore,
+  .rotella {
+    animation: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .occasione .posizione {
+    display: none;
+  }
+}
