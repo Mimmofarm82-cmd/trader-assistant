@@ -28,10 +28,24 @@ export const SCOPES = [
   'esi-assets.read_assets.v1',
   'esi-characters.read_standings.v1',
   'esi-ui.write_waypoint.v1',
-  // Da rimettere quando CCP li accetta per la nostra applicazione, altrimenti il login si blocca:
-  // 'esi-industry.read_character_jobs.v1',
-  // 'esi-contracts.read_character_contracts.v1',
 ]
+
+// Permessi in prova: CCP non li accetta ancora e, se li chiediamo a tutti, il login si blocca.
+// Li chiede solo chi apre il sito con ?prova-permessi (vale finché la scheda resta aperta).
+const PERMESSI_IN_PROVA = ['esi-industry.read_character_jobs.v1', 'esi-contracts.read_character_contracts.v1']
+const CHIAVE_PROVA = 'ta.prova-permessi' // sessionStorage
+try {
+  if (new URLSearchParams(window.location.search).has('prova-permessi')) sessionStorage.setItem(CHIAVE_PROVA, '1')
+} catch {
+  /* memoria non disponibile */
+}
+const permessiDaChiedere = () => {
+  try {
+    return sessionStorage.getItem(CHIAVE_PROVA) ? [...SCOPES, ...PERMESSI_IN_PROVA] : SCOPES
+  } catch {
+    return SCOPES
+  }
+}
 
 // Chiavi della memoria del browser
 const CHIAVE_SESSIONE = 'ta.sessione' // localStorage: token del personaggio
@@ -152,7 +166,7 @@ export async function avviaLogin(): Promise<void> {
     response_type: 'code',
     redirect_uri: CALLBACK_URL,
     client_id: CLIENT_ID,
-    scope: SCOPES.join(' '),
+    scope: permessiDaChiedere().join(' '),
     code_challenge: await sha256(verifier),
     code_challenge_method: 'S256',
     state,
