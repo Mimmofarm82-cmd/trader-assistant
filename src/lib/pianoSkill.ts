@@ -99,12 +99,13 @@ interface CodaEsi {
 
 // ---------- il piano ----------
 
-export type GruppoSkill = 'trading' | 'industria'
+/** Cosa vuoi fare nel gioco: ogni attività ha le sue skill e i suoi obiettivi. */
+export type Attivita = 'trading' | 'industria' | 'mining' | 'pve' | 'pvp' | 'esplorazione' | 'basi'
 
 export interface VocePiano {
   info: InfoSkill
-  gruppo: GruppoSkill
   livello: number // quello che il gioco ti fa usare
+  obiettivo: number // livello consigliato per questa attività
   allenato: number
   prossimo: number | null // null se è già al 5
   tempoMs: number | null // per allenare il prossimo livello
@@ -112,11 +113,15 @@ export interface VocePiano {
   vantaggio: string
   iskMese: number | null // quanto risparmi in un mese, se si può misurare
   inCoda: number | null // livello più alto già in coda
+  tempoObiettivoMs: number // per arrivare all'obiettivo (0 se ci sei già)
 }
 
 export interface Piano {
+  attivita: Attivita
   voci: VocePiano[]
   consigliata: VocePiano | null
+  perche: 'isk' | 'ordine' // consigliata per gli ISK al mese o perché è la prima della lista che ti manca
+  totaleMs: number // allenamento per arrivare a tutti gli obiettivi dell'attività
   ordini: { usati: number; massimo: number }
   incasso30: number
   commissioni30: number
@@ -126,7 +131,8 @@ export interface Piano {
 
 interface Regola {
   id: number
-  gruppo: GruppoSkill
+  attivita: Attivita
+  obiettivo: number
   /** Testo del vantaggio e ISK al mese per passare dal livello lv a lv+1. */
   vantaggio: (lv: number) => { testo: string; iskMese?: number }
 }
@@ -139,12 +145,14 @@ function regole(s: Skill, incasso30: number, commissioni30: number, ordini: { us
   const ordinato = tasse.broker > 0 ? commissioni30 / tasse.broker : 0
   const raggio = (id: number, cosa: string): Regola => ({
     id,
-    gruppo: 'trading',
+    attivita: 'trading',
+    obiettivo: 3,
     vantaggio: (lv) => ({ testo: t('{cosa}: da «{da}» a «{a}».', { cosa, da: descriviRaggio(lv), a: descriviRaggio(lv + 1) }) }),
   })
-  const ordiniIn = (id: number, n: number): Regola => ({
+  const ordiniIn = (id: number, n: number, obiettivo: number): Regola => ({
     id,
-    gruppo: 'trading',
+    attivita: 'trading',
+    obiettivo,
     vantaggio: () => ({ testo: t('+{n} ordini (ne usi {usati} su {massimo}).', { n, ...ordini }) }),
   })
   const linee = (n: number) => ({ testo: t('+1 lavoro in contemporanea (oggi {n}).', { n }) })
@@ -154,7 +162,8 @@ function regole(s: Skill, incasso30: number, commissioni30: number, ordini: { us
   return [
     {
       id: SKILL.accounting,
-      gruppo: 'trading',
+      attivita: 'trading',
+      obiettivo: 5,
       vantaggio: (lv) => {
         const da = TASSE.venditaBase * (1 - TASSE.riduzioneAccounting * lv)
         const a = TASSE.venditaBase * (1 - TASSE.riduzioneAccounting * (lv + 1))
@@ -163,7 +172,8 @@ function regole(s: Skill, incasso30: number, commissioni30: number, ordini: { us
     },
     {
       id: SKILL.brokerRelations,
-      gruppo: 'trading',
+      attivita: 'trading',
+      obiettivo: 5,
       vantaggio: (lv) => {
         const da = Math.max(0, TASSE.brokerBase - TASSE.riduzioneBrokerRelations * lv)
         const a = Math.max(0, TASSE.brokerBase - TASSE.riduzioneBrokerRelations * (lv + 1))
@@ -172,7 +182,8 @@ function regole(s: Skill, incasso30: number, commissioni30: number, ordini: { us
     },
     {
       id: SKILL.advancedBrokerRelations,
-      gruppo: 'trading',
+      attivita: 'trading',
+      obiettivo: 4,
       vantaggio: (lv) => ({
         testo: t('Sconto sulla commissione quando cambi il prezzo di un ordine: da {da}% a {a}%.', {
           da: 50 + 6 * lv,
@@ -180,36 +191,109 @@ function regole(s: Skill, incasso30: number, commissioni30: number, ordini: { us
         }),
       }),
     },
-    ordiniIn(SKILL.trade, 4),
-    ordiniIn(SKILL.retail, 8),
-    ordiniIn(SKILL.wholesale, 16),
-    ordiniIn(SKILL.tycoon, 32),
+    ordiniIn(SKILL.trade, 4, 4),
+    ordiniIn(SKILL.retail, 8, 4),
+    ordiniIn(SKILL.wholesale, 16, 1),
+    ordiniIn(SKILL.tycoon, 32, 1),
     raggio(SKILL.procurement, t('Ordini di acquisto a distanza')),
     raggio(SKILL.marketing, t('Ordini di vendita a distanza')),
     raggio(SKILL.daytrading, t('Modifiche di prezzo a distanza')),
     {
       id: SKILL.industry,
-      gruppo: 'industria',
+      attivita: 'industria',
+      obiettivo: 5,
       vantaggio: () => ({ testo: t('Produzione più veloce del {n}%.', { n: 4 }) }),
     },
     {
       id: SKILL.advancedIndustry,
-      gruppo: 'industria',
+      attivita: 'industria',
+      obiettivo: 4,
       vantaggio: () => ({ testo: t('Produzione più veloce del {n}%.', { n: 3 }) }),
     },
-    { id: SKILL.massProduction, gruppo: 'industria', vantaggio: () => linee(produzione) },
-    { id: SKILL.advancedMassProduction, gruppo: 'industria', vantaggio: () => linee(produzione) },
-    { id: SKILL.science, gruppo: 'industria', vantaggio: () => ({ testo: t('Serve per la ricerca dei blueprint e per l’invenzione.') }) },
-    { id: SKILL.laboratoryOperation, gruppo: 'industria', vantaggio: () => linee(ricerca) },
-    { id: SKILL.advancedLaboratoryOperation, gruppo: 'industria', vantaggio: () => linee(ricerca) },
+    { id: SKILL.massProduction, attivita: 'industria', obiettivo: 4, vantaggio: () => linee(produzione) },
+    { id: SKILL.advancedMassProduction, attivita: 'industria', obiettivo: 3, vantaggio: () => linee(produzione) },
+    { id: SKILL.science, attivita: 'industria', obiettivo: 4, vantaggio: () => ({ testo: t('Serve per la ricerca dei blueprint e per l’invenzione.') }) },
+    { id: SKILL.laboratoryOperation, attivita: 'industria', obiettivo: 3, vantaggio: () => linee(ricerca) },
+    { id: SKILL.advancedLaboratoryOperation, attivita: 'industria', obiettivo: 2, vantaggio: () => linee(ricerca) },
+    ...ALTRE,
   ]
 }
+
+// Le altre attività: skill in ordine di importanza, con il livello a cui conviene arrivare.
+// I bonus sono quelli scritti da CCP nella descrizione di ogni skill.
+const fissa = (attivita: Attivita, id: number, obiettivo: number, testo: string): Regola => ({
+  id,
+  attivita,
+  obiettivo,
+  vantaggio: () => ({ testo }),
+})
+
+const ALTRE: Regola[] = [
+  // Mining
+  fissa('mining', 3386, 5, t('+5% di minerale estratto per livello.')),
+  fissa('mining', 32918, 4, t('Serve per le fregate da mining (Venture) e ne aumenta i bonus.')),
+  fissa('mining', 3410, 4, t('+5% di minerale estratto per livello.')),
+  fissa('mining', 17940, 4, t('Serve per le chiatte da mining (Procurer, Retriever, Covetor) e ne aumenta i bonus.')),
+  fissa('mining', 3442, 3, t('+10% di resa dei droni da mining (e di danno dei droni) per livello.')),
+  fissa('mining', 3385, 4, t('+3% di materiali quando raffini minerale e ghiaccio, per livello.')),
+  fissa('mining', 3389, 4, t('+2% di materiali quando raffini minerale e ghiaccio, per livello.')),
+  fissa('mining', 16281, 3, t('Ghiaccio estratto più in fretta: −5% del tempo di ciclo per livello.')),
+  fissa('mining', 22551, 1, t('Serve per gli Exhumer (Skiff, Mackinaw, Hulk), le chiatte migliori.')),
+  // PvE: missioni e anomalie
+  fissa('pve', 3436, 5, t('+1 drone in campo per livello.')),
+  fissa('pve', 24241, 4, t('+5% di danno dei droni leggeri per livello.')),
+  fissa('pve', 3442, 4, t('+10% di danno dei droni per livello.')),
+  fissa('pve', 33699, 4, t('+5% di danno dei droni medi per livello.')),
+  fissa('pve', 3416, 4, t('Scudo che si ricarica più in fretta: −5% del tempo per livello.')),
+  fissa('pve', 3393, 4, t('Riparazioni più rapide: −5% della durata per livello.')),
+  fissa('pve', 3418, 4, t('+5% di capacitore per livello.')),
+  fissa('pve', 3417, 4, t('Capacitore che si ricarica più in fretta: −5% del tempo per livello.')),
+  fissa('pve', 3437, 3, t('+5 km di raggio di controllo dei droni per livello.')),
+  fissa('pve', 3356, 3, t('+5% di paga delle missioni per livello.')),
+  fissa('pve', 3355, 3, t('+5% di aumento degli standing con agenti, corporazioni e fazioni NPC per livello.')),
+  fissa('pve', 3359, 3, t('+4% di standing effettivo con le corporazioni NPC amiche per livello.')),
+  // PvP: armi a torretta e missili, puntamento
+  fissa('pvp', 3300, 4, t('Torrette: +2% di cadenza di tiro per livello.')),
+  fissa('pvp', 3310, 4, t('Torrette: +4% di cadenza di tiro per livello.')),
+  fissa('pvp', 3315, 4, t('Torrette: +3% di danno per livello.')),
+  fissa('pvp', 3312, 4, t('Torrette: +5% di tracking per livello.')),
+  fissa('pvp', 3311, 3, t('Torrette: +5% di gittata ottimale per livello.')),
+  fissa('pvp', 3319, 4, t('Missili: +2% di cadenza di tiro per livello.')),
+  fissa('pvp', 21071, 3, t('Missili: +3% di cadenza di tiro per livello.')),
+  fissa('pvp', 20315, 3, t('Missili: +2% di danno per livello.')),
+  fissa('pvp', 3431, 4, t('Agganci i bersagli più in fretta: +5% per livello.')),
+  fissa('pvp', 3429, 3, t('+1 bersaglio agganciato per livello.')),
+  fissa('pvp', 3318, 4, t('Armi che usano meno CPU: −5% per livello.')),
+  fissa('pvp', 11207, 3, t('Armi che usano meno power grid: −2% per livello.')),
+  // Esplorazione
+  fissa('esplorazione', 3412, 4, t('Sonde più forti, più precise e più rapide: 5% per livello.')),
+  fissa('esplorazione', 21718, 4, t('Per i siti di dati: +10 di coerenza del virus per livello.')),
+  fissa('esplorazione', 13278, 4, t('Per i siti di reliquie: +10 di coerenza del virus per livello.')),
+  fissa('esplorazione', 25739, 3, t('+5% di forza delle sonde per livello.')),
+  fissa('esplorazione', 25810, 3, t('Sonde più precise: −5% di deviazione per livello.')),
+  fissa('esplorazione', 25811, 3, t('Scansioni più rapide: −5% del tempo per livello.')),
+  fissa('esplorazione', 11579, 4, t('Dopo il cloak agganci prima: −10% del ritardo per livello.')),
+  fissa('esplorazione', 3453, 3, t('Nave più agile (entri in warp prima): +5% per livello.')),
+  // Basi: utili per qualsiasi nave
+  fissa('basi', 3426, 5, t('+5% di CPU della nave per livello.')),
+  fissa('basi', 3413, 5, t('+5% di power grid della nave per livello.')),
+  fissa('basi', 3418, 4, t('+5% di capacitore per livello.')),
+  fissa('basi', 3417, 4, t('Capacitore che si ricarica più in fretta: −5% del tempo per livello.')),
+  fissa('basi', 3449, 4, t('+5% di velocità massima per livello.')),
+  fissa('basi', 3453, 4, t('Nave più agile (entri in warp prima): +5% per livello.')),
+  fissa('basi', 3327, 4, t('Nave più agile: +2% per livello.')),
+  fissa('basi', 3455, 4, t('Il warp consuma meno capacitore: −10% per livello.')),
+  fissa('basi', 3419, 4, t('+5% di scudo per livello.')),
+  fissa('basi', 3394, 4, t('+5% di corazza per livello.')),
+  fissa('basi', 3392, 4, t('+5% di struttura per livello.')),
+  fissa('basi', 3428, 3, t('+5% di distanza di aggancio per livello.')),
+]
 
 interface OrdineAperto {
   order_id: number
 }
 
-export async function caricaPiano(characterId: number, rileggi = false): Promise<Piano> {
+export async function caricaPiano(characterId: number, attivita: Attivita, rileggi = false): Promise<Piano> {
   const [skill, attr, ordiniAperti, { transazioni, registro }, codaEsi] = await Promise.all([
     caricaSkill(characterId, rileggi),
     esiGet<Attributi>(`/characters/${characterId}/attributes`, true),
@@ -222,14 +306,14 @@ export async function caricaPiano(characterId: number, rileggi = false): Promise
   const incasso30 = transazioni
     .filter((x) => !x.is_buy && x.date >= daMese)
     .reduce((a, x) => a + x.quantity * x.unit_price, 0)
-  const commissioni30 = -registro
+  const commissioni30 = 0 - registro
     .filter((v) => v.ref_type === 'brokers_fee' && v.date >= daMese)
     .reduce((a, v) => a + (v.amount ?? 0), 0)
   const ordini = { usati: ordiniAperti.length, massimo: ordiniMassimi(skill) }
   // Alpha: qualche skill allenata ma non usabile del tutto (stessa regola dell'Industria)
   const alpha = [...skill.values()].some((s) => s.allenato > s.attivo)
 
-  const elenco = regole(skill, incasso30, commissioni30, ordini)
+  const elenco = regole(skill, incasso30, commissioni30, ordini).filter((r) => r.attivita === attivita)
   const info = new Map((await Promise.all(elenco.map((r) => infoSkill(r.id)))).map((i) => [i.id, i]))
   // Nomi dei requisiti che non sono già nell'elenco
   const altri = [...new Set([...info.values()].flatMap((i) => i.richiede.map((r) => r.id)).filter((id) => !info.has(id)))]
@@ -253,20 +337,48 @@ export async function caricaPiano(characterId: number, rileggi = false): Promise
       .filter((q) => livelloAllenato(skill, q.id) < q.livello)
       .map((q) => ({ nome: nomi.get(q.id) ?? String(q.id), livello: q.livello }))
     const spOra = Math.max(skill.get(r.id)?.sp ?? 0, spPerLivello(i.rank, allenato))
-    const tempoMs = prossimo ? ((spPerLivello(i.rank, prossimo) - spOra) / spAlMinuto(attr, i, alpha)) * MINUTO : null
+    const alMinuto = spAlMinuto(attr, i, alpha)
+    const tempoMs = prossimo ? ((spPerLivello(i.rank, prossimo) - spOra) / alMinuto) * MINUTO : null
+    const tempoObiettivoMs = allenato < r.obiettivo ? ((spPerLivello(i.rank, r.obiettivo) - spOra) / alMinuto) * MINUTO : 0
     const inCoda = coda?.filter((c) => c.id === r.id).reduce((m, c) => Math.max(m, c.livello), 0) || null
-    return { info: i, gruppo: r.gruppo, livello: lv, allenato, prossimo, tempoMs, mancano, vantaggio: v.testo, iskMese: v.iskMese ?? null, inCoda }
+    return {
+      info: i,
+      livello: lv,
+      obiettivo: r.obiettivo,
+      allenato,
+      prossimo,
+      tempoMs,
+      tempoObiettivoMs,
+      mancano,
+      vantaggio: v.testo,
+      iskMese: v.iskMese ?? null,
+      inCoda,
+    }
   })
 
   // La consigliata: più ISK al mese per ogni giorno di allenamento, tra quelle che puoi già
   // allenare e che non hai già messo in coda
   const valore = (v: VocePiano) => (v.iskMese ?? 0) / Math.max(1 / 24, (v.tempoMs ?? Infinity) / GIORNO)
-  const consigliata =
-    voci
-      .filter((v) => v.prossimo && !v.mancano.length && (v.iskMese ?? 0) > 0 && !((v.inCoda ?? 0) >= v.prossimo))
-      .reduce<VocePiano | null>((m, v) => (!m || valore(v) > valore(m) ? v : m), null) ?? null
+  const allenabile = (v: VocePiano) => v.prossimo !== null && !v.mancano.length && !((v.inCoda ?? 0) >= v.prossimo)
+  const perIsk = voci
+    .filter((v) => allenabile(v) && (v.iskMese ?? 0) > 0)
+    .reduce<VocePiano | null>((m, v) => (!m || valore(v) > valore(m) ? v : m), null)
+  // Senza ISK da misurare: la prima della lista (sono in ordine di importanza) sotto l'obiettivo
+  const perOrdine = voci.find((v) => allenabile(v) && v.allenato < v.obiettivo) ?? null
+  const totaleMs = voci.reduce((a, v) => a + v.tempoObiettivoMs, 0)
 
-  return { voci, consigliata, ordini, incasso30, commissioni30, alpha, coda }
+  return {
+    attivita,
+    voci,
+    consigliata: perIsk ?? perOrdine,
+    perche: perIsk ? 'isk' : 'ordine',
+    totaleMs,
+    ordini,
+    incasso30,
+    commissioni30,
+    alpha,
+    coda,
+  }
 }
 
 async function nominaCoda(coda: CodaEsi[], nomi: Map<number, string>): Promise<VoceCoda[]> {

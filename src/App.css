@@ -1484,3 +1484,49 @@ select.lingua {
   padding: 2px 0;
   border-bottom: 1px solid var(--bordo);
 }
+
+/* scelta dell'attività nel piano skill */
+.scelta-attivita {
+  border: 1px solid var(--bordo);
+  border-radius: 10px;
+  background: var(--pannello);
+  padding: 8px 12px 4px;
+  margin: 12px 0;
+}
+
+.scelta-attivita legend {
+  font-weight: 700;
+  padding: 0 4px;
+}
+
+.attivita-pulsanti {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.attivita-pulsanti button {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.attivita-pulsanti button.attiva {
+  border-color: var(--accento);
+  background: var(--fondo);
+  font-weight: 700;
+}
+
+.avanzamento-attivita {
+  margin-top: 10px;
+}
+
+@media (max-width: 520px) {
+  .attivita-pulsanti {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .attivita-pulsanti button {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+}

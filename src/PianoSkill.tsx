@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { formattaBreve as breve, formattaIsk, formattaNumero } from './lib/esi'
 import { locale, t } from './lib/lingua'
-import { caricaPiano, type GruppoSkill, type Piano, type VocePiano } from './lib/pianoSkill'
+import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
+import { caricaPiano, type Attivita, type Piano, type VocePiano } from './lib/pianoSkill'
 
 const ORA = 3_600_000
 
@@ -19,12 +20,19 @@ function durata(ms: number): string {
 
 const quando = (iso: string) => new Date(iso).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' })
 
-const GRUPPI: { id: GruppoSkill; nome: string }[] = [
-  { id: 'trading', nome: t('Skill di trading') },
-  { id: 'industria', nome: t('Skill di industria') },
+const ATTIVITA: { id: Attivita; icona: string; nome: string; nota: string }[] = [
+  { id: 'trading', icona: '💰', nome: t('Trading'), nota: t('Comprare e vendere al mercato: tasse più basse e più ordini.') },
+  { id: 'industria', icona: '🏭', nome: t('Industria'), nota: t('Costruire oggetti e fare ricerca sui blueprint.') },
+  { id: 'mining', icona: '⛏️', nome: t('Mining'), nota: t('Estrarre minerale e ghiaccio e raffinarli.') },
+  { id: 'pve', icona: '🎯', nome: t('PvE'), nota: t('Missioni e anomalie contro gli NPC: droni, difesa e paga delle missioni.') },
+  { id: 'pvp', icona: '⚔️', nome: t('PvP'), nota: t('Combattere contro altri giocatori. Torrette e missili insieme: allena le armi della tua nave.') },
+  { id: 'esplorazione', icona: '🔭', nome: t('Esplorazione'), nota: t('Trovare siti con le sonde e aprire i contenitori di dati e reliquie.') },
+  { id: 'basi', icona: '🧰', nome: t('Basi'), nota: t('Skill utili con qualsiasi nave: montaggio, capacitore, velocità e resistenza.') },
 ]
 
 export default function PianoSkill({ characterId }: { characterId: number }) {
+  const attivita = useImpostazioni().attivitaSkill
+  const scelta = ATTIVITA.find((a) => a.id === attivita) ?? ATTIVITA[0]
   const [piano, setPiano] = useState<Piano | null>(null)
   const [errore, setErrore] = useState<string | null>(null)
   const [caricamento, setCaricamento] = useState(false)
@@ -33,7 +41,7 @@ export default function PianoSkill({ characterId }: { characterId: number }) {
     async (rileggi: boolean) => {
       setCaricamento(true)
       try {
-        setPiano(await caricaPiano(characterId, rileggi))
+        setPiano(await caricaPiano(characterId, scelta.id, rileggi))
         setErrore(null)
       } catch (e) {
         setErrore((e as Error).message)
@@ -41,7 +49,7 @@ export default function PianoSkill({ characterId }: { characterId: number }) {
         setCaricamento(false)
       }
     },
-    [characterId],
+    [characterId, scelta.id],
   )
 
   useEffect(() => {
@@ -60,14 +68,32 @@ export default function PianoSkill({ characterId }: { characterId: number }) {
         {t('Quale skill allenare dopo, quanto ci metti e quanto ti fa guadagnare. Le skill le alleni tu nel gioco.')}
       </p>
 
+      <fieldset className="scelta-attivita">
+        <legend>{t('Cosa vuoi fare nel gioco?')}</legend>
+        <div className="attivita-pulsanti">
+          {ATTIVITA.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              aria-pressed={a.id === scelta.id}
+              className={a.id === scelta.id ? 'attiva' : ''}
+              onClick={() => cambiaImpostazioni({ attivitaSkill: a.id })}
+            >
+              <span aria-hidden="true">{a.icona}</span> {a.nome}
+            </button>
+          ))}
+        </div>
+        <p className="tenue piccolo">{scelta.nota}</p>
+      </fieldset>
+
       {errore && (
         <div className="errore" role="alert">
           {errore}
         </div>
       )}
-      {!piano && !errore && <p className="tenue">{t('Calcolo…')}</p>}
+      {(!piano || piano.attivita !== scelta.id) && !errore && <p className="tenue">{t('Calcolo…')}</p>}
 
-      {piano && (
+      {piano && piano.attivita === scelta.id && (
         <>
           <Coda piano={piano} />
 
@@ -79,15 +105,19 @@ export default function PianoSkill({ characterId }: { characterId: number }) {
                   🎓
                 </span>
                 <div>
-                  <div className="etichetta">{t('Allena questa per prima')}</div>
+                  <div className="etichetta">
+                    {piano.perche === 'isk' ? t('Allena questa per prima') : t('Allena questa per prima: è la più importante che ti manca')}
+                  </div>
                   <strong>
                     {piano.consigliata.info.nome} {piano.consigliata.prossimo}
                   </strong>{' '}
                   — {piano.consigliata.vantaggio}
                   <div className="piano-dati">
-                    <span className="positivo">
-                      {t('+{isk} ISK al mese', { isk: breve(piano.consigliata.iskMese ?? 0) })}
-                    </span>
+                    {piano.perche === 'isk' && (
+                      <span className="positivo">
+                        {t('+{isk} ISK al mese', { isk: breve(piano.consigliata.iskMese ?? 0) })}
+                      </span>
+                    )}
                     <span>⏱ {durata(piano.consigliata.tempoMs ?? 0)}</span>
                     {piano.consigliata.inCoda !== null && piano.consigliata.inCoda >= piano.consigliata.prossimo! && (
                       <span className="stato-ok">✔ {t('già in coda')}</span>
@@ -95,38 +125,39 @@ export default function PianoSkill({ characterId }: { characterId: number }) {
                   </div>
                 </div>
               </div>
+            ) : piano.totaleMs === 0 ? (
+              <p className="stato-ok">✔ {t('Hai già tutte le skill di questa attività al livello consigliato. Ottimo lavoro!')}</p>
             ) : (
               <p className="tenue">
-                {t('Ancora nessun consiglio in ISK: si basa sulle tue vendite degli ultimi 30 giorni. Torna dopo aver venduto qualcosa.')}
+                {t('Le skill che ti mancano sono già in coda oppure ti servono prima altre skill: guarda l’elenco qui sotto.')}
               </p>
             )}
-            {piano.ordini.usati >= piano.ordini.massimo * 0.8 && (
+            <Avanzamento piano={piano} />
+            {piano.attivita === 'trading' && piano.ordini.usati >= piano.ordini.massimo * 0.8 && (
               <p className="avviso-ordini" role="status">
                 ⚠{' '}
                 {t('Usi {usati} ordini su {massimo}: per averne di più allena Trade, Retail, Wholesale o Tycoon.', piano.ordini)}
               </p>
             )}
             <p className="tenue piccolo">
-              {t(
+              {piano.attivita === 'trading'
+                ? t(
                 'Gli ISK al mese vengono dalle tue vendite degli ultimi 30 giorni: incassato {incasso}, commissioni pagate {commissioni}. I tempi sono una stima dai tuoi attributi e dai punti skill che hai già.',
                 { incasso: formattaIsk(piano.incasso30), commissioni: formattaIsk(piano.commissioni30) },
-              )}
+              )
+                : t('Le skill sono in ordine di importanza per questa attività. I tempi sono una stima dai tuoi attributi e dai punti skill che hai già.')}
               {piano.alpha && ' ' + t("Account Alpha: l'allenamento va a metà velocità e alcune skill si fermano a un livello basso.")}
             </p>
           </div>
 
-          {GRUPPI.map((g) => (
-            <div key={g.id} className="pannello blocco">
-              <h3>{g.nome}</h3>
-              <ul className="elenco piano-elenco">
-                {piano.voci
-                  .filter((v) => v.gruppo === g.id)
-                  .map((v) => (
-                    <RigaSkill key={v.info.id} v={v} consigliata={v === piano.consigliata} />
-                  ))}
-              </ul>
-            </div>
-          ))}
+          <div className="pannello blocco">
+            <h3>{t('Skill per: {attivita}', { attivita: scelta.nome })}</h3>
+            <ul className="elenco piano-elenco">
+              {piano.voci.map((v) => (
+                <RigaSkill key={v.info.id} v={v} consigliata={v === piano.consigliata} />
+              ))}
+            </ul>
+          </div>
         </>
       )}
     </section>
@@ -143,6 +174,12 @@ function RigaSkill({ v, consigliata }: { v: VocePiano; consigliata: boolean }) {
           {v.prossimo === null
             ? '✔ ' + t('livello {lv}', { lv: 5 })
             : t('livello {lv} → {prossimo}', { lv: v.allenato, prossimo: v.prossimo })}
+          {' · '}
+          {v.allenato >= v.obiettivo ? (
+            <span className="stato-ok">✔ {t('obiettivo {lv} raggiunto', { lv: v.obiettivo })}</span>
+          ) : (
+            t('obiettivo {lv}', { lv: v.obiettivo })
+          )}
         </span>
       </div>
       <div className="piccolo">{v.vantaggio}</div>
@@ -167,6 +204,24 @@ function RigaSkill({ v, consigliata }: { v: VocePiano; consigliata: boolean }) {
         </div>
       )}
     </li>
+  )
+}
+
+/** Quante skill sono già al livello consigliato e quanto allenamento manca per tutte. */
+function Avanzamento({ piano }: { piano: Piano }) {
+  const fatte = piano.voci.filter((v) => v.allenato >= v.obiettivo).length
+  const tot = piano.voci.length
+  return (
+    <div className="avanzamento-attivita">
+      <div className="barra sottile" aria-hidden="true">
+        <div className="barra-piena" style={{ width: `${tot ? (fatte / tot) * 100 : 0}%` }} />
+      </div>
+      <p className="piccolo">
+        {t('{fatte} skill su {tot} al livello consigliato', { fatte, tot })}
+        {piano.totaleMs > 0 && <> · {t('per arrivarci tutte: circa {tempo} di allenamento', { tempo: durata(piano.totaleMs) })}</>}
+        {piano.totaleMs > 0 && piano.voci.some((v) => v.mancano.length) && ' ' + t('(più le skill da sbloccare prima)')}
+      </p>
+    </div>
   )
 }
 

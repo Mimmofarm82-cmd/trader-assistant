@@ -4,6 +4,7 @@ import { INDUSTRIA, TRASPORTO, type NomeProfilo, type Obiettivo } from '../confi
 import { esiGet, esiPost } from './esi'
 import type { Lingua } from './lingua'
 import { t } from './lingua'
+import type { Attivita } from './pianoSkill'
 import type { ModoVendita } from './trasporto'
 
 export type Gruppo = 'affari' | 'industria' | 'ordini' | 'risultati' | 'personaggio'
@@ -28,6 +29,7 @@ export interface Impostazioni {
   schedaRisultati: 'profitti' | 'statistiche' | 'traguardi'
   schedaIndustria: 'classifica' | 'calcolatore'
   schedaPersonaggio: 'base' | 'piano'
+  attivitaSkill: Attivita // «Piano skill»: cosa vuoi fare nel gioco
   // Scheda «Industria»
   me: number
   te: number
@@ -57,6 +59,7 @@ const PREDEFINITE: Impostazioni = {
   schedaRisultati: 'profitti',
   schedaIndustria: 'classifica',
   schedaPersonaggio: 'base',
+  attivitaSkill: 'trading',
   me: INDUSTRIA.mePredefinito,
   te: INDUSTRIA.tePredefinito,
   venditaIndustria: 'ordine',
