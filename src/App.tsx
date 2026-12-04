@@ -15,6 +15,7 @@ import Occasioni from './Occasioni'
 import Ordini from './Ordini'
 import Profilo from './Profilo'
 import Profitti from './Profitti'
+import Statistiche from './Statistiche'
 import Traguardi from './Traguardi'
 import Trasporto from './Trasporto'
 import Industria from './Industria'
@@ -229,6 +230,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
           etichetta={t('Risultati')}
           voci={[
             { id: 'profitti', etichetta: t('Profitti') },
+            { id: 'statistiche', etichetta: t('Statistiche') },
             { id: 'traguardi', etichetta: t('Traguardi') },
           ]}
           attiva={imp.schedaRisultati}
@@ -253,6 +255,12 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
         <Profitti
           characterId={sessione.characterId}
           attiva={gruppo === 'risultati' && imp.schedaRisultati === 'profitti'}
+        />
+      </div>
+      <div hidden={!(gruppo === 'risultati' && imp.schedaRisultati === 'statistiche')}>
+        <Statistiche
+          characterId={sessione.characterId}
+          attiva={gruppo === 'risultati' && imp.schedaRisultati === 'statistiche'}
         />
       </div>
       <div hidden={!(gruppo === 'risultati' && imp.schedaRisultati === 'traguardi')}>

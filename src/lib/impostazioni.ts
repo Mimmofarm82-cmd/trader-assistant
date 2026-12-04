@@ -25,7 +25,7 @@ export interface Impostazioni {
   // Schede: il programma riapre dove eri rimasto
   gruppo: Gruppo
   schedaAffari: 'stazione' | 'trasporto'
-  schedaRisultati: 'profitti' | 'traguardi'
+  schedaRisultati: 'profitti' | 'statistiche' | 'traguardi'
   schedaIndustria: 'classifica' | 'calcolatore'
   // Scheda «Industria»
   me: number

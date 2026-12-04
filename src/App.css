@@ -1283,3 +1283,137 @@ select.lingua {
   border: 1px solid var(--bordo);
   border-radius: 10px;
 }
+
+/* ---------- statistiche ---------- */
+/* Testo letto dai lettori di schermo ma non mostrato */
+.solo-lettori {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.barre-settimane {
+  list-style: none;
+  margin: 12px 0 8px;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.barre-settimane li {
+  display: grid;
+  grid-template-columns: 3.5em 1fr 6em;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font-variant-numeric: tabular-nums;
+}
+
+.barra-etichetta {
+  color: var(--tenue);
+  font-size: 0.85rem;
+}
+
+.barra-pista {
+  position: relative;
+  height: 18px;
+  background: var(--fondo);
+  border-radius: 4px;
+}
+
+/* linea dello zero, al centro, per profitti e perdite */
+.barre-settimane:not(.semplici) .barra-pista::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  border-left: 1px solid var(--bordo);
+}
+
+.barra-valore {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 2px;
+}
+
+.barra-valore.su {
+  background: var(--ok);
+  border-radius: 0 4px 4px 0;
+}
+
+.barra-valore.giu {
+  background: var(--errore);
+  border-radius: 4px 0 0 4px;
+}
+
+.barra-valore.costo {
+  background: var(--accento);
+  border-radius: 0 4px 4px 0;
+}
+
+.barra-numero {
+  text-align: right;
+  font-size: 0.85rem;
+}
+
+.barre-ore {
+  list-style: none;
+  margin: 12px 0 4px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(24, 1fr);
+  gap: 2px;
+  height: 120px;
+  align-items: end;
+}
+
+.barre-ore li {
+  position: relative;
+  height: 100px;
+  display: flex;
+  align-items: flex-end;
+}
+
+.barre-ore .colonna {
+  display: block;
+  width: 100%;
+  min-height: 2px;
+  background: var(--accento);
+  opacity: 0.55;
+  border-radius: 4px 4px 0 0;
+}
+
+.barre-ore li.top .colonna {
+  opacity: 1;
+}
+
+.barre-ore .ora {
+  position: absolute;
+  top: 102px;
+  left: 0;
+  font-size: 0.75rem;
+  color: var(--tenue);
+}
+
+@media (max-width: 520px) {
+  .barre-settimane li {
+    grid-template-columns: 3em 1fr 4.5em;
+    gap: 6px;
+  }
+  .statistiche .riepilogo {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .statistiche .riquadro {
+    padding: 8px 10px;
+  }
+  .statistiche .riquadro .isk-piccolo {
+    font-size: 0.95rem;
+    overflow-wrap: anywhere;
+  }
+}
