@@ -92,7 +92,7 @@ function SceltaLingua() {
     >
       {LINGUE.map((l) => (
         <option key={l.id} value={l.id}>
-          {l.bandiera} {l.nome}
+          {l.nome}
         </option>
       ))}
     </select>
