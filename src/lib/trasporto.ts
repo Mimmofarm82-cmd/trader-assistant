@@ -4,7 +4,7 @@
 //
 // Fonti: Fuzzwork Market per il primo filtro sui prezzi, ESI per gli ordini veri,
 // lo storico delle vendite, il volume degli oggetti e la rotta.
-import { TRASPORTO, type Hub } from '../config'
+import { RICERCA, TRASPORTO, type Hub } from '../config'
 import { esiGet, esiGetTutte, esiPost } from './esi'
 import { t } from './lingua'
 import { inParallelo } from './mercato'
@@ -266,6 +266,11 @@ async function calcolaViaggio(
     ultimi30.reduce((s, g) => s + g.volume, 0) / 30,
     ultimi7.reduce((s, g) => s + g.volume, 0) / 7,
   )
+  // Come nelle Occasioni: all'arrivo dev'essere scambiato quasi ogni giorno e da abbastanza
+  // tempo, così restano fuori gli oggetti da evento o legacy finiti in rami normali del mercato.
+  const costante = ultimi30.length >= RICERCA.giorniAttiviMinimi
+  const vecchio = storia.length > 0 && storia[0].date <= giorno(RICERCA.storiaMinimaGiorni)
+  if (!costante || !vecchio) return null
 
   // Lato partenza: ordini di vendita in stazione, dal più economico.
   const asks = offerte
