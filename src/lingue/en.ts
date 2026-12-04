@@ -2,7 +2,11 @@
 // Keep {placeholders} identical. Check with: node scripts/controlla-traduzioni.ts
 export const INGLESE: Record<string, string> = {
   // ---------- app ----------
-  Occasioni: 'Opportunities',
+  Affari: 'Deals',
+  'Nella stazione': 'In station',
+  Risultati: 'Results',
+  Personaggio: 'Character',
+  Sezioni: 'Sections',
   Ordini: 'Orders',
   Profitti: 'Profits',
   Traguardi: 'Achievements',

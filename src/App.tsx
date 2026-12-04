@@ -17,6 +17,7 @@ import Profilo from './Profilo'
 import Profitti from './Profitti'
 import Traguardi from './Traguardi'
 import Trasporto from './Trasporto'
+import { cambiaImpostazioni, useImpostazioni, type Gruppo, type Impostazioni } from './lib/impostazioni'
 
 function App() {
   const [sessione, setSessione] = useState<Sessione | null>(() => leggiSessione())
@@ -153,7 +154,8 @@ function Benvenuto() {
 function Personaggio({ sessione }: { sessione: Sessione }) {
   const [saldo, setSaldo] = useState<number | null>(null)
   const [errore, setErrore] = useState<string | null>(null)
-  const [scheda, setScheda] = useState<Scheda>('occasioni')
+  const imp = useImpostazioni()
+  const gruppo = imp.gruppo
   const [daFare, setDaFare] = useState(0)
 
   useEffect(() => {
@@ -180,17 +182,17 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
         )}
       </div>
 
-      <nav className="schede" role="tablist">
-        {SCHEDE.map((s) => (
+      <nav className="schede" role="tablist" aria-label={t('Sezioni')}>
+        {GRUPPI.map((g) => (
           <button
-            key={s.id}
+            key={g.id}
             role="tab"
-            aria-selected={scheda === s.id}
-            className={scheda === s.id ? 'attiva' : ''}
-            onClick={() => setScheda(s.id)}
+            aria-selected={gruppo === g.id}
+            className={gruppo === g.id ? 'attiva' : ''}
+            onClick={() => cambiaImpostazioni({ gruppo: g.id })}
           >
-            {t(s.etichetta)}
-            {s.id === 'ordini' && daFare > 0 && (
+            {t(g.etichetta)}
+            {g.id === 'ordini' && daFare > 0 && (
               <span className="badge" aria-label={t('{n} da sistemare', { n: daFare })}>
                 {daFare}
               </span>
@@ -199,40 +201,90 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
         ))}
       </nav>
 
-      {/* Gli ordini restano montati per continuare il controllo ogni 5 minuti */}
-      <div hidden={scheda !== 'occasioni'}>
+      {gruppo === 'affari' && (
+        <Sottoschede
+          etichetta={t('Affari')}
+          voci={[
+            { id: 'stazione', etichetta: t('Nella stazione') },
+            { id: 'trasporto', etichetta: t('Trasporto') },
+          ]}
+          attiva={imp.schedaAffari}
+          scegli={(id) => cambiaImpostazioni({ schedaAffari: id as Impostazioni['schedaAffari'] })}
+        />
+      )}
+      {gruppo === 'risultati' && (
+        <Sottoschede
+          etichetta={t('Risultati')}
+          voci={[
+            { id: 'profitti', etichetta: t('Profitti') },
+            { id: 'traguardi', etichetta: t('Traguardi') },
+          ]}
+          attiva={imp.schedaRisultati}
+          scegli={(id) => cambiaImpostazioni({ schedaRisultati: id as Impostazioni['schedaRisultati'] })}
+        />
+      )}
+
+      {/* Le schede restano montate: gli ordini continuano il controllo ogni 5 minuti */}
+      <div hidden={!(gruppo === 'affari' && imp.schedaAffari === 'stazione')}>
         <Occasioni characterId={sessione.characterId} saldo={saldo} />
       </div>
-      <div hidden={scheda !== 'trasporto'}>
+      <div hidden={!(gruppo === 'affari' && imp.schedaAffari === 'trasporto')}>
         <Trasporto characterId={sessione.characterId} saldo={saldo} />
       </div>
-      <div hidden={scheda !== 'ordini'}>
-        <Ordini
+      <div hidden={gruppo !== 'ordini'}>
+        <Ordini characterId={sessione.characterId} attiva={gruppo === 'ordini'} onDaFare={setDaFare} />
+      </div>
+      <div hidden={!(gruppo === 'risultati' && imp.schedaRisultati === 'profitti')}>
+        <Profitti
           characterId={sessione.characterId}
-          attiva={scheda === 'ordini'}
-          onDaFare={setDaFare}
+          attiva={gruppo === 'risultati' && imp.schedaRisultati === 'profitti'}
         />
       </div>
-      <div hidden={scheda !== 'profitti'}>
-        <Profitti characterId={sessione.characterId} attiva={scheda === 'profitti'} />
+      <div hidden={!(gruppo === 'risultati' && imp.schedaRisultati === 'traguardi')}>
+        <Traguardi
+          characterId={sessione.characterId}
+          attiva={gruppo === 'risultati' && imp.schedaRisultati === 'traguardi'}
+        />
       </div>
-      <div hidden={scheda !== 'traguardi'}>
-        <Traguardi characterId={sessione.characterId} attiva={scheda === 'traguardi'} />
-      </div>
-      {scheda === 'profilo' && <Profilo characterId={sessione.characterId} />}
+      {gruppo === 'personaggio' && <Profilo characterId={sessione.characterId} />}
     </>
   )
 }
 
-type Scheda = 'occasioni' | 'trasporto' | 'ordini' | 'profitti' | 'traguardi' | 'profilo'
+function Sottoschede({
+  etichetta,
+  voci,
+  attiva,
+  scegli,
+}: {
+  etichetta: string
+  voci: { id: string; etichetta: string }[]
+  attiva: string
+  scegli: (id: string) => void
+}) {
+  return (
+    <div className="schede piccole sottoschede" role="tablist" aria-label={etichetta}>
+      {voci.map((v) => (
+        <button
+          key={v.id}
+          role="tab"
+          aria-selected={attiva === v.id}
+          className={attiva === v.id ? 'attiva' : ''}
+          onClick={() => scegli(v.id)}
+        >
+          {v.etichetta}
+        </button>
+      ))}
+    </div>
+  )
+}
 
-const SCHEDE: { id: Scheda; etichetta: string }[] = [
-  { id: 'occasioni', etichetta: 'Occasioni' },
-  { id: 'trasporto', etichetta: 'Trasporto' },
+// Schede principali, divise per cosa stai facendo. Ordini resta da sola: si usa ogni giorno.
+const GRUPPI: { id: Gruppo; etichetta: string }[] = [
+  { id: 'affari', etichetta: 'Affari' },
   { id: 'ordini', etichetta: 'Ordini' },
-  { id: 'profitti', etichetta: 'Profitti' },
-  { id: 'traguardi', etichetta: 'Traguardi' },
-  { id: 'profilo', etichetta: 'Base e skill' },
+  { id: 'risultati', etichetta: 'Risultati' },
+  { id: 'personaggio', etichetta: 'Personaggio' },
 ]
 
 export default App

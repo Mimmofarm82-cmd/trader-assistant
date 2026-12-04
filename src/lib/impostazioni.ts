@@ -6,6 +6,8 @@ import type { Lingua } from './lingua'
 import { t } from './lingua'
 import type { ModoVendita } from './trasporto'
 
+export type Gruppo = 'affari' | 'ordini' | 'risultati' | 'personaggio'
+
 export interface Impostazioni {
   base: { sistemaId: number; nome: string; regioneId: number; regioneNome: string } | null
   hubIndice: number
@@ -20,6 +22,10 @@ export interface Impostazioni {
   trasportoA: number
   stiva: number // m³
   modoVendita: ModoVendita
+  // Schede: il programma riapre dove eri rimasto
+  gruppo: Gruppo
+  schedaAffari: 'stazione' | 'trasporto'
+  schedaRisultati: 'profitti' | 'traguardi'
 }
 
 const CHIAVE = 'ta.impostazioni' // localStorage
@@ -35,6 +41,9 @@ const PREDEFINITE: Impostazioni = {
   trasportoA: 2, // Dodixie
   stiva: TRASPORTO.stivaPredefinita,
   modoVendita: 'subito',
+  gruppo: 'affari',
+  schedaAffari: 'stazione',
+  schedaRisultati: 'profitti',
 }
 
 function leggi(): Impostazioni {
