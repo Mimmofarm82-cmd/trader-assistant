@@ -9,6 +9,7 @@ import {
   type Sessione,
 } from './lib/eveAuth'
 import { esiGet, formattaIsk, ritratto } from './lib/esi'
+import Ordini from './Ordini'
 
 function App() {
   const [sessione, setSessione] = useState<Sessione | null>(() => leggiSessione())
@@ -104,6 +105,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
   }, [sessione.characterId])
 
   return (
+    <>
     <div className="pannello">
       <div className="personaggio">
         <img src={ritratto(sessione.characterId)} alt={`Ritratto di ${sessione.characterName}`} />
@@ -119,6 +121,8 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
         </div>
       )}
     </div>
+    <Ordini characterId={sessione.characterId} />
+    </>
   )
 }
 

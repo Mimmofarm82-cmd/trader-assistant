@@ -1,0 +1,179 @@
+// I tuoi ordini e il confronto con i concorrenti nella stessa stazione.
+import { esiGet, esiGetTutte, esiPost } from './esi'
+import { prezzoSopra, prezzoSotto } from './prezzi'
+
+interface OrdineMio {
+  order_id: number
+  type_id: number
+  location_id: number
+  region_id: number
+  price: number
+  volume_remain: number
+  volume_total: number
+  is_buy_order?: boolean
+  issued: string
+  duration: number
+}
+
+interface OrdineMercato {
+  order_id: number
+  type_id: number
+  location_id: number
+  price: number
+  is_buy_order: boolean
+  volume_remain: number
+}
+
+export type StatoOrdine = 'migliore' | 'superato' | 'solo' | 'sconosciuto'
+
+export interface OrdineAnalizzato {
+  id: number
+  typeId: number
+  nome: string
+  luogo: string
+  acquisto: boolean
+  prezzo: number
+  rimanenti: number
+  totali: number
+  scadenza: Date
+  stato: StatoOrdine
+  prezzoConcorrente: number | null
+  prezzoConsigliato: number | null
+}
+
+// Le strutture dei giocatori hanno id oltre mille miliardi.
+const eStruttura = (id: number) => id >= 1_000_000_000_000
+
+const nomiCache = new Map<number, string>()
+
+async function nomi(ids: number[]): Promise<void> {
+  const mancanti = [...new Set(ids)].filter((id) => !nomiCache.has(id))
+  const pubblici = mancanti.filter((id) => !eStruttura(id))
+  for (let i = 0; i < pubblici.length; i += 900) {
+    const r = await esiPost<{ id: number; name: string }[]>(
+      '/universe/names',
+      pubblici.slice(i, i + 900),
+    )
+    r.forEach((x) => nomiCache.set(x.id, x.name))
+  }
+  for (const id of mancanti.filter(eStruttura)) {
+    try {
+      const s = await esiGet<{ name: string }>(`/universe/structures/${id}`, true)
+      nomiCache.set(id, s.name)
+    } catch {
+      nomiCache.set(id, `Struttura ${id}`)
+    }
+  }
+}
+
+/** Ordini di mercato visibili dove hai i tuoi ordini, raggruppati per luogo e oggetto. */
+async function concorrenti(miei: OrdineMio[]): Promise<Map<string, OrdineMercato[]> | null> {
+  const mappa = new Map<string, OrdineMercato[]>()
+  const chiave = (luogo: number, tipo: number) => `${luogo}:${tipo}`
+  const aggiungi = (o: OrdineMercato) => {
+    const k = chiave(o.location_id, o.type_id)
+    const elenco = mappa.get(k)
+    if (elenco) elenco.push(o)
+    else mappa.set(k, [o])
+  }
+  const cercati = new Set(miei.map((o) => chiave(o.location_id, o.type_id)))
+
+  // Stazioni NPC: mercato della regione, un oggetto alla volta.
+  const regionali = new Map<string, { regione: number; tipo: number }>()
+  miei
+    .filter((o) => !eStruttura(o.location_id))
+    .forEach((o) => regionali.set(`${o.region_id}:${o.type_id}`, { regione: o.region_id, tipo: o.type_id }))
+
+  await inParallelo([...regionali.values()], 6, async ({ regione, tipo }) => {
+    const ordini = await esiGetTutte<OrdineMercato>(
+      `/markets/${regione}/orders?type_id=${tipo}&order_type=all`,
+    )
+    ordini.filter((o) => cercati.has(chiave(o.location_id, o.type_id))).forEach(aggiungi)
+  })
+
+  // Strutture dei giocatori: serve il permesso di attracco; se manca, restano «sconosciuto».
+  const strutture = [...new Set(miei.map((o) => o.location_id).filter(eStruttura))]
+  await inParallelo(strutture, 2, async (id) => {
+    try {
+      const ordini = await esiGetTutte<OrdineMercato>(`/markets/structures/${id}`, true)
+      ordini.forEach((o) => {
+        const conLuogo = { ...o, location_id: id }
+        if (cercati.has(chiave(id, o.type_id))) aggiungi(conLuogo)
+      })
+    } catch {
+      /* nessun accesso al mercato di questa struttura */
+    }
+  })
+  return mappa
+}
+
+async function inParallelo<T>(voci: T[], quanti: number, lavoro: (v: T) => Promise<void>) {
+  let i = 0
+  const operai = Array.from({ length: Math.min(quanti, voci.length) }, async () => {
+    while (i < voci.length) await lavoro(voci[i++])
+  })
+  await Promise.all(operai)
+}
+
+export async function caricaOrdini(characterId: number): Promise<OrdineAnalizzato[]> {
+  const miei = await esiGet<OrdineMio[]>(`/characters/${characterId}/orders`, true)
+  if (miei.length === 0) return []
+
+  const mieiId = new Set(miei.map((o) => o.order_id))
+  const [mercato] = await Promise.all([
+    concorrenti(miei),
+    nomi([...miei.map((o) => o.type_id), ...miei.map((o) => o.location_id)]),
+  ])
+
+  return miei
+    .map((o): OrdineAnalizzato => {
+      const acquisto = !!o.is_buy_order
+      const altri = (mercato?.get(`${o.location_id}:${o.type_id}`) ?? []).filter(
+        (x) => x.is_buy_order === acquisto && !mieiId.has(x.order_id),
+      )
+      const visto = mercato?.has(`${o.location_id}:${o.type_id}`) ?? false
+
+      let stato: StatoOrdine = 'sconosciuto'
+      let migliore: number | null = null
+      if (altri.length > 0) {
+        migliore = acquisto
+          ? Math.max(...altri.map((x) => x.price))
+          : Math.min(...altri.map((x) => x.price))
+        const battuto = acquisto ? migliore >= o.price : migliore <= o.price
+        stato = battuto ? 'superato' : 'migliore'
+      } else if (visto || !eStruttura(o.location_id)) {
+        stato = 'solo'
+      }
+
+      const consigliato =
+        stato === 'superato' && migliore !== null
+          ? acquisto
+            ? prezzoSopra(migliore)
+            : prezzoSotto(migliore)
+          : null
+
+      const scadenza = new Date(new Date(o.issued).getTime() + o.duration * 86_400_000)
+      return {
+        id: o.order_id,
+        typeId: o.type_id,
+        nome: nomiCache.get(o.type_id) ?? `Oggetto ${o.type_id}`,
+        luogo: nomiCache.get(o.location_id) ?? `Luogo ${o.location_id}`,
+        acquisto,
+        prezzo: o.price,
+        rimanenti: o.volume_remain,
+        totali: o.volume_total,
+        scadenza,
+        stato,
+        prezzoConcorrente: migliore,
+        prezzoConsigliato: consigliato,
+      }
+    })
+    .sort((a, b) => ordineStato[a.stato] - ordineStato[b.stato] || a.nome.localeCompare(b.nome))
+}
+
+const ordineStato: Record<StatoOrdine, number> = { superato: 0, sconosciuto: 1, migliore: 2, solo: 3 }
+
+/** Apre nel client di EVE la finestra di mercato dell'oggetto (permesso esi-ui). */
+export async function apriNelGioco(typeId: number): Promise<void> {
+  await esiPost(`/ui/openwindow/marketdetails?type_id=${typeId}`, undefined, true)
+}

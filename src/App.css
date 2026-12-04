@@ -85,3 +85,171 @@
   font-size: 0.85rem;
   text-align: center;
 }
+
+.tenue {
+  color: var(--tenue);
+}
+
+.piccolo {
+  font-size: 0.85rem;
+}
+
+.ordini {
+  margin-top: 24px;
+}
+
+.ordini-testata {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ordini-testata h2 {
+  margin: 0;
+}
+
+.riepilogo {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.riquadro {
+  background: var(--pannello);
+  border: 1px solid var(--bordo);
+  border-radius: 10px;
+  padding: 12px 16px;
+}
+
+.riquadro .valore {
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.riquadro .isk-piccolo {
+  font-size: 1.05rem;
+  color: var(--isk);
+}
+
+.riquadro.allarme {
+  border-color: var(--errore);
+}
+
+.riquadro.allarme .valore {
+  color: var(--errore);
+}
+
+.elenco {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.ordine {
+  display: flex;
+  gap: 14px;
+  background: var(--pannello);
+  border: 1px solid var(--bordo);
+  border-left: 4px solid var(--bordo);
+  border-radius: 10px;
+  padding: 14px;
+}
+
+.ordine.stato-superato {
+  border-left-color: var(--errore);
+}
+
+.ordine.stato-migliore {
+  border-left-color: var(--ok);
+}
+
+.ordine img {
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.ordine-corpo {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.ordine-riga {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+.ordine .nome {
+  overflow-wrap: anywhere;
+}
+
+.dati {
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.tipo {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.tipo.vendita {
+  background: #1d3a2a;
+  color: #9be3b8;
+}
+
+.tipo.acquisto {
+  background: #1b2f45;
+  color: #9ccff5;
+}
+
+.stato {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.stato.stato-superato {
+  color: var(--errore);
+}
+
+.stato.stato-migliore {
+  color: var(--ok);
+}
+
+.stato.stato-solo,
+.stato.stato-sconosciuto {
+  color: var(--tenue);
+}
+
+.scade {
+  color: var(--errore);
+}
+
+.azioni {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.messaggio {
+  font-size: 0.85rem;
+  color: var(--accento);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
