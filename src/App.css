@@ -1609,3 +1609,22 @@ select.lingua {
   align-items: center;
   gap: 4px 8px;
 }
+
+/* ---------- bentornato ---------- */
+.bentornato {
+  border-color: var(--accento);
+}
+
+.bentornato h2 {
+  margin: 0;
+}
+
+.bentornato-cose {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.bentornato-cose li {
+  list-style: none;
+}

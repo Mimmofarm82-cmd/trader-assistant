@@ -11,6 +11,7 @@ import {
 import { esiGet, formattaIsk, ritratto } from './lib/esi'
 import { DONAZIONI } from './config'
 import { cambiaLingua, lingua, LINGUE, t, tx, type Lingua } from './lib/lingua'
+import Bentornato from './Bentornato'
 import Occasioni from './Occasioni'
 import Ordini from './Ordini'
 import Profilo from './Profilo'
@@ -234,6 +235,8 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
           </div>
         )}
       </div>
+
+      <Bentornato characterId={sessione.characterId} daFare={daFare} />
 
       <nav className="schede" role="tablist" aria-label={t('Sezioni')}>
         {GRUPPI.map((g) => (
