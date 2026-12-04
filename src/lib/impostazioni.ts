@@ -1,0 +1,75 @@
+// Preferenze personali, salvate solo in questo browser.
+import { useEffect, useState } from 'react'
+import { esiGet, esiPost } from './esi'
+
+export interface Impostazioni {
+  base: { sistemaId: number; nome: string; regioneId: number; regioneNome: string } | null
+  hubIndice: number
+  avvisoSonoro: boolean
+  notifiche: boolean
+}
+
+const CHIAVE = 'ta.impostazioni' // localStorage
+const PREDEFINITE: Impostazioni = { base: null, hubIndice: 0, avvisoSonoro: true, notifiche: false }
+
+function leggi(): Impostazioni {
+  try {
+    return { ...PREDEFINITE, ...JSON.parse(localStorage.getItem(CHIAVE) ?? '{}') }
+  } catch {
+    return PREDEFINITE
+  }
+}
+
+// Un solo stato condiviso fra tutte le parti della pagina.
+let attuali = leggi()
+const ascoltatori = new Set<(i: Impostazioni) => void>()
+
+export const leggiImpostazioni = () => attuali
+
+export function cambiaImpostazioni(modifica: Partial<Impostazioni>) {
+  attuali = { ...attuali, ...modifica }
+  try {
+    localStorage.setItem(CHIAVE, JSON.stringify(attuali))
+  } catch {
+    /* memoria non disponibile */
+  }
+  ascoltatori.forEach((f) => f(attuali))
+}
+
+export function useImpostazioni(): Impostazioni {
+  const [i, setI] = useState(attuali)
+  useEffect(() => {
+    ascoltatori.add(setI)
+    return () => {
+      ascoltatori.delete(setI)
+    }
+  }, [])
+  return i
+}
+
+// ---------- luoghi ----------
+
+/** Trova un sistema solare dal nome (es. «Ardene») e la sua regione. */
+export async function cercaSistema(nome: string): Promise<NonNullable<Impostazioni['base']>> {
+  const r = await esiPost<{ systems?: { id: number; name: string }[] }>('/universe/ids', [nome.trim()])
+  const s = r?.systems?.[0]
+  if (!s) throw new Error(`Non trovo il sistema «${nome}». Scrivi il nome esatto, es. Ardene.`)
+  const sistema = await esiGet<{ constellation_id: number }>(`/universe/systems/${s.id}`)
+  const cost = await esiGet<{ region_id: number }>(`/universe/constellations/${sistema.constellation_id}`)
+  const reg = await esiGet<{ name: string }>(`/universe/regions/${cost.region_id}`)
+  return { sistemaId: s.id, nome: s.name, regioneId: cost.region_id, regioneNome: reg.name }
+}
+
+const saltiCache = new Map<string, Promise<number>>()
+
+/** Numero di salti tra due sistemi (rotta più breve). */
+export function salti(da: number, a: number): Promise<number> {
+  if (da === a) return Promise.resolve(0)
+  const k = `${da}:${a}`
+  let p = saltiCache.get(k)
+  if (!p) {
+    p = esiGet<number[]>(`/route/${da}/${a}?flag=shortest`).then((r) => r.length - 1)
+    saltiCache.set(k, p)
+  }
+  return p
+}

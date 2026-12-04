@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { notifica, suonaAvviso } from './lib/avvisi'
+import { leggiImpostazioni } from './lib/impostazioni'
 import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { apriNelGioco, caricaOrdini, type OrdineAnalizzato, type StatoOrdine } from './lib/mercato'
 import { attesaRimasta, leggiModifiche, registraModifica } from './lib/modifiche'
@@ -41,10 +43,28 @@ export default function Ordini({
   const [saltati, setSaltati] = useState<Set<number>>(new Set())
   const adesso = useAdesso()
 
+  const giaSegnalati = useRef<Set<number> | null>(null)
+
   const aggiorna = useCallback(async () => {
     setCaricamento(true)
     try {
-      setOrdini(await caricaOrdini(characterId, leggiModifiche()))
+      const nuovi = await caricaOrdini(characterId, leggiModifiche())
+      // Avviso solo per i sorpassi nuovi (non al primo caricamento).
+      const superatiOra = new Set(nuovi.filter((o) => o.stato === 'superato').map((o) => o.id))
+      if (giaSegnalati.current) {
+        const appena = nuovi.filter((o) => superatiOra.has(o.id) && !giaSegnalati.current!.has(o.id))
+        if (appena.length) {
+          const imp = leggiImpostazioni()
+          if (imp.avvisoSonoro) suonaAvviso()
+          if (imp.notifiche)
+            notifica(
+              `Superato su ${appena.length} ordin${appena.length === 1 ? 'e' : 'i'}`,
+              appena.map((o) => o.nome).join(', '),
+            )
+        }
+      }
+      giaSegnalati.current = superatiOra
+      setOrdini(nuovi)
       setAggiornato(new Date())
       setSaltati(new Set())
       setErrore(null)

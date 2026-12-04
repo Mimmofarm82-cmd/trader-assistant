@@ -3,6 +3,7 @@ import { HUB, RICERCA } from './config'
 import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { apriNelGioco } from './lib/mercato'
 import { cercaOccasioni, type Occasione } from './lib/occasioni'
+import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { leggiNascosti, salvaNascosti } from './lib/nascosti'
 import { mmss, useAdesso } from './lib/orologio'
 import { testoPerIlGioco } from './lib/prezzi'
@@ -21,7 +22,9 @@ export default function Occasioni({
   characterId: number
   saldo: number | null
 }) {
-  const [hubIndice, setHubIndice] = useState(0)
+  const imp = useImpostazioni()
+  const hubIndice = imp.hubIndice
+  const setHubIndice = (i: number) => cambiaImpostazioni({ hubIndice: i })
   const [budgetMilioni, setBudgetMilioni] = useState<string>('')
   const [tasse, setTasse] = useState<Tasse | null>(null)
   const [occasioni, setOccasioni] = useState<Occasione[] | null>(null)
@@ -161,6 +164,11 @@ export default function Occasioni({
         </div>
       )}
 
+      <p className="stazione-gioco">
+        Nella finestra «Select Station» del gioco scegli:{' '}
+        <b>{(HUB[hubIndice] ?? HUB[0]).nomeStazione}</b>
+      </p>
+
       {tasse && (
         <p className="tenue piccolo">
           Le tue tasse: vendita {percentuale(tasse.vendita)} (Accounting {tasse.accounting}),
@@ -226,6 +234,14 @@ function Scheda({
     setMessaggio(t)
     setTimeout(() => setMessaggio(null), 3000)
   }
+  const copiaQuantita = async () => {
+    try {
+      await navigator.clipboard.writeText(String(o.pezziAlGiorno))
+      avvisa('Quantità copiata: incollala nel campo Quantity con Ctrl+V')
+    } catch {
+      avvisa('Non riesco a copiare: scrivi la quantità a mano')
+    }
+  }
   const copia = async (prezzo: number, cosa: string) => {
     try {
       await navigator.clipboard.writeText(testoPerIlGioco(prezzo))
@@ -263,6 +279,9 @@ function Scheda({
           <span>
             Vendi a <b>{formattaIsk(o.prezzoVendita)}</b>
           </span>
+          <span>
+            Quantità consigliata <b>{formattaNumero(o.pezziAlGiorno)} pz</b>
+          </span>
         </div>
         <div className="ordine-riga dati tenue">
           <span>Margine netto {percentuale(o.margine)}</span>
@@ -278,6 +297,7 @@ function Scheda({
           <button className="primario" onClick={() => copia(o.prezzoAcquisto, 'acquisto')}>
             Copia prezzo acquisto
           </button>
+          <button onClick={copiaQuantita}>Copia quantità</button>
           <button onClick={() => copia(o.prezzoVendita, 'vendita')}>Copia prezzo vendita</button>
           <button className="nascondi" onClick={onNascondi} title="Non mostrarmi più questo oggetto">
             Nascondi

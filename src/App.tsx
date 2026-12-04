@@ -11,6 +11,8 @@ import {
 import { esiGet, formattaIsk, ritratto } from './lib/esi'
 import Occasioni from './Occasioni'
 import Ordini from './Ordini'
+import Profilo from './Profilo'
+import Profitti from './Profitti'
 
 function App() {
   const [sessione, setSessione] = useState<Sessione | null>(() => leggiSessione())
@@ -98,7 +100,7 @@ function Benvenuto() {
 function Personaggio({ sessione }: { sessione: Sessione }) {
   const [saldo, setSaldo] = useState<number | null>(null)
   const [errore, setErrore] = useState<string | null>(null)
-  const [scheda, setScheda] = useState<'occasioni' | 'ordini'>('occasioni')
+  const [scheda, setScheda] = useState<Scheda>('occasioni')
   const [daFare, setDaFare] = useState(0)
 
   useEffect(() => {
@@ -126,27 +128,22 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
       </div>
 
       <nav className="schede" role="tablist">
-        <button
-          role="tab"
-          aria-selected={scheda === 'occasioni'}
-          className={scheda === 'occasioni' ? 'attiva' : ''}
-          onClick={() => setScheda('occasioni')}
-        >
-          Cerca occasioni
-        </button>
-        <button
-          role="tab"
-          aria-selected={scheda === 'ordini'}
-          className={scheda === 'ordini' ? 'attiva' : ''}
-          onClick={() => setScheda('ordini')}
-        >
-          I tuoi ordini
-          {daFare > 0 && (
-            <span className="badge" aria-label={`${daFare} da sistemare`}>
-              {daFare}
-            </span>
-          )}
-        </button>
+        {SCHEDE.map((s) => (
+          <button
+            key={s.id}
+            role="tab"
+            aria-selected={scheda === s.id}
+            className={scheda === s.id ? 'attiva' : ''}
+            onClick={() => setScheda(s.id)}
+          >
+            {s.etichetta}
+            {s.id === 'ordini' && daFare > 0 && (
+              <span className="badge" aria-label={`${daFare} da sistemare`}>
+                {daFare}
+              </span>
+            )}
+          </button>
+        ))}
       </nav>
 
       {/* Gli ordini restano montati per continuare il controllo ogni 5 minuti */}
@@ -160,8 +157,21 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
           onDaFare={setDaFare}
         />
       </div>
+      <div hidden={scheda !== 'profitti'}>
+        <Profitti characterId={sessione.characterId} attiva={scheda === 'profitti'} />
+      </div>
+      {scheda === 'profilo' && <Profilo characterId={sessione.characterId} />}
     </>
   )
 }
+
+type Scheda = 'occasioni' | 'ordini' | 'profitti' | 'profilo'
+
+const SCHEDE: { id: Scheda; etichetta: string }[] = [
+  { id: 'occasioni', etichetta: 'Occasioni' },
+  { id: 'ordini', etichetta: 'Ordini' },
+  { id: 'profitti', etichetta: 'Profitti' },
+  { id: 'profilo', etichetta: 'Base e skill' },
+]
 
 export default App

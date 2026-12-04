@@ -603,3 +603,101 @@ button.collegamento {
   color: var(--accento);
   text-decoration: underline;
 }
+
+/* ---------- schede su telefono ---------- */
+.schede {
+  flex-wrap: wrap;
+}
+
+.schede button {
+  flex: 1 1 120px;
+  padding: 0 10px;
+}
+
+.schede.piccole {
+  margin: 12px 0;
+}
+
+/* ---------- stazione da scegliere ---------- */
+.stazione-gioco {
+  margin: 8px 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--bordo);
+  background: var(--pannello);
+  font-size: 0.9rem;
+}
+
+/* ---------- base e skill ---------- */
+.blocco {
+  margin-top: 16px;
+}
+
+.blocco h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+.blocco h3:not(:first-child) {
+  margin-top: 20px;
+}
+
+.blocco .interruttore + button {
+  margin-bottom: 8px;
+}
+
+.controlli {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.controlli li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.esito {
+  flex-shrink: 0;
+  min-width: 64px;
+  text-align: center;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--bordo);
+}
+
+.esito.si {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+
+.esito.no {
+  color: var(--errore);
+  border-color: var(--errore);
+}
+
+.da-correggere {
+  color: var(--errore);
+}
+
+.da-correggere em {
+  font-style: normal;
+  margin-left: 6px;
+}
+
+/* ---------- profitti ---------- */
+.positivo {
+  color: var(--ok) !important;
+}
+
+.negativo {
+  color: var(--errore) !important;
+}
+
+.profitto-riga {
+  font-weight: 700;
+}

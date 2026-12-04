@@ -15,20 +15,35 @@ export const ATTESA_MODIFICA_MS = 5 * 60_000
 export const SKILL = {
   accounting: 16622,
   brokerRelations: 3446,
+  procurement: 16594, // ordini di acquisto a distanza
+  marketing: 16598, // ordini di vendita a distanza
+  daytrading: 16595, // modifica degli ordini a distanza
+  trade: 3443, // +4 ordini per livello
+  retail: 3444, // +8
+  wholesale: 16596, // +16
+  tycoon: 18580, // +32
 }
+
+// Dalle descrizioni delle skill: livello 0 = solo in stazione, 1 = stesso sistema,
+// 2 = 5 salti, poi raddoppia a ogni livello, 5 = tutta la regione.
+export const RAGGIO_PER_LIVELLO = [-1, 0, 5, 10, 20, Infinity]
+
+export const ORDINI_BASE = 5
 
 export interface Hub {
   nome: string
   stazione: number
+  nomeStazione: string // da scegliere nella finestra «Select Station» del gioco
+  sistema: number
   regione: number
 }
 
 export const HUB: Hub[] = [
-  { nome: 'Jita', stazione: 60003760, regione: 10000002 },
-  { nome: 'Amarr', stazione: 60008494, regione: 10000043 },
-  { nome: 'Dodixie', stazione: 60011866, regione: 10000032 },
-  { nome: 'Rens', stazione: 60004588, regione: 10000030 },
-  { nome: 'Hek', stazione: 60005686, regione: 10000042 },
+  { nome: 'Jita', stazione: 60003760, nomeStazione: 'Jita IV - Moon 4 - Caldari Navy Assembly Plant', sistema: 30000142, regione: 10000002 },
+  { nome: 'Amarr', stazione: 60008494, nomeStazione: 'Amarr VIII (Oris) - Emperor Family Academy', sistema: 30002187, regione: 10000043 },
+  { nome: 'Dodixie', stazione: 60011866, nomeStazione: 'Dodixie IX - Moon 20 - Federation Navy Assembly Plant', sistema: 30002659, regione: 10000032 },
+  { nome: 'Rens', stazione: 60004588, nomeStazione: 'Rens VI - Moon 8 - Brutor Tribe Treasury', sistema: 30002510, regione: 10000030 },
+  { nome: 'Hek', stazione: 60005686, nomeStazione: 'Hek VIII - Moon 12 - Boundless Creation Factory', sistema: 30002053, regione: 10000042 },
 ]
 
 export const RICERCA = {

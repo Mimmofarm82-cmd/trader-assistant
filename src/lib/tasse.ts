@@ -1,6 +1,6 @@
 // Le tue tasse reali, calcolate dalle skill del personaggio.
 import { SKILL, TASSE } from '../config'
-import { esiGet } from './esi'
+import { caricaSkill, livello } from './skill'
 
 export interface Tasse {
   vendita: number // frazione, es. 0.0338
@@ -19,10 +19,6 @@ export function calcolaTasse(accounting: number, brokerRelations: number): Tasse
 }
 
 export async function tasseDelPersonaggio(characterId: number): Promise<Tasse> {
-  const r = await esiGet<{ skills: { skill_id: number; active_skill_level: number }[] }>(
-    `/characters/${characterId}/skills`,
-    true,
-  )
-  const livello = (id: number) => r.skills.find((s) => s.skill_id === id)?.active_skill_level ?? 0
-  return calcolaTasse(livello(SKILL.accounting), livello(SKILL.brokerRelations))
+  const s = await caricaSkill(characterId)
+  return calcolaTasse(livello(s, SKILL.accounting), livello(s, SKILL.brokerRelations))
 }
