@@ -6,6 +6,7 @@
 
 .testata {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -1165,8 +1166,15 @@ button.collegamento {
 /* ---------- scelta della lingua ---------- */
 .testata-azioni {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
   align-items: center;
+  min-width: 0;
+}
+
+.testata-azioni select.lingua {
+  max-width: 100%;
 }
 
 select.lingua {
