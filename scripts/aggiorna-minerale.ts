@@ -66,7 +66,8 @@ await righe<{ typeID: number; dogmaAttributes?: { attributeID: number; value: nu
 )
 
 const rocce = [...tipi.values()]
-  .filter((t) => materiali.has(t.typeID))
+  // I vecchi «Batch Compressed» sono rimasti nei dati ma non si usano più
+  .filter((t) => materiali.has(t.typeID) && !t.name?.en?.startsWith('Batch Compressed'))
   .sort((a, b) => (gruppi.get(a.groupID)! + a.name?.en).localeCompare(gruppi.get(b.groupID)! + b.name?.en))
   .map((t) => [
     t.typeID,

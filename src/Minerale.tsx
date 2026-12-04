@@ -3,7 +3,7 @@ import { HUB, RAFFINAZIONE, type Hub } from './config'
 import { formattaNumero } from './lib/esi'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { locale, t } from './lib/lingua'
-import { caricaMinerale, confronta, prezziMinerale, resa, type DatiMinerale, type Lato } from './lib/minerale'
+import { affidabile, caricaMinerale, confronta, prezziMinerale, resa, type DatiMinerale, type Lato } from './lib/minerale'
 import { livello, type Skill } from './lib/skill'
 
 const percentuale = (n: number) => new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(n)
@@ -63,7 +63,7 @@ export default function Minerale({ skill }: { skill: Skill | null }) {
     return confronta(scelte, skill, prezzi, tassaOk ? numero(tassa) / 100 : 0, baseOk ? numero(base) / 100 : undefined)
   }, [dati, prezzi, gruppo, cerca, compresse, varieta, skill, tassa, tassaOk, base, baseOk])
 
-  const conviene = righe?.filter((r) => r.differenza !== null)
+  const conviene = righe?.filter((r) => r.differenza !== null && affidabile(r.differenza))
   const daRaffinare = conviene?.filter((r) => r.differenza! > UGUALE).length ?? 0
 
   return (
@@ -167,14 +167,16 @@ export default function Minerale({ skill }: { skill: Skill | null }) {
                   <tr key={r.roccia.id}>
                     <th scope="row">
                       {r.roccia.nome}
-                      <div className="tenue piccolo">{r.roccia.gruppo}</div>
+                      {r.roccia.gruppo !== r.roccia.nome && <div className="tenue piccolo">{r.roccia.gruppo}</div>}
                     </th>
                     <td>{percentuale(r.resa)}</td>
                     <td>{isk(r.grezzoM3)}</td>
                     <td>{isk(r.raffinatoM3)}</td>
                     <td>
                       {r.differenza === null ? (
-                        <span className="tenue">{t('mancano i prezzi')}</span>
+                        <span className="tenue">{t('mancano i prezzi (o ci sono pochi ordini)')}</span>
+                      ) : !affidabile(r.differenza) ? (
+                        <span className="tenue">⚠ {t('prezzi poco affidabili')}</span>
                       ) : r.differenza > UGUALE ? (
                         <span className="positivo">⚗ {t('Raffina (+{p})', { p: percentuale(r.differenza) })}</span>
                       ) : r.differenza < -UGUALE ? (

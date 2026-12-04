@@ -42,7 +42,7 @@ export function caricaMinerale(): Promise<DatiMinerale> {
           volume,
           skill,
           materiali: mat.map(([id, q]) => ({ id, q })),
-          compressa: nome.startsWith('Compressed') || nome.startsWith('Batch Compressed'),
+          compressa: nome.startsWith('Compressed'),
         })),
         nomi: d.nomi as unknown as Record<number, string>,
       }
@@ -65,16 +65,28 @@ export function resa(skill: Skill | null, roccia: Roccia, base = RAFFINAZIONE.re
 
 export type Lato = 'subito' | 'ordine'
 
+interface Lato5 {
+  max: string
+  min: string
+  orderCount: string
+}
+const ORDINI_MINIMI = 3
+
+/** Oltre il triplo (o sotto un terzo) uno dei due prezzi è quasi sicuramente sbagliato. */
+export const affidabile = (differenza: number) => differenza < 2 && differenza > -2 / 3
+
 /** Prezzi in stazione: «subito» = il miglior ordine di acquisto, «ordine» = il miglior ordine di vendita. */
 export async function prezziMinerale(hub: Hub, ids: number[], lato: Lato): Promise<Map<number, number>> {
   const prezzi = new Map<number, number>()
   for (let i = 0; i < ids.length; i += 1000) {
     const r = await fetch(`https://market.fuzzwork.co.uk/aggregates/?station=${hub.stazione}&types=${ids.slice(i, i + 1000).join(',')}`)
     if (!r.ok) throw new Error(t('Il servizio prezzi (Fuzzwork) ha risposto {stato}', { stato: r.status }))
-    const j = (await r.json()) as Record<string, { buy: { max: string }; sell: { min: string } }>
+    const j = (await r.json()) as Record<string, { buy: Lato5; sell: Lato5 }>
     for (const [id, p] of Object.entries(j)) {
-      const v = Number(lato === 'subito' ? p.buy.max : p.sell.min)
-      if (v > 0) prezzi.set(Number(id), v)
+      // Con pochi ordini il prezzo è spesso uno scherzo (0,01 ISK o mille volte il valore): lo scarto
+      const v = lato === 'subito' ? p.buy : p.sell
+      const prezzo = Number(lato === 'subito' ? v.max : v.min)
+      if (prezzo > 0 && Number(v.orderCount) >= ORDINI_MINIMI) prezzi.set(Number(id), prezzo)
     }
   }
   return prezzi

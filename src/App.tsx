@@ -14,6 +14,7 @@ import { cambiaLingua, lingua, LINGUE, t, tx, type Lingua } from './lib/lingua'
 import Occasioni from './Occasioni'
 import Ordini from './Ordini'
 import Profilo from './Profilo'
+import Magazzino from './Magazzino'
 import PianoSkill from './PianoSkill'
 import Preferiti from './Preferiti'
 import Profitti from './Profitti'
@@ -247,6 +248,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
           voci={[
             { id: 'base', etichetta: t('Base e skill') },
             { id: 'piano', etichetta: t('Piano skill') },
+            { id: 'magazzino', etichetta: t('Magazzino') },
           ]}
           attiva={imp.schedaPersonaggio}
           scegli={(id) => cambiaImpostazioni({ schedaPersonaggio: id as Impostazioni['schedaPersonaggio'] })}
@@ -291,6 +293,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
       </div>
       {gruppo === 'personaggio' && imp.schedaPersonaggio === 'base' && <Profilo characterId={sessione.characterId} />}
       {gruppo === 'personaggio' && imp.schedaPersonaggio === 'piano' && <PianoSkill characterId={sessione.characterId} />}
+      {gruppo === 'personaggio' && imp.schedaPersonaggio === 'magazzino' && <Magazzino characterId={sessione.characterId} />}
     </>
   )
 }

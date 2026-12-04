@@ -13,7 +13,7 @@ const numero = (n: number) =>
 function cella(v: string | number | null): string {
   if (v === null) return ''
   const s = typeof v === 'number' ? numero(v) : v
-  return /[";,\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  return s.includes(SEP) || /["\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
 /** Data e ora di EVE in un formato che Excel riconosce: AAAA-MM-GG hh:mm. */

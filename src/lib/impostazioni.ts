@@ -28,7 +28,7 @@ export interface Impostazioni {
   schedaAffari: 'stazione' | 'trasporto' | 'preferiti'
   schedaRisultati: 'profitti' | 'statistiche' | 'traguardi'
   schedaIndustria: 'classifica' | 'calcolatore' | 'minerale'
-  schedaPersonaggio: 'base' | 'piano'
+  schedaPersonaggio: 'base' | 'piano' | 'magazzino'
   attivitaSkill: Attivita // «Piano skill»: cosa vuoi fare nel gioco
   // Scheda «Industria»
   me: number
