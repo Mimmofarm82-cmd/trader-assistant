@@ -105,9 +105,9 @@ export default function Occasioni({
       <h2>Cerca occasioni</h2>
       <p className="tenue">
         Station trading: compri con un ordine di acquisto e rivendi con un ordine di vendita nella
-        stessa stazione. Ti mostro i {RICERCA.quanti} oggetti con il profitto giornaliero stimato più
-        alto, solo prodotti normali del mercato scambiati ogni giorno: niente SKIN, oggetti da evento
-        o legacy.
+        stessa stazione. Ti mostro i {RICERCA.quanti} oggetti con il <b>profitto atteso</b> più alto,
+        cioè il guadagno stimato già corretto per tutti i rischi. Solo prodotti normali del mercato
+        scambiati ogni giorno: niente SKIN, oggetti da evento o legacy.
       </p>
 
       <div className="filtri">
@@ -228,10 +228,10 @@ export default function Occasioni({
 
       {visibili && visibili.length > 0 && (
         <p className="tenue piccolo">
-          Stime basate sui prezzi attuali e sulle vendite medie degli ultimi 30 giorni; il «pezzi al
-          giorno» presume che tu riesca a prenderti il {percentuale(RICERCA.quotaMercato)} del
-          volume. Non è una garanzia di guadagno: controlla sempre il mercato nel gioco prima di
-          comprare.
+          Classifica per profitto atteso: il profitto stimato (margine netto × pezzi al giorno, con
+          il {percentuale(RICERCA.quotaMercato)} del volume) ridotto per concorrenza, merce già in
+          vendita, andamento, instabilità, prezzi fuori norma e affidabilità della stima. Non è una
+          garanzia di guadagno: controlla sempre il mercato nel gioco prima di comprare.
         </p>
       )}
     </section>
@@ -291,8 +291,28 @@ function Scheda({
         </div>
         <strong className="nome">{o.nome}</strong>
         <div className="profitto">
-          {formattaIsk(o.profittoGiornaliero)} <span className="tenue piccolo">al giorno (stima)</span>
+          {formattaIsk(o.profittoAtteso)}{' '}
+          <span className="tenue piccolo">al giorno · profitto atteso</span>
         </div>
+        <details className="perche">
+          <summary>
+            Perché questo numero? Stimato {formattaIsk(o.profittoGiornaliero)}, ne resta il{' '}
+            {percentuale(o.profittoGiornaliero > 0 ? o.profittoAtteso / o.profittoGiornaliero : 0)}{' '}
+            dopo i rischi
+          </summary>
+          {o.fattori.length === 0 ? (
+            <p className="piccolo">Nessun rischio rilevato: il profitto atteso coincide con la stima.</p>
+          ) : (
+            <ul>
+              {o.fattori.map((f) => (
+                <li key={f.nome}>
+                  <b>{f.nome}</b> −{percentuale(1 - f.valore)}{' '}
+                  <span className="tenue">({f.spiegazione})</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </details>
         <div className="ordine-riga dati">
           <span>
             Compra a <b>{formattaIsk(o.prezzoAcquisto)}</b>

@@ -16,6 +16,7 @@ import {
   type Rischio,
   type Segnale,
 } from './rischi'
+import { calcolaPunteggio, type Fattore, type Misure } from './punteggio'
 import type { Tasse } from './tasse'
 
 export interface Occasione {
@@ -37,6 +38,9 @@ export interface Occasione {
   variazione7: number
   segnali: Segnale[]
   rischio: Rischio
+  misure: Misure // tutto ciò che serve all'algoritmo di scelta
+  profittoAtteso: number // profitto stimato corretto per il rischio
+  fattori: Fattore[] // cosa ha abbassato il profitto atteso
 }
 
 interface LatoFuzzwork {
@@ -155,6 +159,21 @@ export async function cercaOccasioni(
             variazione7: a.variazione7,
             segnali: a.segnali,
             rischio: livelloRischio(a.segnali),
+            misure: {
+              profittoStimato: k.guadagno * pezzi,
+              pezziAlGiorno: pezzi,
+              prezzoAcquisto: k.acquisto,
+              prezzoVendita: k.vendita,
+              massimo30: a.massimo30,
+              minimo30: a.minimo30,
+              altoTipico: a.altoTipico,
+              variazione7: a.variazione7,
+              instabilita: a.instabilita,
+              giorniDiMerce: a.giorniDiMerce,
+              cambiUltimaOra: 0,
+            },
+            profittoAtteso: 0,
+            fattori: [],
             typeId: k.typeId,
             nome: '',
             prezzoAcquisto: k.acquisto,
@@ -196,6 +215,7 @@ export async function cercaOccasioni(
         `/markets/${hub.regione}/orders?type_id=${o.typeId}&order_type=all`,
       )
       const cambi = ordini.filter((x) => x.location_id === hub.stazione && x.issued >= unOraFa).length
+      o.misure.cambiUltimaOra = cambi
       const s = segnaleGuerraPrezzi(cambi)
       if (s) {
         o.segnali.push(s)
@@ -206,7 +226,15 @@ export async function cercaOccasioni(
     }
   })
 
-  // 7. Nomi
+  // 7. Algoritmo di scelta: ordina per profitto atteso, cioè corretto per tutti i rischi
+  migliori.forEach((o) => {
+    const p = calcolaPunteggio(o.misure)
+    o.profittoAtteso = p.atteso
+    o.fattori = p.fattori
+  })
+  migliori.sort((a, b) => b.profittoAtteso - a.profittoAtteso)
+
+  // 8. Nomi
   if (migliori.length) {
     const nomi = await esiPost<{ id: number; name: string }[]>(
       '/universe/names',

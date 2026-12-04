@@ -28,6 +28,10 @@ export interface Analisi {
   media30: number
   variazione7: number // es. 0.12 = +12% rispetto ai giorni prima
   instabilita: number // coefficiente di variazione dei prezzi medi giornalieri
+  massimo30: number
+  minimo30: number
+  altoTipico: number
+  giorniDiMerce: number
   segnali: Segnale[]
 }
 
@@ -100,7 +104,16 @@ export function analizza(
   if (concorrentiVendita >= TRAPPOLE.concorrentiMolti)
     segnali.push({ gravita: 'attenzione', testo: `Molta concorrenza: ${concorrentiVendita} venditori in stazione.` })
 
-  return { media30, variazione7, instabilita, segnali }
+  return {
+    media30,
+    variazione7,
+    instabilita,
+    massimo30: massimo,
+    minimo30: minimo,
+    altoTipico,
+    giorniDiMerce,
+    segnali,
+  }
 }
 
 export function segnaleGuerraPrezzi(cambiUltimaOra: number): Segnale | null {

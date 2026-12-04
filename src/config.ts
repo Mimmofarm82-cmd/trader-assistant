@@ -54,7 +54,7 @@ export const RICERCA = {
   volumeMinimoGiornaliero: 20, // pezzi al giorno, media 30 giorni
   candidatiDaVerificare: 300, // quanti oggetti controllare con lo storico vendite
   quanti: 10,
-  riserva: 30, // ne preparo di più, così se ne nascondi uno sale il successivo
+  riserva: 40, // ne preparo di più, così se ne nascondi uno sale il successivo
 
   // Filtri contro gli oggetti da evento, legacy o fuori produzione
   giorniAttiviMinimi: 25, // scambiato in almeno 25 degli ultimi 30 giorni
@@ -65,6 +65,27 @@ export const RICERCA = {
   // Ogni quanto rifare la ricerca da sola. I prezzi di CCP cambiano ogni 5 minuti,
   // il riassunto di Fuzzwork più lentamente: 10 minuti è un buon compromesso.
   aggiornaOgniMinuti: 10,
+}
+
+// Algoritmo di scelta: pesi PROVVISORI. Ogni fattore va da «minimo» a 1 e moltiplica
+// il profitto stimato; il risultato è il «profitto atteso» corretto per il rischio.
+export const PUNTEGGIO = {
+  concorrentiPerDimezzare: 4, // con 4 cambi di prezzo nell'ultima ora la tua quota si dimezza
+  merceSenzaPenalita: 7, // fino a 7 giorni di merce in vendita: nessuna penalità
+  merceFattoreMinimo: 0.3,
+  merceGiorniPerMinimo: 90,
+  calo: 2, // −10% in una settimana → −20% sul punteggio
+  caloFattoreMinimo: 0.3,
+  bollaOltre: 0.2, // salita oltre il 20% in una settimana: rischio bolla
+  bollaFattore: 0.8,
+  instabilitaTollerata: 0.08, // oscillazione normale
+  instabilitaPeso: 1.5,
+  instabilitaFattoreMinimo: 0.4,
+  venditaSopraMassimo: 0.3, // vendere sopra il massimo di 30 giorni
+  venditaSopraTipico: 0.7,
+  acquistoSottoMinimo: 0.6, // comprare sotto il minimo di 30 giorni
+  pezziPerFiducia: 25, // sotto i 25 pezzi al giorno la stima è meno affidabile
+  fiduciaMinima: 0.6,
 }
 
 // Allarme trappole: soglie PROVVISORIE, da ritoccare con l'esperienza.
