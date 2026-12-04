@@ -1584,3 +1584,8 @@ select.lingua {
 .tabella-minerale thead th:last-child {
   text-align: left;
 }
+
+.riga-scelta th,
+.riga-scelta td {
+  background: var(--fondo);
+}

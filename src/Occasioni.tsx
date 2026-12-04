@@ -76,10 +76,10 @@ export default function Occasioni({
   const visibili = occasioni ? valutate : undefined
 
   useEffect(() => {
-    tasseDelPersonaggio(characterId)
+    tasseDelPersonaggio(characterId, (HUB[hubIndice] ?? HUB[0]).stazione)
       .then(setTasse)
       .catch((e: Error) => setErrore(e.message))
-  }, [characterId])
+  }, [characterId, hubIndice])
 
   // Budget iniziale: un quarto del portafoglio, per non mettere tutto su un oggetto.
   useEffect(() => {
@@ -248,15 +248,18 @@ export default function Occasioni({
 
       {tasse && (
         <p className="tenue piccolo">
-          {t(
-            'Le tue tasse: vendita {vendita} (Accounting {accounting}), broker {broker} (Broker Relations {broker_relations}). Le standing, che abbassano il broker, non sono ancora considerate: la stima è prudente.',
-            {
-              vendita: percentuale(tasse.vendita),
-              accounting: tasse.accounting,
-              broker: percentuale(tasse.broker),
-              broker_relations: tasse.brokerRelations,
-            },
-          )}
+          {t('Le tue tasse: vendita {vendita} (Accounting {accounting}), broker {broker} (Broker Relations {broker_relations}).', {
+            vendita: percentuale(tasse.vendita),
+            accounting: tasse.accounting,
+            broker: percentuale(tasse.broker),
+            broker_relations: tasse.brokerRelations,
+          })}{' '}
+          {tasse.standing
+            ? t('Il broker tiene conto dei tuoi standing: {corp} con la corporazione della stazione, {fazione} con la fazione.', {
+                corp: tasse.standing.corp.toLocaleString(locale, { maximumFractionDigits: 2 }),
+                fazione: tasse.standing.fazione.toLocaleString(locale, { maximumFractionDigits: 2 }),
+              })
+            : t('Gli standing, che abbassano il broker, non sono ancora letti: rifai il login per dare il permesso. Intanto la stima è prudente.')}
         </p>
       )}
 

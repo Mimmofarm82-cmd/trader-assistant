@@ -34,7 +34,7 @@ export default function Preferiti({ characterId, attiva }: { characterId: number
     }
     setCaricamento(true)
     try {
-      const tasse = await tasseDelPersonaggio(characterId)
+      const tasse = await tasseDelPersonaggio(characterId, hub.stazione)
       const q = await quotazioni(hub, pref.ids, tasse)
       const ora = new Set(q.filter((x) => x.margine !== null && x.margine >= pref.soglia).map((x) => x.typeId))
       if (sopra.current) {

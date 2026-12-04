@@ -25,6 +25,8 @@ export const SCOPES = [
   'esi-characters.read_blueprints.v1',
   'esi-skills.read_skillqueue.v1',
   'esi-assets.read_assets.v1',
+  'esi-characters.read_standings.v1',
+  'esi-ui.write_waypoint.v1',
 ]
 
 // Chiavi della memoria del browser
