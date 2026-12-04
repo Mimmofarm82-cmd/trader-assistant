@@ -9,6 +9,7 @@ import {
   type Sessione,
 } from './lib/eveAuth'
 import { esiGet, formattaIsk, ritratto } from './lib/esi'
+import { DONAZIONI } from './config'
 import Occasioni from './Occasioni'
 import Ordini from './Ordini'
 import Profilo from './Profilo'
@@ -66,10 +67,35 @@ function App() {
         </div>
       )}
 
+      <Sostieni />
+
       <p className="nota">
-        Strumento non ufficiale. Legge i tuoi dati tramite l'API di CCP e non compra né vende al
+        Strumento non ufficiale, non associato a CCP. Legge i tuoi dati tramite l'API di CCP e non compra né vende al
         posto tuo. Prezzi di mercato: ESI e Fuzzwork Market.
       </p>
+    </div>
+  )
+}
+
+function Sostieni() {
+  const [copiato, setCopiato] = useState(false)
+  return (
+    <div className="pannello sostieni">
+      <strong>💛 Gratis per tutti</strong>
+      <p>
+        Trader Assistant non costa niente e non ha funzioni a pagamento. Se ti fa guadagnare e vuoi
+        sostenerlo, nel gioco fai clic destro su <b>{DONAZIONI.personaggio}</b> e scegli «Give
+        Money»: ogni ISK aiuta a migliorarlo.
+      </p>
+      <button
+        onClick={async () => {
+          await navigator.clipboard.writeText(DONAZIONI.personaggio)
+          setCopiato(true)
+          setTimeout(() => setCopiato(false), 2000)
+        }}
+      >
+        {copiato ? '✔ Nome copiato' : 'Copia il nome del personaggio'}
+      </button>
     </div>
   )
 }

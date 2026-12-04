@@ -1032,3 +1032,13 @@ button.collegamento {
   flex: 1;
   min-width: 0;
 }
+
+/* ---------- sostieni il progetto ---------- */
+.sostieni {
+  margin-top: 24px;
+  border-color: var(--isk);
+}
+
+.sostieni p {
+  margin: 6px 0 10px;
+}

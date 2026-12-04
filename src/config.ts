@@ -1,6 +1,12 @@
 // Valori di configurazione. Le tasse sono quelle note a fine 2025
 // (wiki EVE University): PROVVISORIE, da ricontrollare se CCP le cambia.
 
+// Il programma è gratis per tutti; chi vuole può sostenerlo con ISK (regole CCP, Developer
+// License Agreement 4.4). PROVVISORIO: il personaggio che riceve le donazioni lo decide Domenico.
+export const DONAZIONI = {
+  personaggio: 'Don Mimmo Asteroide',
+}
+
 export const TASSE = {
   venditaBase: 0.075, // sales tax base
   riduzioneAccounting: 0.11, // -11% della tassa per ogni livello di Accounting
