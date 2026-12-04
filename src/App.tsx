@@ -23,6 +23,7 @@ import Traguardi from './Traguardi'
 import Trasporto from './Trasporto'
 import Industria from './Industria'
 import { cambiaImpostazioni, useImpostazioni, type Gruppo, type Impostazioni } from './lib/impostazioni'
+import { altriPersonaggi, cambiaPersonaggio, parcheggia, riprendi } from './lib/personaggi'
 
 function App() {
   const [sessione, setSessione] = useState<Sessione | null>(() => leggiSessione())
@@ -49,11 +50,15 @@ function App() {
         </h1>
         <div className="testata-azioni">
           <SceltaLingua />
+          {sessione && <SceltaPersonaggio sessione={sessione} />}
           {sessione && (
             <button
               onClick={async () => {
                 await esci()
-                setSessione(null)
+                // Se ci sono altri personaggi collegati, si passa al primo
+                const altro = altriPersonaggi()[0]
+                if (altro && riprendi(altro.id)) window.location.replace('/')
+                else setSessione(null)
               }}
             >
               {t('Esci')}
@@ -86,6 +91,33 @@ function App() {
         )}
       </p>
     </div>
+  )
+}
+
+/** Cambia personaggio o ne collega un altro: i dati di ciascuno restano separati. */
+function SceltaPersonaggio({ sessione }: { sessione: Sessione }) {
+  const altri = altriPersonaggi()
+  return (
+    <select
+      className="lingua"
+      aria-label={t('Personaggio')}
+      value={sessione.characterId}
+      onChange={(e) => {
+        const v = e.target.value
+        if (v === 'nuovo') {
+          parcheggia()
+          avviaLogin()
+        } else cambiaPersonaggio(Number(v))
+      }}
+    >
+      <option value={sessione.characterId}>{sessione.characterName}</option>
+      {altri.map((a) => (
+        <option key={a.id} value={a.id}>
+          {a.nome}
+        </option>
+      ))}
+      <option value="nuovo">➕ {t('Collega un altro personaggio')}</option>
+    </select>
   )
 }
 
@@ -152,6 +184,22 @@ function Benvenuto() {
       <button className="primario" onClick={() => avviaLogin()}>
         {t('Entra con EVE Online')}
       </button>
+      {altriPersonaggi().length > 0 && (
+        <div className="azioni">
+          <span className="tenue piccolo">{t('Oppure torna a un personaggio già collegato:')}</span>
+          {altriPersonaggi().map((a) => (
+            <button
+              key={a.id}
+              onClick={() => {
+                riprendi(a.id)
+                window.location.replace('/')
+              }}
+            >
+              {a.nome}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

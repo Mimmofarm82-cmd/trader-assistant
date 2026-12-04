@@ -2,6 +2,7 @@
 // Tutto avviene nel browser: nessuna Secret Key, nessun server nostro.
 
 import { t } from './lingua'
+import { dopoLogin, parcheggia } from './personaggi'
 
 const CLIENT_ID = import.meta.env.VITE_EVE_CLIENT_ID as string
 // Se non è indicato, è l'indirizzo del sito stesso + /callback: così la stessa
@@ -183,6 +184,7 @@ async function scambiaCodice(): Promise<Sessione> {
   })
   const s = sessioneDaToken(token)
   salvaSessione(s)
+  dopoLogin(s.characterId) // se il personaggio era già stato collegato, riprende il suo storico
   return s
 }
 
@@ -202,7 +204,7 @@ export async function tokenValido(): Promise<Sessione> {
         return nuova
       })
       .catch((e) => {
-        salvaSessione(null)
+        parcheggia(false) // il suo storico resta da parte per quando rientra
         throw e
       })
       .finally(() => {
@@ -214,7 +216,8 @@ export async function tokenValido(): Promise<Sessione> {
 
 export async function esci(): Promise<void> {
   const s = leggiSessione()
-  salvaSessione(null)
+  // Lo storico del personaggio resta da parte: torna quando rifà il login
+  parcheggia(false)
   if (s) {
     // Revoca il permesso presso CCP; se non riesce, la sessione locale è già cancellata.
     await fetch(REVOKE_URL, {
