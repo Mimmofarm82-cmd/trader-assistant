@@ -6,12 +6,15 @@ import {
   calcola,
   caricaRicette,
   cercaDaCostruire,
-  indiceDiCosto,
+  datacoreNecessari,
+  indiciDiCosto,
   listaMultibuy,
   prezziDiRiferimento,
   prezziPerRicette,
   type Calcolo,
   type DatiIndustria,
+  type Indici,
+  type LivelloTech,
   type Proposta,
 } from './lib/industria'
 import { locale, t, tx } from './lib/lingua'
@@ -140,12 +143,14 @@ function Parametri({ b }: { b: Base }) {
   )
 }
 
-function DoveCostruisci({ b, indice }: { b: Base; indice: number | null }) {
+function DoveCostruisci({ b, indici }: { b: Base; indici: Indici | null }) {
+  const indice = indici?.produzione ?? null
   return (
     <p className="stazione-gioco">
-      {tx('Costruisci a {sistema}: indice di costo {indice}.', {
+      {tx('Costruisci a {sistema}: indice di costo {indice}, invenzione {invenzione}.', {
         sistema: <b>{b.nomeSistema}</b>,
         indice: <b>{indice === null ? '…' : percentuale(indice)}</b>,
+        invenzione: <b>{indici === null ? '…' : percentuale(indici.invenzione)}</b>,
       })}{' '}
       {!b.imp.base && (
         <span className="tenue piccolo">
@@ -168,7 +173,7 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
   const { imp } = b
   const [budgetMilioni, setBudgetMilioni] = useState('')
   const [erroreBudget, setErroreBudget] = useState(false)
-  const [risultato, setRisultato] = useState<{ proposte: Proposta[]; indice: number; nomi: Record<number, string> } | null>(
+  const [risultato, setRisultato] = useState<{ proposte: Proposta[]; indici: Indici; nomi: Record<number, string> } | null>(
     null,
   )
   const [avanzamento, setAvanzamento] = useState<string | null>(null)
@@ -200,6 +205,7 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
           budget,
           { me: imp.me, te: imp.te, modoVendita: imp.venditaIndustria, tasse: b.tasse, skill: b.skill },
           imp.soloConSkill,
+          imp.livelloIndustria,
           setAvanzamento,
         ),
       )
@@ -218,6 +224,31 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
           'Per ogni oggetto T1 calcolo quanto costano i materiali comprati nell’hub, le tasse del lavoro di produzione e quanto incassi rivendendolo. La classifica è per profitto al giorno con una linea di produzione, senza produrre più di quanto il mercato compra.',
         )}
       </p>
+      <div className="scelta">
+        <div>
+          <span className="etichetta">{t('Cosa cerco')}</span>
+          <div className="segmenti" role="radiogroup" aria-label={t('Cosa cerco')}>
+            {LIVELLI.map((l) => (
+              <button
+                key={l.id}
+                role="radio"
+                aria-checked={imp.livelloIndustria === l.id}
+                className={imp.livelloIndustria === l.id ? 'attiva' : ''}
+                onClick={() => cambiaImpostazioni({ livelloIndustria: l.id })}
+              >
+                {l.etichetta()}
+              </button>
+            ))}
+          </div>
+          {imp.livelloIndustria !== 'T1' && (
+            <p className="tenue piccolo">
+              {t(
+                'Il T2 richiede un account Omega. Il blueprint T2 si ottiene con l’invenzione: nel costo conto datacore e tasse, divisi per la probabilità di riuscita con le tue skill. Senza decryptor la copia inventata ha ME 2 e TE 4.',
+              )}
+            </p>
+          )}
+        </div>
+      </div>
       <Parametri b={b} />
       <div className="filtri">
         <label>
@@ -261,7 +292,7 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
 
       {risultato && (
         <>
-          <DoveCostruisci b={b} indice={risultato.indice} />
+          <DoveCostruisci b={b} indici={risultato.indici} />
           {risultato.proposte.length === 0 ? (
             <p className="tenue">{t('Niente di conveniente con questi valori. Prova un altro hub, ME più alto o un budget più grande.')}</p>
           ) : (
@@ -306,7 +337,9 @@ function SchedaProposta({ p, posizione, nomi }: { p: Proposta; posizione: number
       </div>
       <img src={iconaOggetto(id)} alt="" width={48} height={48} />
       <div className="ordine-corpo">
-        <strong className="nome">{nomi[id]}</strong>
+        <strong className="nome">
+          {c.ricetta.tech === 2 && <span className="tipo">T2</span>} {nomi[id]}
+        </strong>
         <div className="profitto">
           {formattaIsk(p.profittoGiorno)} <span className="tenue piccolo">{t('al giorno con una linea di produzione')}</span>
         </div>
@@ -320,6 +353,14 @@ function SchedaProposta({ p, posizione, nomi }: { p: Proposta; posizione: number
           <span>{t('Un run dura {tempo}', { tempo: durata(c.secondi) })}</span>
           <span>{t('Pezzi per run: {n}', { n: formattaNumero(c.pezzi) })}</span>
           <span>{t('Vendite nell’hub: {n} al giorno', { n: formattaNumero(Math.round(p.vendutiAlGiorno)) })}</span>
+          {c.invenzione && (
+            <span>
+              {t('Invenzione: riesce il {pct}, costa {isk} per run', {
+                pct: percentuale(c.invenzione.probabilita),
+                isk: milioni(c.invenzione.costo),
+              })}
+            </span>
+          )}
         </div>
         <SkillMancanti c={c} nomi={nomi} />
         <div className="azioni">
@@ -362,6 +403,57 @@ function BottoneGioco({ typeId }: { typeId: number }) {
   )
 }
 
+const LIVELLI: { id: LivelloTech; etichetta: () => string }[] = [
+  { id: 'T1', etichetta: () => t('Solo T1') },
+  { id: 'T2', etichetta: () => t('Solo T2') },
+  { id: 'tutti', etichetta: () => t('T1 e T2') },
+]
+
+function Invenzione({ c, nomi }: { c: Calcolo; nomi: Record<number, string> }) {
+  const inv = c.invenzione!
+  const r = c.ricetta.invenzione!
+  return (
+    <div className="blocco-invenzione">
+      <h3>{t('Invenzione')}</h3>
+      <p className="piccolo">
+        {tx(
+          'Da una copia di {blueprint} con i datacore. Probabilità di riuscita con le tue skill: {pct}. Ogni copia riuscita dà {run} run, quindi per {richiesti} run servono in media {tentativi} tentativi.',
+          {
+            blueprint: <b>{nomi[r.blueprintT1]}</b>,
+            pct: <b>{percentuale(inv.probabilita)}</b>,
+            run: <b>{r.run}</b>,
+            richiesti: c.pezzi / c.ricetta.quantita,
+            tentativi: <b>{new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(inv.tentativi)}</b>,
+          },
+        )}
+      </p>
+      <div className="tabella-scorre">
+        <table className="tabella">
+          <thead>
+            <tr>
+              <th scope="col">{t('Datacore')}</th>
+              <th scope="col">{t('Da comprare')}</th>
+              <th scope="col">{t('Prezzo')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {datacoreNecessari(c).map((d) => (
+              <tr key={d.id}>
+                <td>{nomi[d.id]}</td>
+                <td>{formattaNumero(d.quantita)}</td>
+                <td>{formattaIsk(inv.datacore.find((x) => x.id === d.id)?.prezzo ?? 0)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="tenue piccolo">
+        {t('Senza decryptor: la copia inventata ha ME 2 e TE 4. Il costo della copia del blueprint T1 non è contato.')}
+      </p>
+    </div>
+  )
+}
+
 // ---------- calcolatore ----------
 
 function Calcolatore({ b }: { b: Base }) {
@@ -370,7 +462,7 @@ function Calcolatore({ b }: { b: Base }) {
   const [testo, setTesto] = useState('')
   const [runTesto, setRunTesto] = useState('1')
   const [calcolo, setCalcolo] = useState<Calcolo | null>(null)
-  const [indice, setIndice] = useState<number | null>(null)
+  const [indici, setIndici] = useState<Indici | null>(null)
   const [errore, setErrore] = useState<string | null>(null)
   const [daCorreggere, setDaCorreggere] = useState<'oggetto' | 'run' | null>(null)
   const [inCorso, setInCorso] = useState(false)
@@ -403,7 +495,7 @@ function Calcolatore({ b }: { b: Base }) {
     if (!dati || !b.tasse) return
     const id = perNome.get(testo.trim().toLowerCase())
     const run = Math.round(Number(runTesto.replace(',', '.')))
-    if (!id) return sbaglia('oggetto', t('Non trovo «{nome}» tra gli oggetti T1 che si costruiscono. Scegli un nome dall’elenco.', { nome: testo }))
+    if (!id) return sbaglia('oggetto', t('Non trovo «{nome}» tra gli oggetti che si costruiscono. Scegli un nome dall’elenco.', { nome: testo }))
     if (!(run >= 1)) return sbaglia('run', t('Il numero di run deve essere almeno 1.'))
     setErrore(null)
     setDaCorreggere(null)
@@ -414,13 +506,13 @@ function Calcolatore({ b }: { b: Base }) {
       const [prezzi, adjusted, ind] = await Promise.all([
         prezziPerRicette(b.hub, [r]),
         prezziDiRiferimento(),
-        indiceDiCosto(b.sistema),
+        indiciDiCosto(b.sistema),
       ])
-      setIndice(ind)
+      setIndici(ind)
       setCalcolo(
         calcola(
           r,
-          { run, me: imp.me, te: imp.te, indice: ind, modoVendita: imp.venditaIndustria, tasse: b.tasse, skill: b.skill },
+          { run, me: imp.me, te: imp.te, indici: ind, modoVendita: imp.venditaIndustria, tasse: b.tasse, skill: b.skill },
           prezzi,
           adjusted,
         ),
@@ -446,7 +538,7 @@ function Calcolatore({ b }: { b: Base }) {
   return (
     <>
       <h2>{t('Calcolatore di produzione')}</h2>
-      <p className="tenue">{t('Scegli un oggetto T1: ti dico materiali, costi, tempo e quanto guadagni.')}</p>
+      <p className="tenue">{t('Scegli un oggetto T1 o T2: ti dico materiali, costi, tempo e quanto guadagni.')}</p>
       <div className="filtri">
         <label>
           <span className={`etichetta ${daCorreggere === 'oggetto' ? 'da-correggere' : ''}`}>
@@ -498,7 +590,7 @@ function Calcolatore({ b }: { b: Base }) {
 
       {c && dati && (
         <div className="pannello calcolo">
-          <DoveCostruisci b={b} indice={indice} />
+          <DoveCostruisci b={b} indici={indici} />
           <h3 className="con-icona">
             <img src={iconaOggetto(c.ricetta.prodotto, 32)} alt="" width={32} height={32} />
             {t('{n} × {nome}', { n: formattaNumero(c.pezzi), nome: dati.nomi[c.ricetta.prodotto] })}
@@ -532,6 +624,9 @@ function Calcolatore({ b }: { b: Base }) {
               </tbody>
             </table>
           </div>
+          {c.invenzione && c.ricetta.invenzione && (
+            <Invenzione c={c} nomi={dati.nomi} />
+          )}
           <div className="riepilogo">
             <div className="riquadro">
               <div className="etichetta">{t('Materiali')}</div>
@@ -541,6 +636,12 @@ function Calcolatore({ b }: { b: Base }) {
               <div className="etichetta">{t('Tasse di produzione')}</div>
               <div className="valore">{milioni(c.costoLavoro)}</div>
             </div>
+            {c.invenzione && (
+              <div className="riquadro">
+                <div className="etichetta">{t('Invenzione')}</div>
+                <div className="valore">{milioni(c.invenzione.costo)}</div>
+              </div>
+            )}
             <div className="riquadro">
               <div className="etichetta">{t('Incassi')}</div>
               <div className="valore">{milioni(c.ricavo)}</div>

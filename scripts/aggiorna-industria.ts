@@ -1,4 +1,4 @@
-// Prepara le ricette di produzione T1 dai dati statici ufficiali di CCP (SDE).
+// Prepara le ricette di produzione T1 e T2 (con l'invenzione) dai dati statici ufficiali di CCP (SDE).
 // Va rilanciato dopo una patch del gioco che cambia i blueprint:
 //   node scripts/aggiorna-industria.ts
 // Scarica blueprints e types (circa 150 MB, solo durante lo script) e scrive
@@ -13,16 +13,15 @@ interface Quantita {
   typeID: number
   quantity: number
 }
+interface Attivita {
+  time: number
+  materials?: Quantita[]
+  products?: (Quantita & { probability?: number })[]
+  skills?: { typeID: number; level: number }[]
+}
 interface Blueprint {
   blueprintTypeID: number
-  activities: {
-    manufacturing?: {
-      time: number
-      materials?: Quantita[]
-      products?: Quantita[]
-      skills?: { typeID: number; level: number }[]
-    }
-  }
+  activities: { manufacturing?: Attivita; invention?: Attivita }
 }
 interface Tipo {
   typeID: number
@@ -63,9 +62,33 @@ await righe<Tipo>(ultima.tables.types.jsonl.url, (t) =>
 )
 console.log('Oggetti letti:', tipi.size)
 
-// Solo T1 normali: blueprint e prodotto pubblicati e in vendita sul mercato,
-// niente varianti fazione, storyline, T2 o T3.
-const ricette: [number, number, number, number, [number, number][], [number, number][]][] = []
+// Invenzione: quale blueprint T1 produce ogni blueprint T2, con datacore e probabilità.
+type Invenzione = [number, number, number, number, [number, number][], [number, number][], number]
+// blueprint T2 → [blueprint T1, probabilità, run, tempo, datacore, skill, skill di codifica]
+const invenzioni = new Map<number, Invenzione>()
+for (const b of blueprint) {
+  const inv = b.activities.invention
+  const prodotto = inv?.products?.[0]
+  if (!inv || !prodotto?.probability || !inv.materials?.length) continue
+  if (!tipi.get(b.blueprintTypeID)?.marketGroupID) continue // il blueprint T1 deve essere in vendita
+  invenzioni.set(prodotto.typeID, [
+    b.blueprintTypeID,
+    prodotto.probability,
+    prodotto.quantity,
+    inv.time,
+    inv.materials.map((x) => [x.typeID, x.quantity]),
+    (inv.skills ?? []).map((s) => [s.typeID, s.level]),
+    // La skill di codifica pesa diversamente dalle due di scienza nella probabilità.
+    inv.skills?.find((s) => tipi.get(s.typeID)?.name?.en?.endsWith('Encryption Methods'))?.typeID ?? 0,
+  ])
+}
+
+// T1: blueprint e prodotto pubblicati e in vendita sul mercato (chi non ha il blueprint lo
+// può comprare; così restano fuori i blueprint da evento, solo copie).
+// T2: il blueprint si ottiene con l'invenzione da un blueprint T1 in vendita.
+// Niente varianti fazione, storyline o T3.
+type Ricetta = [number, number, number, number, [number, number][], [number, number][], number, Invenzione | 0]
+const ricette: Ricetta[] = []
 const usati = new Set<number>()
 for (const b of blueprint) {
   const m = b.activities.manufacturing
@@ -73,10 +96,17 @@ for (const b of blueprint) {
   if (!m || !p || !m.materials?.length) continue
   const bp = tipi.get(b.blueprintTypeID)
   const prodotto = tipi.get(p.typeID)
-  // Il blueprint deve essere in vendita sul mercato: chi non ce l'ha lo può comprare.
-  // Così restano fuori anche i blueprint da evento (solo copie, non in vendita).
-  if (!bp?.published || !bp.marketGroupID || !prodotto?.published || !prodotto.marketGroupID) continue
-  if ((prodotto.techLevel ?? 1) !== 1 || (prodotto.metaGroupID ?? 1) !== 1) continue
+  if (!bp?.published || !prodotto?.published || !prodotto.marketGroupID) continue
+  const tech = prodotto.techLevel ?? 1
+  const meta = prodotto.metaGroupID ?? 1
+  let invenzione: Invenzione | 0 = 0
+  if (tech === 1 && meta === 1) {
+    if (!bp.marketGroupID) continue
+  } else if (tech === 2 && meta === 2) {
+    invenzione = invenzioni.get(b.blueprintTypeID) ?? 0
+    if (!invenzione) continue
+    if (invenzione[4].some(([id]) => !tipi.get(id)?.marketGroupID)) continue
+  } else continue
   if (m.materials.some((x) => !tipi.get(x.typeID)?.marketGroupID)) continue // materiali che non si comprano
   ricette.push([
     b.blueprintTypeID,
@@ -85,10 +115,17 @@ for (const b of blueprint) {
     m.time,
     m.materials.map((x) => [x.typeID, x.quantity]),
     (m.skills ?? []).map((s) => [s.typeID, s.level]),
+    tech,
+    invenzione,
   ])
   usati.add(b.blueprintTypeID).add(p.typeID)
   m.materials.forEach((x) => usati.add(x.typeID))
   m.skills?.forEach((s) => usati.add(s.typeID))
+  if (invenzione) {
+    usati.add(invenzione[0])
+    invenzione[4].forEach(([id]) => usati.add(id))
+    invenzione[5].forEach(([id]) => usati.add(id))
+  }
 }
 ricette.sort((a, b) => a[1] - b[1])
 
@@ -97,4 +134,4 @@ for (const id of [...usati].sort((a, b) => a - b)) nomi[id] = tipi.get(id)?.name
 
 mkdirSync('src/dati', { recursive: true })
 writeFileSync('src/dati/industria.json', JSON.stringify({ versione: ultima.release, ricette, nomi }))
-console.log('Ricette T1 scritte:', ricette.length, '— oggetti con nome:', Object.keys(nomi).length)
+console.log('Ricette scritte:', ricette.length, '(T2:', ricette.filter((r) => r[6] === 2).length + ')', '— oggetti con nome:', Object.keys(nomi).length)

@@ -194,6 +194,10 @@ export const INDUSTRIA = {
   riduzioneAdvancedIndustry: 0.03,
   mePredefinito: 10, // blueprint ricercato al massimo; 0 se non l'hai ricercato
   tePredefinito: 20,
+  meInventato: 2, // la copia T2 che ottieni con l'invenzione, senza decryptor
+  teInventato: 4,
+  // Tassa dell'invenzione: calcolata sul 2% del valore stimato del prodotto.
+  quotaValoreInvenzione: 0.02,
   margineMinimo: 0.1, // sotto il 10% netto non vale la fatica
   margineMassimo: 2, // oltre il 200% di solito è un prezzo-trappola
   daVerificare: 80, // prodotti di cui leggere lo storico delle vendite

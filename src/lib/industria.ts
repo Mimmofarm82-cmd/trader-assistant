@@ -1,4 +1,5 @@
-// Industria: quanto costa costruire un oggetto T1 e quanto rende rivenderlo.
+// Industria: quanto costa costruire un oggetto T1 o T2 e quanto rende rivenderlo.
+// Per il T2 conta anche l'invenzione: il blueprint T2 si ottiene da una copia del T1 con i datacore.
 // Le ricette vengono dai dati statici ufficiali di CCP (src/dati/industria.json, preparato
 // da scripts/aggiorna-industria.ts); prezzi da Fuzzwork, indici di costo e prezzi
 // «adjusted» da ESI. Costruire lo fai sempre tu nel gioco.
@@ -19,6 +20,18 @@ export interface Ricetta {
   tempo: number // secondi per run, senza riduzioni
   materiali: { id: number; q: number }[]
   skill: { id: number; lv: number }[]
+  tech: 1 | 2
+  invenzione: Invenzione | null // solo T2
+}
+
+export interface Invenzione {
+  blueprintT1: number
+  probabilita: number // base, senza skill
+  run: number // run della copia T2 che ottieni
+  tempo: number
+  materiali: { id: number; q: number }[] // datacore
+  skill: { id: number; lv: number }[]
+  codifica: number // la skill «Encryption Methods»
 }
 
 export interface DatiIndustria {
@@ -30,23 +43,37 @@ export interface DatiIndustria {
 
 let dati: Promise<DatiIndustria> | null = null
 
-/** Le ricette T1 (caricate solo quando servono: il file è grande). */
+type TuplaInvenzione = [number, number, number, number, [number, number][], [number, number][], number]
+
+/** Le ricette T1 e T2 (caricate solo quando servono: il file è grande). */
 export function caricaRicette(): Promise<DatiIndustria> {
   if (!dati) {
     dati = import('../dati/industria.json').then((m) => {
       const d = m.default as unknown as {
         versione: string
-        ricette: [number, number, number, number, [number, number][], [number, number][]][]
+        ricette: [number, number, number, number, [number, number][], [number, number][], number, TuplaInvenzione | 0][]
         nomi: Record<string, string>
       }
       const ricette = d.ricette.map(
-        ([blueprint, prodotto, quantita, tempo, mat, sk]): Ricetta => ({
+        ([blueprint, prodotto, quantita, tempo, mat, sk, tech, inv]): Ricetta => ({
           blueprint,
           prodotto,
           quantita,
           tempo,
           materiali: mat.map(([id, q]) => ({ id, q })),
           skill: sk.map(([id, lv]) => ({ id, lv })),
+          tech: tech === 2 ? 2 : 1,
+          invenzione: inv
+            ? {
+                blueprintT1: inv[0],
+                probabilita: inv[1],
+                run: inv[2],
+                tempo: inv[3],
+                materiali: inv[4].map(([id, q]) => ({ id, q })),
+                skill: inv[5].map(([id, lv]) => ({ id, lv })),
+                codifica: inv[6],
+              }
+            : null,
         }),
       )
       return {
@@ -76,22 +103,30 @@ export function prezziDiRiferimento(): Promise<Map<number, number>> {
   return prezziAdjusted
 }
 
-let indici: Promise<Map<number, number>> | null = null
+export interface Indici {
+  produzione: number // es. 0,0153 = 1,53%
+  invenzione: number
+}
 
-/** Indice di costo della produzione in un sistema (es. 0,0153 = 1,53%). */
-export async function indiceDiCosto(sistema: number): Promise<number> {
+let indici: Promise<Map<number, Indici>> | null = null
+
+/** Indici di costo di produzione e invenzione in un sistema. */
+export async function indiciDiCosto(sistema: number): Promise<Indici> {
   if (!indici) {
     indici = esiGet<{ solar_system_id: number; cost_indices: { activity: string; cost_index: number }[] }[]>(
       '/industry/systems',
     ).then(
       (r) =>
         new Map(
-          r.map((s) => [s.solar_system_id, s.cost_indices.find((c) => c.activity === 'manufacturing')?.cost_index ?? 0]),
+          r.map((s) => {
+            const di = (a: string) => s.cost_indices.find((c) => c.activity === a)?.cost_index ?? 0
+            return [s.solar_system_id, { produzione: di('manufacturing'), invenzione: di('invention') }]
+          }),
         ),
     )
     indici.catch(() => (indici = null))
   }
-  return (await indici).get(sistema) ?? 0
+  return (await indici).get(sistema) ?? { produzione: 0, invenzione: 0 }
 }
 
 export async function prezziPerRicette(hub: Hub, ricette: Ricetta[], avanza?: Avanzamento): Promise<RispostaFuzzwork> {
@@ -99,6 +134,7 @@ export async function prezziPerRicette(hub: Hub, ricette: Ricetta[], avanza?: Av
   ricette.forEach((r) => {
     ids.add(r.prodotto)
     r.materiali.forEach((m) => ids.add(m.id))
+    r.invenzione?.materiali.forEach((m) => ids.add(m.id))
   })
   return prezziStazione(hub, [...ids], (f, n) =>
     avanza?.(t('Prezzi di {hub}: {fatti}/{totale} blocchi', { hub: hub.nome, fatti: f, totale: n })),
@@ -111,9 +147,9 @@ export type ModoVendita = 'subito' | 'ordine'
 
 export interface Parametri {
   run: number
-  me: number // efficienza materiali del blueprint, 0-10
+  me: number // efficienza materiali del blueprint T1, 0-10 (il T2 inventato ha sempre ME 2, TE 4)
   te: number // efficienza tempo, 0-20
-  indice: number // indice di costo del sistema dove costruisci
+  indici: Indici // del sistema dove costruisci e inventi
   modoVendita: ModoVendita
   tasse: Tasse
   skill: Skill | null
@@ -126,12 +162,21 @@ export interface RigaMateriale {
   totale: number
 }
 
+export interface CalcoloInvenzione {
+  probabilita: number // con le tue skill
+  datacore: RigaMateriale[] // per un tentativo
+  costoTentativo: number // datacore + tasse dell'invenzione
+  tentativi: number // tentativi necessari, in media, per i run richiesti
+  costo: number // per tutti i run richiesti
+}
+
 export interface Calcolo {
   ricetta: Ricetta
+  invenzione: CalcoloInvenzione | null
   materiali: RigaMateriale[]
   costoMateriali: number
   costoLavoro: number // tasse del lavoro di produzione
-  costo: number
+  costo: number // materiali + tasse + invenzione
   pezzi: number
   prezzoVendita: number
   ricavo: number // netto, tasse di vendita incluse
@@ -163,18 +208,40 @@ export function calcola(
   adjusted: Map<number, number>,
 ): Calcolo {
   let prezziMancanti = false
+  // Il blueprint T2 inventato senza decryptor ha sempre ME 2 e TE 4.
+  const me = r.invenzione ? INDUSTRIA.meInventato : par.me
+  const te = r.invenzione ? INDUSTRIA.teInventato : par.te
   const materiali = r.materiali.map((m) => {
-    const quantita = quantitaMateriale(m.q, par.run, par.me)
+    const quantita = quantitaMateriale(m.q, par.run, me)
     const prezzo = prezzoAcquisto(prezzi[m.id])
     if (!(prezzo > 0)) prezziMancanti = true
     return { id: m.id, quantita, prezzo, totale: quantita * prezzo }
   })
   const costoMateriali = materiali.reduce((s, m) => s + m.totale, 0)
 
-  // Valore stimato del lavoro: materiali senza riduzioni ME, ai prezzi «adjusted» di CCP.
-  const valoreStimato = r.materiali.reduce((s, m) => s + m.q * par.run * (adjusted.get(m.id) ?? 0), 0)
-  const costoLavoro = valoreStimato * (par.indice + INDUSTRIA.tassaStruttura + INDUSTRIA.tassaScc)
-  const costo = costoMateriali + costoLavoro
+  // Valore stimato del prodotto: materiali senza riduzioni ME, ai prezzi «adjusted» di CCP.
+  const valoreRun = r.materiali.reduce((s, m) => s + m.q * (adjusted.get(m.id) ?? 0), 0)
+  const tasseLavoro = INDUSTRIA.tassaStruttura + INDUSTRIA.tassaScc
+  const costoLavoro = valoreRun * par.run * (par.indici.produzione + tasseLavoro)
+
+  let invenzione: CalcoloInvenzione | null = null
+  if (r.invenzione) {
+    const inv = r.invenzione
+    const lv = (id: number) => (par.skill ? livello(par.skill, id) : 0)
+    const scienze = inv.skill.filter((s) => s.id !== inv.codifica).reduce((s, x) => s + lv(x.id), 0)
+    const probabilita = Math.min(1, inv.probabilita * (1 + scienze / 30 + lv(inv.codifica) / 40))
+    const datacore = inv.materiali.map((m) => {
+      const prezzo = prezzoAcquisto(prezzi[m.id])
+      if (!(prezzo > 0)) prezziMancanti = true
+      return { id: m.id, quantita: m.q, prezzo, totale: m.q * prezzo }
+    })
+    const costoTentativo =
+      datacore.reduce((s, m) => s + m.totale, 0) +
+      valoreRun * INDUSTRIA.quotaValoreInvenzione * (par.indici.invenzione + tasseLavoro)
+    const tentativi = par.run / (inv.run * probabilita)
+    invenzione = { probabilita, datacore, costoTentativo, tentativi, costo: costoTentativo * tentativi }
+  }
+  const costo = costoMateriali + costoLavoro + (invenzione?.costo ?? 0)
 
   const pezzi = r.quantita * par.run
   const p = prezzi[r.prodotto]
@@ -197,18 +264,22 @@ export function calcola(
   const secondi =
     r.tempo *
     par.run *
-    (1 - par.te / 100) *
+    (1 - te / 100) *
     (1 - INDUSTRIA.riduzioneIndustry * lvIndustry) *
     (1 - INDUSTRIA.riduzioneAdvancedIndustry * lvAdvanced)
 
+  // Skill per costruire e, per il T2, per inventare (senza doppioni).
+  const richieste = new Map<number, number>()
+  ;[...r.skill, ...(r.invenzione?.skill ?? [])].forEach((s) => richieste.set(s.id, Math.max(s.lv, richieste.get(s.id) ?? 0)))
   const skillMancanti = par.skill
-    ? r.skill
-        .map((s) => ({ id: s.id, lv: s.lv, hai: livello(par.skill!, s.id) }))
+    ? [...richieste]
+        .map(([id, lv]) => ({ id, lv, hai: livello(par.skill!, id) }))
         .filter((s) => s.hai < s.lv)
     : []
 
   return {
     ricetta: r,
+    invenzione,
     materiali,
     costoMateriali,
     costoLavoro,
@@ -225,12 +296,21 @@ export function calcola(
   }
 }
 
-/** Lista da incollare nella finestra «Multibuy» del gioco: un materiale per riga. */
+/** Datacore da comprare per i tentativi di invenzione che servono, in media. */
+export function datacoreNecessari(c: Calcolo): { id: number; quantita: number }[] {
+  if (!c.invenzione) return []
+  const tentativi = Math.ceil(c.invenzione.tentativi)
+  return c.invenzione.datacore.map((d) => ({ id: d.id, quantita: d.quantita * tentativi }))
+}
+
+/** Lista da incollare nella finestra «Multibuy» del gioco: un materiale per riga (datacore inclusi). */
 export function listaMultibuy(c: Calcolo, nomi: Record<number, string>): string {
-  return c.materiali.map((m) => `${nomi[m.id] ?? m.id}\t${m.quantita}`).join('\n')
+  return [...c.materiali, ...datacoreNecessari(c)].map((m) => `${nomi[m.id] ?? m.id}\t${m.quantita}`).join('\n')
 }
 
 // ---------- classifica ----------
+
+export type LivelloTech = 'T1' | 'T2' | 'tutti'
 
 export interface Proposta {
   calcolo: Calcolo // un run
@@ -243,20 +323,22 @@ export async function cercaDaCostruire(
   hub: Hub,
   sistemaProduzione: number,
   budget: number,
-  par: Omit<Parametri, 'run' | 'indice'>,
+  par: Omit<Parametri, 'run' | 'indici'>,
   soloConSkill: boolean,
+  livelloTech: LivelloTech,
   avanza: Avanzamento,
-): Promise<{ proposte: Proposta[]; indice: number; nomi: Record<number, string> }> {
+): Promise<{ proposte: Proposta[]; indici: Indici; nomi: Record<number, string> }> {
   avanza('1/4 · ' + t('Carico le ricette dei blueprint…'))
   const d = await caricaRicette()
-  const [adjusted, indice] = await Promise.all([prezziDiRiferimento(), indiceDiCosto(sistemaProduzione)])
+  const [adjusted, indici] = await Promise.all([prezziDiRiferimento(), indiciDiCosto(sistemaProduzione)])
+  const ricette = d.ricette.filter((r) => livelloTech === 'tutti' || (livelloTech === 'T2') === (r.tech === 2))
 
   avanza('2/4 · ' + t('Prezzi di materiali e prodotti…'))
-  const prezzi = await prezziPerRicette(hub, d.ricette, (s) => avanza('2/4 · ' + s))
+  const prezzi = await prezziPerRicette(hub, ricette, (s) => avanza('2/4 · ' + s))
 
   // Primo filtro: un run, margine e budget
-  const candidati = d.ricette
-    .map((r) => calcola(r, { ...par, run: 1, indice }, prezzi, adjusted))
+  const candidati = ricette
+    .map((r) => calcola(r, { ...par, run: 1, indici }, prezzi, adjusted))
     .filter(
       (c) =>
         !c.prezziMancanti &&
@@ -304,5 +386,5 @@ export async function cercaDaCostruire(
 
   avanza('4/4 · ' + t('Preparo la classifica…'))
   proposte.sort((a, b) => b.profittoGiorno - a.profittoGiorno)
-  return { proposte: proposte.slice(0, INDUSTRIA.quanti), indice, nomi: d.nomi }
+  return { proposte: proposte.slice(0, INDUSTRIA.quanti), indici, nomi: d.nomi }
 }

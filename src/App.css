@@ -1157,3 +1157,11 @@ select.lingua {
   font-weight: 600;
   font-size: 0.8rem;
 }
+
+.blocco-invenzione {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--bordo);
+  border-radius: 10px;
+}

@@ -32,6 +32,7 @@ export interface Impostazioni {
   te: number
   venditaIndustria: 'subito' | 'ordine'
   soloConSkill: boolean
+  livelloIndustria: 'T1' | 'T2' | 'tutti'
   prodottoCalcolatore: number | null
 }
 
@@ -56,6 +57,7 @@ const PREDEFINITE: Impostazioni = {
   te: INDUSTRIA.tePredefinito,
   venditaIndustria: 'ordine',
   soloConSkill: true,
+  livelloIndustria: 'T1',
   prodottoCalcolatore: null,
 }
 
