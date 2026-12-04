@@ -14,6 +14,7 @@ import { cambiaLingua, lingua, LINGUE, t, tx, type Lingua } from './lib/lingua'
 import Occasioni from './Occasioni'
 import Ordini from './Ordini'
 import Profilo from './Profilo'
+import PianoSkill from './PianoSkill'
 import Profitti from './Profitti'
 import Statistiche from './Statistiche'
 import Traguardi from './Traguardi'
@@ -237,6 +238,17 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
           scegli={(id) => cambiaImpostazioni({ schedaRisultati: id as Impostazioni['schedaRisultati'] })}
         />
       )}
+      {gruppo === 'personaggio' && (
+        <Sottoschede
+          etichetta={t('Personaggio')}
+          voci={[
+            { id: 'base', etichetta: t('Base e skill') },
+            { id: 'piano', etichetta: t('Piano skill') },
+          ]}
+          attiva={imp.schedaPersonaggio}
+          scegli={(id) => cambiaImpostazioni({ schedaPersonaggio: id as Impostazioni['schedaPersonaggio'] })}
+        />
+      )}
 
       {/* Le schede restano montate: gli ordini continuano il controllo ogni 5 minuti */}
       <div hidden={!(gruppo === 'affari' && imp.schedaAffari === 'stazione')}>
@@ -269,7 +281,8 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
           attiva={gruppo === 'risultati' && imp.schedaRisultati === 'traguardi'}
         />
       </div>
-      {gruppo === 'personaggio' && <Profilo characterId={sessione.characterId} />}
+      {gruppo === 'personaggio' && imp.schedaPersonaggio === 'base' && <Profilo characterId={sessione.characterId} />}
+      {gruppo === 'personaggio' && imp.schedaPersonaggio === 'piano' && <PianoSkill characterId={sessione.characterId} />}
     </>
   )
 }

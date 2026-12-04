@@ -27,6 +27,7 @@ export interface Impostazioni {
   schedaAffari: 'stazione' | 'trasporto'
   schedaRisultati: 'profitti' | 'statistiche' | 'traguardi'
   schedaIndustria: 'classifica' | 'calcolatore'
+  schedaPersonaggio: 'base' | 'piano'
   // Scheda «Industria»
   me: number
   te: number
@@ -55,6 +56,7 @@ const PREDEFINITE: Impostazioni = {
   schedaAffari: 'stazione',
   schedaRisultati: 'profitti',
   schedaIndustria: 'classifica',
+  schedaPersonaggio: 'base',
   me: INDUSTRIA.mePredefinito,
   te: INDUSTRIA.tePredefinito,
   venditaIndustria: 'ordine',

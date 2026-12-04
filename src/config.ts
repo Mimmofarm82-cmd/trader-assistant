@@ -32,6 +32,12 @@ export const SKILL = {
   retail: 3444, // +8
   wholesale: 16596, // +16
   tycoon: 18580, // +32
+  advancedBrokerRelations: 16597, // sconto sulla commissione quando cambi prezzo
+  massProduction: 3387, // +1 lavoro di produzione per livello
+  advancedMassProduction: 24625, // +1
+  science: 3402,
+  laboratoryOperation: 3406, // +1 lavoro di ricerca per livello
+  advancedLaboratoryOperation: 24624, // +1
 }
 
 // Dalle descrizioni delle skill: livello 0 = solo in stazione, 1 = stesso sistema,

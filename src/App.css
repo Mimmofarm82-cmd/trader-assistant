@@ -1417,3 +1417,70 @@ select.lingua {
     overflow-wrap: anywhere;
   }
 }
+
+/* ---------- piano skill ---------- */
+.piano-elenco {
+  margin: 0;
+}
+
+.piano-riga {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--bordo);
+  border-radius: 10px;
+  background: var(--fondo);
+  margin-bottom: 8px;
+}
+
+.piano-riga.consigliata {
+  border-color: var(--accento);
+}
+
+.piano-testa {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.piano-livello {
+  font-variant-numeric: tabular-nums;
+  color: var(--tenue);
+}
+
+.piano-dati {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.etichetta-consigliata {
+  color: var(--accento);
+  font-weight: 700;
+}
+
+.da-sbloccare {
+  color: var(--tenue);
+}
+
+.avviso-ordini {
+  border: 1px solid var(--isk);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.coda-skill {
+  margin: 8px 0;
+  padding-left: 1.4em;
+}
+
+.coda-skill li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--bordo);
+}

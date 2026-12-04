@@ -7,20 +7,12 @@ import { t, tx } from './lib/lingua'
 import {
   arriva,
   caricaSkill,
+  descriviRaggio,
   livello,
   livelloAllenato,
   ordiniMassimi,
-  raggio,
   type Skill,
 } from './lib/skill'
-
-const descriviRaggio = (lv: number) => {
-  const r = raggio(lv)
-  if (r < 0) return t('solo stando attraccato in stazione')
-  if (r === 0) return t('stesso sistema')
-  if (r === Infinity) return t('tutta la regione')
-  return t('fino a {n} salti', { n: r })
-}
 
 /** Il livello minimo che serve per arrivare a una certa distanza. */
 function livelloNecessario(distanza: number, stessaRegione: boolean): number | null {
