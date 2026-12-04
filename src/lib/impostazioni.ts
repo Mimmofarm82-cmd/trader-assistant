@@ -32,6 +32,7 @@ export interface Impostazioni {
   te: number
   venditaIndustria: 'subito' | 'ordine'
   soloConSkill: boolean
+  soloMiei: boolean // classifica Industria: solo i blueprint che ho (o da cui posso inventare)
   livelloIndustria: 'T1' | 'T2' | 'tutti'
   decryptor: 'auto' | number // 0 = nessuno
   prodottoCalcolatore: number | null
@@ -58,6 +59,7 @@ const PREDEFINITE: Impostazioni = {
   te: INDUSTRIA.tePredefinito,
   venditaIndustria: 'ordine',
   soloConSkill: true,
+  soloMiei: false,
   livelloIndustria: 'T1',
   decryptor: 'auto',
   prodottoCalcolatore: null,

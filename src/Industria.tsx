@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { HUB, INDUSTRIA } from './config'
+import { caricaMieiBlueprint, type MieiBlueprint, type MioBlueprint } from './lib/blueprint'
 import { formattaBreve, formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { cambiaImpostazioni, useImpostazioni, type Impostazioni } from './lib/impostazioni'
 import {
@@ -54,6 +55,9 @@ function useBase(characterId: number) {
   const [tasse, setTasse] = useState<Tasse | null>(null)
   const [skill, setSkill] = useState<Skill | null>(null)
   const [errore, setErrore] = useState<string | null>(null)
+  // I tuoi blueprint: undefined mentre li leggo, null se il login non ha il permesso.
+  const [miei, setMiei] = useState<MieiBlueprint | null | undefined>(undefined)
+  const [erroreMiei, setErroreMiei] = useState<string | null>(null)
   useEffect(() => {
     Promise.all([tasseDelPersonaggio(characterId), caricaSkill(characterId)])
       .then(([t, s]) => {
@@ -61,6 +65,9 @@ function useBase(characterId: number) {
         setSkill(s)
       })
       .catch((e: Error) => setErrore(e.message))
+    const p = caricaMieiBlueprint(characterId)
+    if (!p) setMiei(null)
+    else p.then(setMiei).catch((e: Error) => setErroreMiei(e.message))
   }, [characterId])
   const hub = HUB[imp.hubIndice] ?? HUB[0]
   // Si costruisce nella base, se c'è; altrimenti nel sistema dell'hub.
@@ -68,7 +75,7 @@ function useBase(characterId: number) {
   const nomeSistema = imp.base?.nome ?? hub.nome
   // Alpha: qualche skill allenata più in alto di quanto il gioco lascia usare.
   const alpha = skill ? [...skill.values()].some((s) => s.allenato > s.attivo) : false
-  return { imp, tasse, skill, errore, hub, sistema, nomeSistema, alpha }
+  return { imp, tasse, skill, errore, hub, sistema, nomeSistema, alpha, miei, erroreMiei }
 }
 
 export default function Industria({ characterId, saldo }: { characterId: number; saldo: number | null }) {
@@ -120,7 +127,8 @@ function Parametri({ b }: { b: Base }) {
         </label>
       </div>
       <p className="tenue piccolo">
-        {t('ME e TE sono le ricerche fatte sul blueprint. Se lo compri nuovo e non lo ricerchi, metti 0 e 0.')}
+        {t('ME e TE sono le ricerche fatte sul blueprint. Se lo compri nuovo e non lo ricerchi, metti 0 e 0.')}{' '}
+        <StatoMiei b={b} />
       </p>
       <div className="scelta">
         <div>
@@ -143,6 +151,39 @@ function Parametri({ b }: { b: Base }) {
       </div>
     </>
   )
+}
+
+/** Dice se uso i blueprint del personaggio, o cosa fare per usarli. */
+function StatoMiei({ b }: { b: Base }) {
+  if (b.erroreMiei) return <>{t('Non riesco a leggere i tuoi blueprint: {errore}', { errore: b.erroreMiei })}</>
+  if (b.miei === null)
+    return (
+      <b>
+        {t('Per usare i tuoi blueprint esci e rifai il login una volta: il programma chiede un permesso nuovo, solo per leggerli.')}
+      </b>
+    )
+  if (b.miei === undefined) return <>{t('Leggo i tuoi blueprint…')}</>
+  return (
+    <>
+      {t('Hai {n} blueprint: per quelli uso i loro ME e TE, questi valori servono per gli altri.', {
+        n: formattaNumero(b.miei.size),
+      })}
+    </>
+  )
+}
+
+/** «Tuo blueprint: originale, ME 10, TE 20» oppure «3 copie, 30 run, …». */
+function descriviMio(m: MioBlueprint): string {
+  return m.originale
+    ? t('Tuo blueprint: originale, ME {me}, TE {te}', { me: m.me, te: m.te })
+    : m.copie === 1
+      ? t('Tuo blueprint: una copia con {run} run, ME {me}, TE {te}', { run: formattaNumero(m.run), me: m.me, te: m.te })
+      : t('Tuo blueprint: {copie} copie con {run} run in tutto, ME {me}, TE {te}', {
+        copie: m.copie,
+        run: formattaNumero(m.run),
+        me: m.me,
+        te: m.te,
+      })
 }
 
 function DoveCostruisci({ b, indici }: { b: Base; indici: Indici | null }) {
@@ -218,9 +259,11 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
             modoVendita: imp.venditaIndustria,
             tasse: b.tasse,
             skill: b.skill,
+            miei: b.miei,
           },
           imp.soloConSkill,
           imp.livelloIndustria,
+          imp.soloMiei && !!b.miei,
           setAvanzamento,
         ),
       )
@@ -292,6 +335,15 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
           onChange={(e) => cambiaImpostazioni({ soloConSkill: e.target.checked })}
         />
         {t('Solo quello che posso costruire con le mie skill')}
+      </label>
+      <label className="interruttore">
+        <input
+          type="checkbox"
+          checked={imp.soloMiei && !!b.miei}
+          disabled={!b.miei}
+          onChange={(e) => cambiaImpostazioni({ soloMiei: e.target.checked })}
+        />
+        {t('Solo i blueprint che ho (per il T2 basta il blueprint T1 da cui inventarlo)')}
       </label>
 
       {avanzamento && (
@@ -368,6 +420,7 @@ function SchedaProposta({ p, posizione, nomi }: { p: Proposta; posizione: number
           <span>{t('Un run dura {tempo}', { tempo: durata(c.secondi) })}</span>
           <span>{t('Pezzi per run: {n}', { n: formattaNumero(c.pezzi) })}</span>
           <span>{t('Vendite nell’hub: {n} al giorno', { n: formattaNumero(Math.round(p.vendutiAlGiorno)) })}</span>
+          {c.mio && <span>{descriviMio(c.mio)}</span>}
           {c.invenzione && (
             <span>
               {t('Invenzione: riesce il {pct}, costa {isk} per run', {
@@ -545,6 +598,7 @@ function Calcolatore({ b }: { b: Base }) {
             modoVendita: imp.venditaIndustria,
             tasse: b.tasse,
             skill: b.skill,
+            miei: b.miei,
           },
           prezzi,
           adjusted,
@@ -648,6 +702,20 @@ function Calcolatore({ b }: { b: Base }) {
             {t('{n} × {nome}', { n: formattaNumero(c.pezzi), nome: dati.nomi[c.ricetta.prodotto] })}
           </h3>
           <SkillMancanti c={c} nomi={dati.nomi} />
+          {c.mio && (
+            <p className="piccolo">
+              {descriviMio(c.mio)}
+              {c.ricetta.tech === 2 && ' · ' + t('non serve inventare')}
+            </p>
+          )}
+          {c.mio && c.pezzi / c.ricetta.quantita > c.mio.run && (
+            <p className="segnale attenzione">
+              <span aria-hidden="true">⚠️</span> <span className="visivamente-nascosto">{t('Attenzione:')} </span>
+              {t('Le tue copie bastano per {n} run: per gli altri ti serve un’altra copia.', {
+                n: formattaNumero(c.mio.run),
+              })}
+            </p>
+          )}
           {c.prezziMancanti && (
             <p className="segnale attenzione">
               <span aria-hidden="true">⚠️</span> <span className="visivamente-nascosto">{t('Attenzione:')} </span>

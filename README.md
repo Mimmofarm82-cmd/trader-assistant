@@ -12,7 +12,7 @@ e calcola i tuoi profitti veri.
 - **Trasporto**: cosa conviene comprare in un hub e rivendere in un altro, con il carico consigliato
   per la tua stiva e il tuo budget, i salti e la sicurezza della rotta.
 - **Industria**: cosa conviene costruire (T1 e T2, con il costo dell'invenzione) e calcolatore di produzione con materiali, tasse,
-  tempi e lista da incollare nel «Multibuy» del gioco. Ricette dai dati statici ufficiali di CCP
+  tempi e lista da incollare nel «Multibuy» del gioco; usa ME e TE dei tuoi blueprint. Ricette dai dati statici ufficiali di CCP
   (`node scripts/aggiorna-industria.ts` dopo una patch).
 - **Ordini**: ti mostra quali ordini sono stati superati e ti prepara il prezzo giusto da incollare nel gioco,
   rispettando l'attesa di 5 minuti tra una modifica e l'altra.

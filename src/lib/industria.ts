@@ -3,6 +3,7 @@
 // Le ricette vengono dai dati statici ufficiali di CCP (src/dati/industria.json, preparato
 // da scripts/aggiorna-industria.ts); prezzi da Fuzzwork, indici di costo e prezzi
 // «adjusted» da ESI. Costruire lo fai sempre tu nel gioco.
+import type { MieiBlueprint, MioBlueprint } from './blueprint'
 import { INDUSTRIA, RICERCA, SKILL, type Hub } from '../config'
 import { esiGet } from './esi'
 import { t } from './lingua'
@@ -182,6 +183,7 @@ export interface Parametri {
   modoVendita: ModoVendita
   tasse: Tasse
   skill: Skill | null
+  miei?: MieiBlueprint | null // i blueprint del personaggio: per questi valgono i loro ME e TE
 }
 
 export interface RigaMateriale {
@@ -206,6 +208,7 @@ export interface CalcoloInvenzione {
 
 export interface Calcolo {
   ricetta: Ricetta
+  mio: MioBlueprint | null // il blueprint che hai (per il T2: la copia già inventata)
   invenzione: CalcoloInvenzione | null
   materiali: RigaMateriale[]
   costoMateriali: number
@@ -245,7 +248,8 @@ export function calcola(
   prezzi: RispostaFuzzwork,
   adjusted: Map<number, number>,
 ): Calcolo {
-  if (!r.invenzione) return calcolaCon(r, par, prezzi, adjusted, null)
+  // Se hai già il blueprint T2 non serve inventare.
+  if (!r.invenzione || par.miei?.has(r.blueprint)) return calcolaCon(r, par, prezzi, adjusted, null)
   if (par.decryptor !== 'auto') {
     const scelto = elencoDecryptor.find((d) => d.id === par.decryptor) ?? null
     return calcolaCon(r, par, prezzi, adjusted, scelto)
@@ -264,9 +268,11 @@ function calcolaCon(
   dec: Decryptor | null,
 ): Calcolo {
   let prezziMancanti = false
-  // La copia T2 inventata ha ME 2 e TE 4, più quello che aggiunge il decryptor.
-  const me = r.invenzione ? INDUSTRIA.meInventato + (dec?.me ?? 0) : par.me
-  const te = r.invenzione ? INDUSTRIA.teInventato + (dec?.te ?? 0) : par.te
+  const mio = par.miei?.get(r.blueprint) ?? null
+  const inventa = r.invenzione && !mio ? r.invenzione : null
+  // Il tuo blueprint ha i suoi ME e TE; la copia T2 inventata ha ME 2 e TE 4, più il decryptor.
+  const me = mio ? mio.me : inventa ? INDUSTRIA.meInventato + (dec?.me ?? 0) : par.me
+  const te = mio ? mio.te : inventa ? INDUSTRIA.teInventato + (dec?.te ?? 0) : par.te
   const materiali = r.materiali.map((m) => {
     const quantita = quantitaMateriale(m.q, par.run, me)
     const prezzo = prezzoAcquisto(prezzi[m.id])
@@ -282,8 +288,8 @@ function calcolaCon(
   const costoLavoro = valoreRun * par.run * (par.indici.produzione + tasseLavoro + tassaAlpha)
 
   let invenzione: CalcoloInvenzione | null = null
-  if (r.invenzione) {
-    const inv = r.invenzione
+  if (inventa) {
+    const inv = inventa
     const lv = (id: number) => (par.skill ? livello(par.skill, id) : 0)
     const scienze = inv.skill.filter((s) => s.id !== inv.codifica).reduce((s, x) => s + lv(x.id), 0)
     const probabilita = Math.min(
@@ -347,7 +353,7 @@ function calcolaCon(
 
   // Skill per costruire e, per il T2, per inventare (senza doppioni).
   const richieste = new Map<number, number>()
-  ;[...r.skill, ...(r.invenzione?.skill ?? [])].forEach((s) => richieste.set(s.id, Math.max(s.lv, richieste.get(s.id) ?? 0)))
+  ;[...r.skill, ...(inventa?.skill ?? [])].forEach((s) => richieste.set(s.id, Math.max(s.lv, richieste.get(s.id) ?? 0)))
   const skillMancanti = par.skill
     ? [...richieste]
         .map(([id, lv]) => ({ id, lv, hai: livello(par.skill!, id) }))
@@ -356,6 +362,7 @@ function calcolaCon(
 
   return {
     ricetta: r,
+    mio,
     invenzione,
     materiali,
     costoMateriali,
@@ -403,12 +410,19 @@ export async function cercaDaCostruire(
   par: Omit<Parametri, 'run' | 'indici'>,
   soloConSkill: boolean,
   livelloTech: LivelloTech,
+  soloMiei: boolean,
   avanza: Avanzamento,
 ): Promise<{ proposte: Proposta[]; indici: Indici; nomi: Record<number, string> }> {
   avanza('1/4 · ' + t('Carico le ricette dei blueprint…'))
   const d = await caricaRicette()
   const [adjusted, indici] = await Promise.all([prezziDiRiferimento(), indiciDiCosto(sistemaProduzione)])
-  const ricette = d.ricette.filter((r) => livelloTech === 'tutti' || (livelloTech === 'T2') === (r.tech === 2))
+  const miei = par.miei
+  const ricette = d.ricette.filter(
+    (r) =>
+      (livelloTech === 'tutti' || (livelloTech === 'T2') === (r.tech === 2)) &&
+      // I tuoi: il blueprint, o per il T2 quello T1 da cui inventarlo.
+      (!soloMiei || !miei || miei.has(r.blueprint) || (!!r.invenzione && miei.has(r.invenzione.blueprintT1))),
+  )
 
   avanza('2/4 · ' + t('Prezzi di materiali e prodotti…'))
   const prezzi = await prezziPerRicette(hub, ricette, (s) => avanza('2/4 · ' + s))

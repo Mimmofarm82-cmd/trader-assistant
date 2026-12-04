@@ -22,6 +22,7 @@ export const SCOPES = [
   'esi-wallet.read_character_wallet.v1',
   'esi-universe.read_structures.v1',
   'esi-ui.open_window.v1',
+  'esi-characters.read_blueprints.v1',
 ]
 
 // Chiavi della memoria del browser
@@ -65,7 +66,7 @@ async function sha256(testo: string): Promise<string> {
   return base64Url(new Uint8Array(h))
 }
 
-function leggiJwt(token: string): { sub: string; name: string } {
+function leggiJwt(token: string): { sub: string; name: string; scp?: string | string[] } {
   const parte = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
   const json = decodeURIComponent(
     atob(parte)
@@ -116,6 +117,18 @@ function salvaSessione(s: Sessione | null) {
     else localStorage.removeItem(CHIAVE_SESSIONE)
   } catch {
     /* memoria non disponibile: la sessione dura finché la pagina è aperta */
+  }
+}
+
+/** Il login salvato comprende questo permesso? (chi è entrato prima che lo aggiungessimo, no) */
+export function haPermesso(scope: string): boolean {
+  const s = leggiSessione()
+  if (!s) return false
+  try {
+    const scp = leggiJwt(s.accessToken).scp
+    return Array.isArray(scp) ? scp.includes(scope) : scp === scope
+  } catch {
+    return false
   }
 }
 

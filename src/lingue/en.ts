@@ -505,4 +505,19 @@ export const INGLESE: Record<string, string> = {
   "Decryptor": "Decryptor",
   "Il più conveniente (automatico)": "Most cost-effective (automatic)",
   "Nessun decryptor": "No decryptor",
+  'Non riesco a leggere i tuoi blueprint: {errore}': 'I can’t read your blueprints: {errore}',
+  'Per usare i tuoi blueprint esci e rifai il login una volta: il programma chiede un permesso nuovo, solo per leggerli.':
+    'To use your blueprints, log out and log in again once: the app asks for a new permission, only to read them.',
+  'Leggo i tuoi blueprint…': 'Reading your blueprints…',
+  'Hai {n} blueprint: per quelli uso i loro ME e TE, questi valori servono per gli altri.':
+    'You have {n} blueprints: for those I use their own ME and TE, these values are for the others.',
+  'Tuo blueprint: originale, ME {me}, TE {te}': 'Your blueprint: original, ME {me}, TE {te}',
+  'Tuo blueprint: una copia con {run} run, ME {me}, TE {te}': 'Your blueprint: one copy with {run} runs, ME {me}, TE {te}',
+  'Tuo blueprint: {copie} copie con {run} run in tutto, ME {me}, TE {te}':
+    'Your blueprint: {copie} copies with {run} runs in total, ME {me}, TE {te}',
+  'Solo i blueprint che ho (per il T2 basta il blueprint T1 da cui inventarlo)':
+    'Only blueprints I own (for T2, owning the T1 blueprint to invent from is enough)',
+  'non serve inventare': 'no invention needed',
+  'Le tue copie bastano per {n} run: per gli altri ti serve un’altra copia.':
+    'Your blueprint copies cover {n} runs: for the rest you need another copy.',
 }
