@@ -23,6 +23,8 @@ export const ATTESA_MODIFICA_MS = 5 * 60_000
 export const SKILL = {
   accounting: 16622,
   brokerRelations: 3446,
+  industry: 3380, // −4% del tempo di produzione per livello
+  advancedIndustry: 3388, // −3% del tempo di produzione per livello
   procurement: 16594, // ordini di acquisto a distanza
   marketing: 16598, // ordini di vendita a distanza
   daytrading: 16595, // modifica degli ordini a distanza
@@ -182,4 +184,20 @@ export const TRASPORTO = {
   valoreAttenzione: 500_000_000,
   // Ordine d'acquisto oltre il 30% sopra i prezzi più alti del mese: forse una truffa.
   acquistoSospetto: 0.3,
+}
+
+// Industria (produzione T1): valori PROVVISORI, da ricontrollare se CCP cambia le regole.
+export const INDUSTRIA = {
+  tassaStruttura: 0.0025, // tassa della stazione NPC sul lavoro di produzione
+  tassaScc: 0.04, // supplemento SCC, uguale ovunque
+  riduzioneIndustry: 0.04, // −4% del tempo per livello di Industry
+  riduzioneAdvancedIndustry: 0.03,
+  mePredefinito: 10, // blueprint ricercato al massimo; 0 se non l'hai ricercato
+  tePredefinito: 20,
+  margineMinimo: 0.1, // sotto il 10% netto non vale la fatica
+  margineMassimo: 2, // oltre il 200% di solito è un prezzo-trappola
+  daVerificare: 80, // prodotti di cui leggere lo storico delle vendite
+  quanti: 10,
+  quotaMercato: 0.1, // parte delle vendite giornaliere che puoi prenderti
+  vendutiMinimi: 2, // pezzi venduti al giorno, almeno
 }

@@ -17,6 +17,7 @@ import Profilo from './Profilo'
 import Profitti from './Profitti'
 import Traguardi from './Traguardi'
 import Trasporto from './Trasporto'
+import Industria from './Industria'
 import { cambiaImpostazioni, useImpostazioni, type Gruppo, type Impostazioni } from './lib/impostazioni'
 
 function App() {
@@ -212,6 +213,17 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
           scegli={(id) => cambiaImpostazioni({ schedaAffari: id as Impostazioni['schedaAffari'] })}
         />
       )}
+      {gruppo === 'industria' && (
+        <Sottoschede
+          etichetta={t('Industria')}
+          voci={[
+            { id: 'classifica', etichetta: t('Cosa costruire') },
+            { id: 'calcolatore', etichetta: t('Calcolatore') },
+          ]}
+          attiva={imp.schedaIndustria}
+          scegli={(id) => cambiaImpostazioni({ schedaIndustria: id as Impostazioni['schedaIndustria'] })}
+        />
+      )}
       {gruppo === 'risultati' && (
         <Sottoschede
           etichetta={t('Risultati')}
@@ -230,6 +242,9 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
       </div>
       <div hidden={!(gruppo === 'affari' && imp.schedaAffari === 'trasporto')}>
         <Trasporto characterId={sessione.characterId} saldo={saldo} />
+      </div>
+      <div hidden={gruppo !== 'industria'}>
+        <Industria characterId={sessione.characterId} saldo={saldo} />
       </div>
       <div hidden={gruppo !== 'ordini'}>
         <Ordini characterId={sessione.characterId} attiva={gruppo === 'ordini'} onDaFare={setDaFare} />
@@ -282,6 +297,7 @@ function Sottoschede({
 // Schede principali, divise per cosa stai facendo. Ordini resta da sola: si usa ogni giorno.
 const GRUPPI: { id: Gruppo; etichetta: string }[] = [
   { id: 'affari', etichetta: 'Affari' },
+  { id: 'industria', etichetta: 'Industria' },
   { id: 'ordini', etichetta: 'Ordini' },
   { id: 'risultati', etichetta: 'Risultati' },
   { id: 'personaggio', etichetta: 'Personaggio' },

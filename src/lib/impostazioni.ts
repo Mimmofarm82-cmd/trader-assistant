@@ -1,12 +1,12 @@
 // Preferenze personali, salvate solo in questo browser.
 import { useEffect, useState } from 'react'
-import { TRASPORTO, type NomeProfilo, type Obiettivo } from '../config'
+import { INDUSTRIA, TRASPORTO, type NomeProfilo, type Obiettivo } from '../config'
 import { esiGet, esiPost } from './esi'
 import type { Lingua } from './lingua'
 import { t } from './lingua'
 import type { ModoVendita } from './trasporto'
 
-export type Gruppo = 'affari' | 'ordini' | 'risultati' | 'personaggio'
+export type Gruppo = 'affari' | 'industria' | 'ordini' | 'risultati' | 'personaggio'
 
 export interface Impostazioni {
   base: { sistemaId: number; nome: string; regioneId: number; regioneNome: string } | null
@@ -26,6 +26,13 @@ export interface Impostazioni {
   gruppo: Gruppo
   schedaAffari: 'stazione' | 'trasporto'
   schedaRisultati: 'profitti' | 'traguardi'
+  schedaIndustria: 'classifica' | 'calcolatore'
+  // Scheda «Industria»
+  me: number
+  te: number
+  venditaIndustria: 'subito' | 'ordine'
+  soloConSkill: boolean
+  prodottoCalcolatore: number | null
 }
 
 const CHIAVE = 'ta.impostazioni' // localStorage
@@ -44,6 +51,12 @@ const PREDEFINITE: Impostazioni = {
   gruppo: 'affari',
   schedaAffari: 'stazione',
   schedaRisultati: 'profitti',
+  schedaIndustria: 'classifica',
+  me: INDUSTRIA.mePredefinito,
+  te: INDUSTRIA.tePredefinito,
+  venditaIndustria: 'ordine',
+  soloConSkill: true,
+  prodottoCalcolatore: null,
 }
 
 function leggi(): Impostazioni {

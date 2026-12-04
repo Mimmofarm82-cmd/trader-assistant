@@ -62,13 +62,14 @@ export interface RisultatoTrasporto {
   rotta: Rotta | null
 }
 
-interface LatoFuzzwork {
+export interface LatoFuzzwork {
   max: string
   min: string
   orderCount: string
   volume: string
+  percentile: string // prezzo al 5% del volume: più affidabile del minimo
 }
-type RispostaFuzzwork = Record<string, { buy: LatoFuzzwork; sell: LatoFuzzwork }>
+export type RispostaFuzzwork = Record<string, { buy: LatoFuzzwork; sell: LatoFuzzwork }>
 
 interface OrdineMercato {
   location_id: number
@@ -77,7 +78,8 @@ interface OrdineMercato {
   min_volume?: number
 }
 
-async function prezziStazione(
+/** Prezzi migliori in una stazione, da Fuzzwork Market (a blocchi di 1000 oggetti). */
+export async function prezziStazione(
   hub: Hub,
   tipi: number[],
   avanza: (fatti: number, totale: number) => void,

@@ -1111,3 +1111,49 @@ select.lingua {
 .sottoschede button.attiva {
   background: var(--fondo);
 }
+
+/* ---------- industria ---------- */
+.industria h2 {
+  margin-bottom: 4px;
+}
+
+.calcolo {
+  margin-top: 16px;
+  display: grid;
+  gap: 12px;
+}
+
+.calcolo h3 {
+  margin: 0;
+}
+
+.tabella-scorre {
+  overflow-x: auto;
+}
+
+.tabella {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9rem;
+}
+
+.tabella th,
+.tabella td {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--bordo);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tabella th:first-child,
+.tabella td:first-child {
+  text-align: left;
+  white-space: normal;
+}
+
+.tabella th {
+  color: var(--tenue);
+  font-weight: 600;
+  font-size: 0.8rem;
+}

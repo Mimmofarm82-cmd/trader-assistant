@@ -1,0 +1,601 @@
+import { useEffect, useMemo, useState } from 'react'
+import { HUB } from './config'
+import { formattaBreve, formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
+import { cambiaImpostazioni, useImpostazioni, type Impostazioni } from './lib/impostazioni'
+import {
+  calcola,
+  caricaRicette,
+  cercaDaCostruire,
+  indiceDiCosto,
+  listaMultibuy,
+  prezziDiRiferimento,
+  prezziPerRicette,
+  type Calcolo,
+  type DatiIndustria,
+  type Proposta,
+} from './lib/industria'
+import { locale, t, tx } from './lib/lingua'
+import { apriNelGioco } from './lib/mercato'
+import { testoPerIlGioco } from './lib/prezzi'
+import { caricaSkill, type Skill } from './lib/skill'
+import { tasseDelPersonaggio, type Tasse } from './lib/tasse'
+
+const percentuale = (n: number) =>
+  new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(n)
+
+// Importi brevi: «13,4 Mln ISK», ma anche «45.000 ISK» per le cifre piccole.
+const milioni = (n: number) => formattaBreve(n) + ' ISK'
+
+function durata(secondi: number): string {
+  const min = Math.max(1, Math.round(secondi / 60))
+  const h = Math.floor(min / 60)
+  const m = min % 60
+  if (h === 0) return t('{m} min', { m })
+  return m === 0 ? t('{h} h', { h }) : t('{h} h {m} min', { h, m })
+}
+
+const VENDITA: Record<Impostazioni['venditaIndustria'], { etichetta: () => string; descrizione: () => string }> = {
+  ordine: {
+    etichetta: () => t('Con un ordine di vendita'),
+    descrizione: () => t('Metti un tuo ordine appena sotto il venditore più economico: guadagni di più ma aspetti.'),
+  },
+  subito: {
+    etichetta: () => t('Vendi subito'),
+    descrizione: () => t('Vendi agli ordini di acquisto che ci sono già: incassi subito, ma a un prezzo più basso.'),
+  },
+}
+
+/** Dati comuni alle due sottoschede: tasse, skill e dove costruisci. */
+function useBase(characterId: number) {
+  const imp = useImpostazioni()
+  const [tasse, setTasse] = useState<Tasse | null>(null)
+  const [skill, setSkill] = useState<Skill | null>(null)
+  const [errore, setErrore] = useState<string | null>(null)
+  useEffect(() => {
+    Promise.all([tasseDelPersonaggio(characterId), caricaSkill(characterId)])
+      .then(([t, s]) => {
+        setTasse(t)
+        setSkill(s)
+      })
+      .catch((e: Error) => setErrore(e.message))
+  }, [characterId])
+  const hub = HUB[imp.hubIndice] ?? HUB[0]
+  // Si costruisce nella base, se c'è; altrimenti nel sistema dell'hub.
+  const sistema = imp.base?.sistemaId ?? hub.sistema
+  const nomeSistema = imp.base?.nome ?? hub.nome
+  return { imp, tasse, skill, errore, hub, sistema, nomeSistema }
+}
+
+export default function Industria({ characterId, saldo }: { characterId: number; saldo: number | null }) {
+  const b = useBase(characterId)
+  return (
+    <section className="occasioni industria">
+      {b.imp.schedaIndustria === 'classifica' ? (
+        <Classifica b={b} saldo={saldo} />
+      ) : (
+        <Calcolatore b={b} />
+      )}
+    </section>
+  )
+}
+
+type Base = ReturnType<typeof useBase>
+
+function Parametri({ b }: { b: Base }) {
+  const { imp } = b
+  const numero = (s: string, max: number) => Math.max(0, Math.min(max, Math.round(Number(s) || 0)))
+  return (
+    <>
+      <div className="filtri">
+        <label>
+          <span className="etichetta">{t('Hub dove compri e vendi')}</span>
+          <select value={imp.hubIndice} onChange={(e) => cambiaImpostazioni({ hubIndice: Number(e.target.value) })}>
+            {HUB.map((h, i) => (
+              <option key={h.stazione} value={i}>
+                {h.nome}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span className="etichetta">{t('Efficienza materiali (ME) 0-10')}</span>
+          <input
+            inputMode="numeric"
+            value={imp.me}
+            onChange={(e) => cambiaImpostazioni({ me: numero(e.target.value, 10) })}
+          />
+        </label>
+        <label>
+          <span className="etichetta">{t('Efficienza tempo (TE) 0-20')}</span>
+          <input
+            inputMode="numeric"
+            value={imp.te}
+            onChange={(e) => cambiaImpostazioni({ te: numero(e.target.value, 20) })}
+          />
+        </label>
+      </div>
+      <p className="tenue piccolo">
+        {t('ME e TE sono le ricerche fatte sul blueprint. Se lo compri nuovo e non lo ricerchi, metti 0 e 0.')}
+      </p>
+      <div className="scelta">
+        <div>
+          <span className="etichetta">{t('Come vendi il prodotto')}</span>
+          <div className="segmenti" role="radiogroup" aria-label={t('Come vendi il prodotto')}>
+            {(Object.keys(VENDITA) as Impostazioni['venditaIndustria'][]).map((k) => (
+              <button
+                key={k}
+                role="radio"
+                aria-checked={imp.venditaIndustria === k}
+                className={imp.venditaIndustria === k ? 'attiva' : ''}
+                onClick={() => cambiaImpostazioni({ venditaIndustria: k })}
+              >
+                {VENDITA[k].etichetta()}
+              </button>
+            ))}
+          </div>
+          <p className="tenue piccolo">{VENDITA[imp.venditaIndustria].descrizione()}</p>
+        </div>
+      </div>
+    </>
+  )
+}
+
+function DoveCostruisci({ b, indice }: { b: Base; indice: number | null }) {
+  return (
+    <p className="stazione-gioco">
+      {tx('Costruisci a {sistema}: indice di costo {indice}.', {
+        sistema: <b>{b.nomeSistema}</b>,
+        indice: <b>{indice === null ? '…' : percentuale(indice)}</b>,
+      })}{' '}
+      {!b.imp.base && (
+        <span className="tenue piccolo">
+          {t('Salva la tua base nella scheda Personaggio per calcolare dove costruisci davvero.')}
+        </span>
+      )}
+      {indice !== null && indice > 0.08 && (
+        <span className="tenue piccolo">
+          {' '}
+          {t("L'indice è alto: in un sistema vicino con meno produzione paghi meno tasse sul lavoro.")}
+        </span>
+      )}
+    </p>
+  )
+}
+
+// ---------- classifica ----------
+
+function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
+  const { imp } = b
+  const [budgetMilioni, setBudgetMilioni] = useState('')
+  const [erroreBudget, setErroreBudget] = useState(false)
+  const [risultato, setRisultato] = useState<{ proposte: Proposta[]; indice: number; nomi: Record<number, string> } | null>(
+    null,
+  )
+  const [avanzamento, setAvanzamento] = useState<string | null>(null)
+  const [errore, setErrore] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (saldo !== null && budgetMilioni === '')
+      setBudgetMilioni(String(Math.max(1, Math.floor(saldo / 2 / 1_000_000))))
+  }, [saldo, budgetMilioni])
+
+  const cerca = async () => {
+    if (!b.tasse) return
+    const budget = Number(budgetMilioni.replace(',', '.')) * 1_000_000
+    if (!(budget > 0)) {
+      setErrore(t('Inserisci un budget maggiore di zero.'))
+      setErroreBudget(true)
+      document.getElementById('industria-budget')?.focus()
+      return
+    }
+    setErrore(null)
+    setErroreBudget(false)
+    setRisultato(null)
+    setAvanzamento(t('Avvio la ricerca…'))
+    try {
+      setRisultato(
+        await cercaDaCostruire(
+          b.hub,
+          b.sistema,
+          budget,
+          { me: imp.me, te: imp.te, modoVendita: imp.venditaIndustria, tasse: b.tasse, skill: b.skill },
+          imp.soloConSkill,
+          setAvanzamento,
+        ),
+      )
+    } catch (e) {
+      setErrore((e as Error).message)
+    } finally {
+      setAvanzamento(null)
+    }
+  }
+
+  return (
+    <>
+      <h2>{t('Cosa conviene costruire')}</h2>
+      <p className="tenue">
+        {t(
+          'Per ogni oggetto T1 calcolo quanto costano i materiali comprati nell’hub, le tasse del lavoro di produzione e quanto incassi rivendendolo. La classifica è per profitto al giorno con una linea di produzione, senza produrre più di quanto il mercato compra.',
+        )}
+      </p>
+      <Parametri b={b} />
+      <div className="filtri">
+        <label>
+          <span className={`etichetta ${erroreBudget ? 'da-correggere' : ''}`}>
+            {t('Budget al giorno (milioni ISK)')} {erroreBudget && <em>{t('da correggere')}</em>}
+          </span>
+          <input
+            id="industria-budget"
+            inputMode="decimal"
+            value={budgetMilioni}
+            aria-invalid={erroreBudget || undefined}
+            onChange={(e) => {
+              setBudgetMilioni(e.target.value)
+              setErroreBudget(false)
+            }}
+          />
+        </label>
+        <button className="primario" onClick={cerca} disabled={!b.tasse || avanzamento !== null}>
+          {avanzamento ? t('Cerco…') : risultato ? t('Cerca di nuovo') : t('Trova cosa costruire')}
+        </button>
+      </div>
+      <label className="interruttore">
+        <input
+          type="checkbox"
+          checked={imp.soloConSkill}
+          onChange={(e) => cambiaImpostazioni({ soloConSkill: e.target.checked })}
+        />
+        {t('Solo quello che posso costruire con le mie skill')}
+      </label>
+
+      {avanzamento && (
+        <div className="avanzamento" role="status">
+          <span className="rotella" aria-hidden="true" /> {avanzamento}
+        </div>
+      )}
+      {(errore || b.errore) && (
+        <div className="errore" role="alert">
+          {errore ?? b.errore}
+        </div>
+      )}
+
+      {risultato && (
+        <>
+          <DoveCostruisci b={b} indice={risultato.indice} />
+          {risultato.proposte.length === 0 ? (
+            <p className="tenue">{t('Niente di conveniente con questi valori. Prova un altro hub, ME più alto o un budget più grande.')}</p>
+          ) : (
+            <ol className="elenco">
+              {risultato.proposte.map((p, i) => (
+                <SchedaProposta key={p.calcolo.ricetta.prodotto} p={p} posizione={i + 1} nomi={risultato.nomi} />
+              ))}
+            </ol>
+          )}
+          <p className="tenue piccolo">
+            {t(
+              'Non è contato il prezzo del blueprint, che compri una volta sola. Le tasse sono calcolate dalle tue skill; le standing non sono ancora considerate. Controlla sempre il mercato nel gioco prima di comprare.',
+            )}
+          </p>
+        </>
+      )}
+    </>
+  )
+}
+
+function SkillMancanti({ c, nomi }: { c: Calcolo; nomi: Record<number, string> }) {
+  if (c.skillMancanti.length === 0) return null
+  return (
+    <p className="segnale attenzione">
+      <span aria-hidden="true">⚠️</span> <span className="visivamente-nascosto">{t('Attenzione:')} </span>
+      {t('Ti mancano le skill: {elenco}', {
+        elenco: c.skillMancanti
+          .map((s) => t('{skill} {lv} (hai {hai})', { skill: nomi[s.id] ?? s.id, lv: s.lv, hai: s.hai }))
+          .join(', '),
+      })}
+    </p>
+  )
+}
+
+function SchedaProposta({ p, posizione, nomi }: { p: Proposta; posizione: number; nomi: Record<number, string> }) {
+  const c = p.calcolo
+  const id = c.ricetta.prodotto
+  return (
+    <li className={`occasione ${posizione === 1 ? 'la-migliore' : ''}`}>
+      <div className="posizione" aria-hidden="true">
+        {posizione}
+      </div>
+      <img src={iconaOggetto(id)} alt="" width={48} height={48} />
+      <div className="ordine-corpo">
+        <strong className="nome">{nomi[id]}</strong>
+        <div className="profitto">
+          {formattaIsk(p.profittoGiorno)} <span className="tenue piccolo">{t('al giorno con una linea di produzione')}</span>
+        </div>
+        <div className="ordine-riga dati">
+          <span>{tx('{n} run al giorno', { n: <b>{formattaNumero(p.runAlGiorno)}</b> })}</span>
+          <span>{tx('un run costa {isk}', { isk: <b>{milioni(c.costo)}</b> })}</span>
+          <span>{tx('e rende {isk}', { isk: <b>{milioni(c.profitto)}</b> })}</span>
+        </div>
+        <div className="ordine-riga dati tenue">
+          <span>{t('Margine netto {pct}', { pct: percentuale(c.margine) })}</span>
+          <span>{t('Un run dura {tempo}', { tempo: durata(c.secondi) })}</span>
+          <span>{t('Pezzi per run: {n}', { n: formattaNumero(c.pezzi) })}</span>
+          <span>{t('Vendite nell’hub: {n} al giorno', { n: formattaNumero(Math.round(p.vendutiAlGiorno)) })}</span>
+        </div>
+        <SkillMancanti c={c} nomi={nomi} />
+        <div className="azioni">
+          <button
+            className="primario"
+            onClick={() => cambiaImpostazioni({ schedaIndustria: 'calcolatore', prodottoCalcolatore: id })}
+          >
+            {t('Apri nel calcolatore')}
+          </button>
+          <BottoneGioco typeId={id} />
+        </div>
+      </div>
+    </li>
+  )
+}
+
+function BottoneGioco({ typeId }: { typeId: number }) {
+  const [messaggio, setMessaggio] = useState<string | null>(null)
+  return (
+    <>
+      <button
+        onClick={async () => {
+          try {
+            await apriNelGioco(typeId)
+            setMessaggio(t('Finestra aperta nel gioco'))
+          } catch {
+            setMessaggio(t('Non riesco ad aprirla: il gioco è acceso con questo personaggio?'))
+          }
+          setTimeout(() => setMessaggio(null), 3000)
+        }}
+      >
+        {t('Apri nel gioco')}
+      </button>
+      {messaggio && (
+        <div className="messaggio" role="status">
+          {messaggio}
+        </div>
+      )}
+    </>
+  )
+}
+
+// ---------- calcolatore ----------
+
+function Calcolatore({ b }: { b: Base }) {
+  const { imp } = b
+  const [dati, setDati] = useState<DatiIndustria | null>(null)
+  const [testo, setTesto] = useState('')
+  const [runTesto, setRunTesto] = useState('1')
+  const [calcolo, setCalcolo] = useState<Calcolo | null>(null)
+  const [indice, setIndice] = useState<number | null>(null)
+  const [errore, setErrore] = useState<string | null>(null)
+  const [daCorreggere, setDaCorreggere] = useState<'oggetto' | 'run' | null>(null)
+  const [inCorso, setInCorso] = useState(false)
+  const [messaggio, setMessaggio] = useState<string | null>(null)
+
+  useEffect(() => {
+    caricaRicette()
+      .then(setDati)
+      .catch((e: Error) => setErrore(e.message))
+  }, [])
+
+  // Se arrivi dalla classifica, l'oggetto è già scelto.
+  useEffect(() => {
+    if (dati && imp.prodottoCalcolatore) setTesto(dati.nomi[imp.prodottoCalcolatore] ?? '')
+  }, [dati, imp.prodottoCalcolatore])
+
+  const perNome = useMemo(() => {
+    const m = new Map<string, number>()
+    dati?.ricette.forEach((r) => m.set((dati.nomi[r.prodotto] ?? '').toLowerCase(), r.prodotto))
+    return m
+  }, [dati])
+
+  const sbaglia = (campo: 'oggetto' | 'run', testoErrore: string) => {
+    setErrore(testoErrore)
+    setDaCorreggere(campo)
+    document.getElementById(`calcolatore-${campo}`)?.focus()
+  }
+
+  const calcolaOra = async () => {
+    if (!dati || !b.tasse) return
+    const id = perNome.get(testo.trim().toLowerCase())
+    const run = Math.round(Number(runTesto.replace(',', '.')))
+    if (!id) return sbaglia('oggetto', t('Non trovo «{nome}» tra gli oggetti T1 che si costruiscono. Scegli un nome dall’elenco.', { nome: testo }))
+    if (!(run >= 1)) return sbaglia('run', t('Il numero di run deve essere almeno 1.'))
+    setErrore(null)
+    setDaCorreggere(null)
+    cambiaImpostazioni({ prodottoCalcolatore: id })
+    setInCorso(true)
+    try {
+      const r = dati.perProdotto.get(id)!
+      const [prezzi, adjusted, ind] = await Promise.all([
+        prezziPerRicette(b.hub, [r]),
+        prezziDiRiferimento(),
+        indiceDiCosto(b.sistema),
+      ])
+      setIndice(ind)
+      setCalcolo(
+        calcola(
+          r,
+          { run, me: imp.me, te: imp.te, indice: ind, modoVendita: imp.venditaIndustria, tasse: b.tasse, skill: b.skill },
+          prezzi,
+          adjusted,
+        ),
+      )
+    } catch (e) {
+      setErrore((e as Error).message)
+    } finally {
+      setInCorso(false)
+    }
+  }
+
+  const copia = async (contenuto: string, fatto: string) => {
+    try {
+      await navigator.clipboard.writeText(contenuto)
+      setMessaggio(fatto)
+    } catch {
+      setMessaggio(t('Non riesco a copiare: scrivilo a mano'))
+    }
+    setTimeout(() => setMessaggio(null), 3000)
+  }
+
+  const c = calcolo
+  return (
+    <>
+      <h2>{t('Calcolatore di produzione')}</h2>
+      <p className="tenue">{t('Scegli un oggetto T1: ti dico materiali, costi, tempo e quanto guadagni.')}</p>
+      <div className="filtri">
+        <label>
+          <span className={`etichetta ${daCorreggere === 'oggetto' ? 'da-correggere' : ''}`}>
+            {t('Oggetto da costruire')} {daCorreggere === 'oggetto' && <em>{t('da correggere')}</em>}
+          </span>
+          <input
+            id="calcolatore-oggetto"
+            list="oggetti-costruibili"
+            placeholder={t('es. Rifter')}
+            value={testo}
+            aria-invalid={daCorreggere === 'oggetto' || undefined}
+            onChange={(e) => {
+              setTesto(e.target.value)
+              setDaCorreggere(null)
+            }}
+          />
+          <datalist id="oggetti-costruibili">
+            {dati?.ricette.map((r) => <option key={r.prodotto} value={dati.nomi[r.prodotto]} />)}
+          </datalist>
+        </label>
+        <label>
+          <span className={`etichetta ${daCorreggere === 'run' ? 'da-correggere' : ''}`}>
+            {t('Run')} {daCorreggere === 'run' && <em>{t('da correggere')}</em>}
+          </span>
+          <input
+            id="calcolatore-run"
+            inputMode="numeric"
+            value={runTesto}
+            aria-invalid={daCorreggere === 'run' || undefined}
+            onChange={(e) => {
+              setRunTesto(e.target.value)
+              setDaCorreggere(null)
+            }}
+          />
+        </label>
+      </div>
+      <Parametri b={b} />
+      <div className="filtri">
+        <button className="primario" onClick={calcolaOra} disabled={!dati || !b.tasse || inCorso}>
+          {inCorso ? t('Calcolo…') : t('Calcola')}
+        </button>
+      </div>
+
+      {(errore || b.errore) && (
+        <div className="errore" role="alert">
+          {errore ?? b.errore}
+        </div>
+      )}
+
+      {c && dati && (
+        <div className="pannello calcolo">
+          <DoveCostruisci b={b} indice={indice} />
+          <h3 className="con-icona">
+            <img src={iconaOggetto(c.ricetta.prodotto, 32)} alt="" width={32} height={32} />
+            {t('{n} × {nome}', { n: formattaNumero(c.pezzi), nome: dati.nomi[c.ricetta.prodotto] })}
+          </h3>
+          <SkillMancanti c={c} nomi={dati.nomi} />
+          {c.prezziMancanti && (
+            <p className="segnale attenzione">
+              <span aria-hidden="true">⚠️</span> <span className="visivamente-nascosto">{t('Attenzione:')} </span>
+              {t('Alcuni prezzi mancano in questo hub: il calcolo è incompleto.')}
+            </p>
+          )}
+          <div className="tabella-scorre">
+            <table className="tabella">
+              <thead>
+                <tr>
+                  <th scope="col">{t('Materiale')}</th>
+                  <th scope="col">{t('Quantità')}</th>
+                  <th scope="col">{t('Prezzo')}</th>
+                  <th scope="col">{t('Totale')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {c.materiali.map((m) => (
+                  <tr key={m.id}>
+                    <td>{dati.nomi[m.id]}</td>
+                    <td>{formattaNumero(m.quantita)}</td>
+                    <td>{m.prezzo > 0 ? formattaIsk(m.prezzo) : t('non in vendita')}</td>
+                    <td>{milioni(m.totale)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="riepilogo">
+            <div className="riquadro">
+              <div className="etichetta">{t('Materiali')}</div>
+              <div className="valore">{milioni(c.costoMateriali)}</div>
+            </div>
+            <div className="riquadro">
+              <div className="etichetta">{t('Tasse di produzione')}</div>
+              <div className="valore">{milioni(c.costoLavoro)}</div>
+            </div>
+            <div className="riquadro">
+              <div className="etichetta">{t('Incassi')}</div>
+              <div className="valore">{milioni(c.ricavo)}</div>
+            </div>
+            <div className={`riquadro ${c.profitto < 0 ? 'allarme' : ''}`}>
+              <div className="etichetta">{c.profitto < 0 ? t('Perdita') : t('Profitto')}</div>
+              <div className="valore">{milioni(c.profitto)}</div>
+            </div>
+          </div>
+          <div className="ordine-riga dati tenue">
+            <span>{t('Margine netto {pct}', { pct: percentuale(c.margine) })}</span>
+            <span>{t('Tempo {tempo}', { tempo: durata(c.secondi) })}</span>
+            <span>{t('{isk} all’ora', { isk: milioni(c.profittoOra) })}</span>
+            <span>
+              {t('Vendi a {prezzo}', {
+                prezzo: c.prezzoVendita > 0 ? formattaIsk(c.prezzoVendita) : t('nessun prezzo'),
+              })}
+            </span>
+          </div>
+          <div className="azioni">
+            <button
+              className="primario"
+              onClick={() =>
+                copia(
+                  listaMultibuy(c, dati.nomi),
+                  t('Lista copiata: nel mercato del gioco apri «Multibuy» e incollala con Ctrl+V'),
+                )
+              }
+            >
+              {t('Copia la lista per Multibuy')}
+            </button>
+            {c.prezzoVendita > 0 && (
+              <button
+                onClick={() =>
+                  copia(testoPerIlGioco(c.prezzoVendita), t('Prezzo di vendita copiato: incollalo nel gioco con Ctrl+V'))
+                }
+              >
+                {t('Copia prezzo vendita')}
+              </button>
+            )}
+            <BottoneGioco typeId={c.ricetta.prodotto} />
+          </div>
+          {messaggio && (
+            <div className="messaggio" role="status">
+              {messaggio}
+            </div>
+          )}
+          <p className="tenue piccolo">
+            {tx('Materiali comprati subito ai prezzi di {hub}. Dati dei blueprint di CCP, versione {versione}.', {
+              hub: b.hub.nome,
+              versione: dati.versione.slice(0, 8),
+            })}
+          </p>
+        </div>
+      )}
+    </>
+  )
+}
