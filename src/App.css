@@ -701,3 +701,11 @@ button.collegamento {
 .profitto-riga {
   font-weight: 700;
 }
+
+.avviso-omega {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--isk);
+  color: #f7e3a3;
+}

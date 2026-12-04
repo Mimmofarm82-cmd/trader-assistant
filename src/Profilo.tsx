@@ -3,7 +3,15 @@ import { HUB, SKILL } from './config'
 import { esiGet } from './lib/esi'
 import { cambiaImpostazioni, cercaSistema, salti, useImpostazioni } from './lib/impostazioni'
 import { attivaNotifiche, suonaAvviso } from './lib/avvisi'
-import { arriva, caricaSkill, livello, ordiniMassimi, raggio } from './lib/skill'
+import {
+  arriva,
+  caricaSkill,
+  livello,
+  livelloAllenato,
+  ordiniMassimi,
+  raggio,
+  type Skill,
+} from './lib/skill'
 
 const descriviRaggio = (lv: number) => {
   const r = raggio(lv)
@@ -25,10 +33,23 @@ export default function Profilo({ characterId }: { characterId: number }) {
   const [testoBase, setTestoBase] = useState(imp.base?.nome ?? '')
   const [erroreBase, setErroreBase] = useState<string | null>(null)
   const [salvataggio, setSalvataggio] = useState(false)
-  const [skill, setSkill] = useState<Map<number, number> | null>(null)
+  const [skill, setSkill] = useState<Skill | null>(null)
   const [ordiniAttivi, setOrdiniAttivi] = useState<number | null>(null)
   const [distanza, setDistanza] = useState<number | null>(null)
   const [errore, setErrore] = useState<string | null>(null)
+  const [rilettura, setRilettura] = useState(false)
+
+  const rileggiSkill = async () => {
+    setRilettura(true)
+    try {
+      setSkill(await caricaSkill(characterId, true))
+      setErrore(null)
+    } catch (e) {
+      setErrore((e as Error).message)
+    } finally {
+      setRilettura(false)
+    }
+  }
 
   useEffect(() => {
     caricaSkill(characterId)
@@ -72,9 +93,10 @@ export default function Profilo({ characterId }: { characterId: number }) {
         { cosa: 'Modificare i prezzi', id: SKILL.daytrading, nome: 'Daytrading' },
       ].map((r) => {
         const lv = livello(skill, r.id)
+        const allenato = livelloAllenato(skill, r.id)
         const ok = distanza !== null && imp.base ? arriva(lv, distanza, stessaRegione) : null
         const serve = distanza !== null ? livelloNecessario(distanza, stessaRegione) : null
-        return { ...r, lv, ok, serve }
+        return { ...r, lv, allenato, ok, serve }
       })
     : []
 
@@ -145,7 +167,15 @@ export default function Profilo({ characterId }: { characterId: number }) {
       </div>
 
       <div className="pannello blocco">
-        <h3>Cosa puoi fare a distanza</h3>
+        <div className="ordini-testata">
+          <h3>Cosa puoi fare a distanza</h3>
+          <button onClick={rileggiSkill} disabled={rilettura}>
+            {rilettura ? 'Rileggo…' : 'Rileggi le skill'}
+          </button>
+        </div>
+        <p className="tenue piccolo">
+          CCP aggiorna le skill per i programmi esterni con qualche minuto di ritardo.
+        </p>
         {!imp.base && <p className="tenue">Salva prima la tua base per vedere i controlli.</p>}
         {errore && (
           <div className="errore" role="alert">
@@ -163,10 +193,18 @@ export default function Profilo({ characterId }: { characterId: number }) {
                 <div className="tenue piccolo">
                   {r.nome} livello {r.lv}: {descriviRaggio(r.lv)}.
                   {r.ok === false &&
+                    r.allenato <= r.lv &&
                     (r.serve
                       ? ` Ti serve ${r.nome} ${r.serve}, oppure devi volare a ${hub.nome}.`
                       : ` Fuori regione non arrivi: devi volare a ${hub.nome}.`)}
                 </div>
+                {r.allenato > r.lv && (
+                  <div className="avviso-omega piccolo">
+                    Hai allenato {r.nome} {r.allenato}, ma il gioco te ne fa usare solo il livello{' '}
+                    {r.lv}: succede con un account <b>Alpha</b>, quando la skill (o quel livello)
+                    richiede <b>Omega</b>. Con Omega varrebbe {descriviRaggio(r.allenato)}.
+                  </div>
+                )}
               </div>
             </li>
           ))}
