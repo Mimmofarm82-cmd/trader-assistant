@@ -66,3 +66,17 @@ export const RICERCA = {
   // il riassunto di Fuzzwork più lentamente: 10 minuti è un buon compromesso.
   aggiornaOgniMinuti: 10,
 }
+
+// Allarme trappole: soglie PROVVISORIE, da ritoccare con l'esperienza.
+export const TRAPPOLE = {
+  // Nello station trading compri sotto la media e vendi sopra: è normale. Il confronto
+  // giusto è con i prezzi più alti e più bassi a cui si è davvero scambiato ogni giorno.
+  sopraMassimiTipici: 0.15, // vendita oltre il 15% sopra il «massimo tipico» giornaliero
+  variazioneSettimana: 0.2, // media degli ultimi 7 giorni ±20% rispetto ai 23 precedenti
+  instabilita: 0.2, // oscillazione tipica dei prezzi giornalieri oltre il 20%
+  giorniDiMerceAttenzione: 20, // merce già in vendita = più di 20 giorni di vendite
+  giorniDiMercePericolo: 60,
+  concorrentiMolti: 40, // ordini di vendita in stazione
+  cambiUltimaOraAttenzione: 3, // concorrenti che hanno cambiato prezzo nell'ultima ora
+  cambiUltimaOraPericolo: 8,
+}

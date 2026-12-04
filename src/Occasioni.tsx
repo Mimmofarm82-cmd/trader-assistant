@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { HUB, RICERCA } from './config'
+import Grafico from './Grafico'
 import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { apriNelGioco } from './lib/mercato'
 import { cercaOccasioni, type Occasione } from './lib/occasioni'
@@ -41,7 +42,14 @@ export default function Occasioni({
     setNascosti([])
     salvaNascosti([])
   }
-  const visibili = occasioni?.filter((o) => !nascosti.includes(o.typeId)).slice(0, RICERCA.quanti)
+  const [escludiRischiose, setEscludiRischiose] = useState(true)
+  const nonNascoste = occasioni?.filter((o) => !nascosti.includes(o.typeId))
+  const rischioseEscluse = escludiRischiose
+    ? (nonNascoste?.filter((o) => o.rischio === 'alto').length ?? 0)
+    : 0
+  const visibili = nonNascoste
+    ?.filter((o) => !escludiRischiose || o.rischio !== 'alto')
+    .slice(0, RICERCA.quanti)
 
   useEffect(() => {
     tasseDelPersonaggio(characterId)
@@ -189,6 +197,16 @@ export default function Occasioni({
         </div>
       )}
 
+      <label className="interruttore">
+        <input
+          type="checkbox"
+          checked={escludiRischiose}
+          onChange={(e) => setEscludiRischiose(e.target.checked)}
+        />
+        Escludi le occasioni ad alto rischio
+        {rischioseEscluse > 0 && <span className="tenue piccolo">({rischioseEscluse} escluse)</span>}
+      </label>
+
       {visibili?.length === 0 && (
         <p className="tenue">Nessuna occasione con questi filtri. Prova ad alzare il budget.</p>
       )}
@@ -267,7 +285,10 @@ function Scheda({
       </div>
       <img src={iconaOggetto(o.typeId)} alt="" width={48} height={48} />
       <div className="ordine-corpo">
-        {migliore && <div className="bollino">★ Migliore occasione</div>}
+        <div className="ordine-riga">
+          {migliore && <div className="bollino">★ Migliore occasione</div>}
+          <span className={`rischio rischio-${o.rischio}`}>Rischio {o.rischio}</span>
+        </div>
         <strong className="nome">{o.nome}</strong>
         <div className="profitto">
           {formattaIsk(o.profittoGiornaliero)} <span className="tenue piccolo">al giorno (stima)</span>
@@ -292,6 +313,25 @@ function Scheda({
             Concorrenti {o.concorrentiAcquisto} in acquisto, {o.concorrentiVendita} in vendita
           </span>
         </div>
+        <Grafico
+          storia={o.storia}
+          acquisto={o.prezzoAcquisto}
+          vendita={o.prezzoVendita}
+          variazione7={o.variazione7}
+        />
+        {o.segnali.length > 0 && (
+          <ul className="segnali">
+            {o.segnali.map((s) => (
+              <li key={s.testo} className={`segnale ${s.gravita}`}>
+                <span aria-hidden="true">{s.gravita === 'pericolo' ? '⛔' : '⚠️'}</span>{' '}
+                <span className="visivamente-nascosto">
+                  {s.gravita === 'pericolo' ? 'Pericolo: ' : 'Attenzione: '}
+                </span>
+                {s.testo}
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="azioni">
           <button onClick={apri}>Apri nel gioco</button>
           <button className="primario" onClick={() => copia(o.prezzoAcquisto, 'acquisto')}>

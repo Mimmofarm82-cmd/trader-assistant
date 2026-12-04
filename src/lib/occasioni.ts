@@ -8,6 +8,14 @@ import { RICERCA, type Hub } from '../config'
 import { esiGet, esiGetTutte, esiPost } from './esi'
 import { inParallelo } from './mercato'
 import { prezzoSopra, prezzoSotto } from './prezzi'
+import {
+  analizza,
+  livelloRischio,
+  segnaleGuerraPrezzi,
+  type GiornoStorico,
+  type Rischio,
+  type Segnale,
+} from './rischi'
 import type { Tasse } from './tasse'
 
 export interface Occasione {
@@ -23,6 +31,12 @@ export interface Occasione {
   investimento: number // ISK necessari per un giro
   concorrentiAcquisto: number
   concorrentiVendita: number
+  merceInVendita: number // pezzi in vendita in stazione, di tutti i venditori
+  storia: GiornoStorico[] // ultimi 30 giorni, per il grafico
+  media30: number
+  variazione7: number
+  segnali: Segnale[]
+  rischio: Rischio
 }
 
 interface LatoFuzzwork {
@@ -95,6 +109,7 @@ export async function cercaOccasioni(
         stima: guadagno * pezzi,
         concorrentiAcquisto: Number(p.buy.orderCount),
         concorrentiVendita: Number(p.sell.orderCount),
+        merceInVendita: Number(p.sell.volume),
       }
     })
     .filter((x) => x !== null)
@@ -106,7 +121,9 @@ export async function cercaOccasioni(
   const risultati: Occasione[] = []
   await inParallelo(candidati, 6, async (k) => {
     try {
-      const storia = await esiGet<{ date: string; volume: number }[]>(
+      const storia = await esiGet<
+        { date: string; volume: number; average: number; highest: number; lowest: number }[]
+      >(
         `/markets/${hub.regione}/history?type_id=${k.typeId}`,
       )
       const giorno = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)
@@ -123,7 +140,21 @@ export async function cercaOccasioni(
       if (costante && vecchio && volume >= RICERCA.volumeMinimoGiornaliero) {
         const pezzi = Math.floor(Math.min(volume * RICERCA.quotaMercato, budget / k.acquisto))
         if (pezzi >= 1) {
+          const giorni = ultimi30.map((g) => ({
+            data: g.date,
+            media: g.average,
+            alto: g.highest,
+            basso: g.lowest,
+            volume: g.volume,
+          }))
+          const a = analizza(giorni, k.acquisto, k.vendita, volume, k.merceInVendita, k.concorrentiVendita)
           risultati.push({
+            merceInVendita: k.merceInVendita,
+            storia: giorni,
+            media30: a.media30,
+            variazione7: a.variazione7,
+            segnali: a.segnali,
+            rischio: livelloRischio(a.segnali),
             typeId: k.typeId,
             nome: '',
             prezzoAcquisto: k.acquisto,
@@ -148,7 +179,7 @@ export async function cercaOccasioni(
   })
 
   // 5. Solo prodotti normali del mercato: niente SKIN, oggetti da evento o legacy
-  avanza('4/4 · Escludo oggetti da evento e legacy…')
+  avanza('4/4 · Escludo oggetti da evento e legacy e cerco le trappole…')
   risultati.sort((a, b) => b.profittoGiornaliero - a.profittoGiornaliero)
   const migliori: Occasione[] = []
   for (let i = 0; i < risultati.length && migliori.length < RICERCA.riserva; i += 12) {
@@ -157,7 +188,25 @@ export async function cercaOccasioni(
     blocco.forEach((o, j) => ok[j] && migliori.length < RICERCA.riserva && migliori.push(o))
   }
 
-  // 6. Nomi
+  // 6. Guerra dei prezzi: quanti ordini in stazione sono stati cambiati nell'ultima ora
+  const unOraFa = new Date(Date.now() - 3_600_000).toISOString()
+  await inParallelo(migliori, 6, async (o) => {
+    try {
+      const ordini = await esiGetTutte<{ location_id: number; issued: string }>(
+        `/markets/${hub.regione}/orders?type_id=${o.typeId}&order_type=all`,
+      )
+      const cambi = ordini.filter((x) => x.location_id === hub.stazione && x.issued >= unOraFa).length
+      const s = segnaleGuerraPrezzi(cambi)
+      if (s) {
+        o.segnali.push(s)
+        o.rischio = livelloRischio(o.segnali)
+      }
+    } catch {
+      /* controllo non riuscito: restano gli altri segnali */
+    }
+  })
+
+  // 7. Nomi
   if (migliori.length) {
     const nomi = await esiPost<{ id: number; name: string }[]>(
       '/universe/names',

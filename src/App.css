@@ -709,3 +709,149 @@ button.collegamento {
   border: 1px solid var(--isk);
   color: #f7e3a3;
 }
+
+/* ---------- grafico 30 giorni ---------- */
+.grafico {
+  margin: 6px 0 0;
+}
+
+.grafico svg {
+  display: block;
+  width: 100%;
+  height: 84px;
+  background: var(--fondo);
+  border: 1px solid var(--bordo);
+  border-radius: 8px;
+}
+
+.g-volume {
+  fill: #2b3a4f;
+}
+
+.g-linea {
+  fill: none;
+  stroke: var(--accento);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.g-vendita,
+.g-acquisto {
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.g-vendita {
+  stroke: #9be3b8;
+}
+
+.g-acquisto {
+  stroke: #9ccff5;
+}
+
+.grafico figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 4px;
+  color: var(--tenue);
+}
+
+.tendenza {
+  font-weight: 700;
+}
+
+.tendenza.in-salita {
+  color: var(--ok);
+}
+
+.tendenza.in-calo {
+  color: var(--errore);
+}
+
+.legenda i {
+  display: inline-block;
+  width: 14px;
+  height: 0;
+  margin-right: 4px;
+  vertical-align: middle;
+  border-top: 2px solid;
+}
+
+.l-linea {
+  border-color: var(--accento);
+}
+
+.l-vendita {
+  border-top-style: dashed !important;
+  border-color: #9be3b8;
+}
+
+.l-acquisto {
+  border-top-style: dashed !important;
+  border-color: #9ccff5;
+}
+
+.l-volume {
+  height: 8px !important;
+  border: none !important;
+  background: #2b3a4f;
+}
+
+/* ---------- rischio e trappole ---------- */
+.rischio {
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid;
+}
+
+.rischio-basso {
+  color: var(--ok);
+}
+
+.rischio-medio {
+  color: var(--isk);
+}
+
+.rischio-alto {
+  color: var(--errore);
+}
+
+.segnali {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.segnale {
+  font-size: 0.85rem;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border-left: 3px solid;
+  background: var(--fondo);
+}
+
+.segnale.attenzione {
+  border-color: var(--isk);
+}
+
+.segnale.pericolo {
+  border-color: var(--errore);
+  color: #ffcdd2;
+}
+
+.visivamente-nascosto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
