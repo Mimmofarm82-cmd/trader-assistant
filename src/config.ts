@@ -190,13 +190,14 @@ export const TRASPORTO = {
 export const INDUSTRIA = {
   tassaStruttura: 0.0025, // tassa della stazione NPC sul lavoro di produzione
   tassaScc: 0.04, // supplemento SCC, uguale ovunque
+  tassaAlpha: 0.0025, // in più per gli account Alpha, sulla produzione
   riduzioneIndustry: 0.04, // −4% del tempo per livello di Industry
   riduzioneAdvancedIndustry: 0.03,
   mePredefinito: 10, // blueprint ricercato al massimo; 0 se non l'hai ricercato
   tePredefinito: 20,
-  meInventato: 2, // la copia T2 che ottieni con l'invenzione, senza decryptor
+  meInventato: 2, // la copia T2 che ottieni con l'invenzione, prima del decryptor
   teInventato: 4,
-  // Tassa dell'invenzione: calcolata sul 2% del valore stimato del prodotto.
+  // Tasse di invenzione e di copia: calcolate sul 2% del valore stimato del prodotto.
   quotaValoreInvenzione: 0.02,
   margineMinimo: 0.1, // sotto il 10% netto non vale la fatica
   margineMassimo: 2, // oltre il 200% di solito è un prezzo-trappola

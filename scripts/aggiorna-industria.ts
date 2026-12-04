@@ -3,6 +3,7 @@
 //   node scripts/aggiorna-industria.ts
 // Scarica blueprints e types (circa 150 MB, solo durante lo script) e scrive
 // src/dati/industria.json, che contiene solo quello che serve al programma.
+// Decryptor: [id, moltiplicatore di probabilità, run in più, ME in più, TE in più].
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { Readable } from 'node:stream'
@@ -129,9 +130,28 @@ for (const b of blueprint) {
 }
 ricette.sort((a, b) => a[1] - b[1])
 
+// Decryptor per l'invenzione T2: gli 8 generici (gli altri servono solo per il T3).
+// Attributi: 1112 moltiplicatore di probabilità, 1113 ME, 1114 TE, 1124 run in più.
+const idDecryptor = new Set(
+  [...tipi.values()].filter((t) => t.published && t.marketGroupID && t.name?.en?.endsWith(' Decryptor')).map((t) => t.typeID),
+)
+const decryptor: [number, number, number, number, number][] = []
+await righe<{ typeID?: number; _key?: number; dogmaAttributes?: { attributeID: number; value: number }[] }>(
+  ultima.tables.typeDogma.jsonl.url,
+  (t) => {
+    const id = t.typeID ?? t._key ?? 0
+    if (!idDecryptor.has(id)) return
+    const a = (n: number) => t.dogmaAttributes?.find((x) => x.attributeID === n)?.value ?? 0
+    decryptor.push([id, a(1112), a(1124), a(1113), a(1114)])
+    usati.add(id)
+  },
+)
+decryptor.sort((a, b) => a[0] - b[0])
+console.log('Decryptor:', decryptor.length)
+
 const nomi: Record<number, string> = {}
 for (const id of [...usati].sort((a, b) => a - b)) nomi[id] = tipi.get(id)?.name?.en ?? String(id)
 
 mkdirSync('src/dati', { recursive: true })
-writeFileSync('src/dati/industria.json', JSON.stringify({ versione: ultima.release, ricette, nomi }))
+writeFileSync('src/dati/industria.json', JSON.stringify({ versione: ultima.release, ricette, decryptor, nomi }))
 console.log('Ricette scritte:', ricette.length, '(T2:', ricette.filter((r) => r[6] === 2).length + ')', '— oggetti con nome:', Object.keys(nomi).length)

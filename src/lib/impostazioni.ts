@@ -33,6 +33,7 @@ export interface Impostazioni {
   venditaIndustria: 'subito' | 'ordine'
   soloConSkill: boolean
   livelloIndustria: 'T1' | 'T2' | 'tutti'
+  decryptor: 'auto' | number // 0 = nessuno
   prodottoCalcolatore: number | null
 }
 
@@ -58,6 +59,7 @@ const PREDEFINITE: Impostazioni = {
   venditaIndustria: 'ordine',
   soloConSkill: true,
   livelloIndustria: 'T1',
+  decryptor: 'auto',
   prodottoCalcolatore: null,
 }
 

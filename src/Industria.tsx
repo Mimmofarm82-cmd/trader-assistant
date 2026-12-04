@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { HUB } from './config'
+import { HUB, INDUSTRIA } from './config'
 import { formattaBreve, formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { cambiaImpostazioni, useImpostazioni, type Impostazioni } from './lib/impostazioni'
 import {
@@ -66,7 +66,9 @@ function useBase(characterId: number) {
   // Si costruisce nella base, se c'è; altrimenti nel sistema dell'hub.
   const sistema = imp.base?.sistemaId ?? hub.sistema
   const nomeSistema = imp.base?.nome ?? hub.nome
-  return { imp, tasse, skill, errore, hub, sistema, nomeSistema }
+  // Alpha: qualche skill allenata più in alto di quanto il gioco lascia usare.
+  const alpha = skill ? [...skill.values()].some((s) => s.allenato > s.attivo) : false
+  return { imp, tasse, skill, errore, hub, sistema, nomeSistema, alpha }
 }
 
 export default function Industria({ characterId, saldo }: { characterId: number; saldo: number | null }) {
@@ -152,6 +154,11 @@ function DoveCostruisci({ b, indici }: { b: Base; indici: Indici | null }) {
         indice: <b>{indice === null ? '…' : percentuale(indice)}</b>,
         invenzione: <b>{indici === null ? '…' : percentuale(indici.invenzione)}</b>,
       })}{' '}
+      {b.alpha && (
+        <span className="tenue piccolo">
+          {t('Account Alpha: paghi il {pct} in più sulle tasse di produzione.', { pct: percentuale(INDUSTRIA.tassaAlpha) })}{' '}
+        </span>
+      )}
       {!b.imp.base && (
         <span className="tenue piccolo">
           {t('Salva la tua base nella scheda Personaggio per calcolare dove costruisci davvero.')}
@@ -203,7 +210,15 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
           b.hub,
           b.sistema,
           budget,
-          { me: imp.me, te: imp.te, modoVendita: imp.venditaIndustria, tasse: b.tasse, skill: b.skill },
+          {
+            me: imp.me,
+            te: imp.te,
+            decryptor: 'auto',
+            alpha: b.alpha,
+            modoVendita: imp.venditaIndustria,
+            tasse: b.tasse,
+            skill: b.skill,
+          },
           imp.soloConSkill,
           imp.livelloIndustria,
           setAvanzamento,
@@ -243,7 +258,7 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
           {imp.livelloIndustria !== 'T1' && (
             <p className="tenue piccolo">
               {t(
-                'Il T2 richiede un account Omega. Il blueprint T2 si ottiene con l’invenzione: nel costo conto datacore e tasse, divisi per la probabilità di riuscita con le tue skill. Senza decryptor la copia inventata ha ME 2 e TE 4.',
+                'Il T2 richiede un account Omega. Il blueprint T2 si ottiene con l’invenzione: nel costo conto datacore, decryptor, copia del blueprint T1 e tasse, divisi per la probabilità di riuscita con le tue skill. Per ogni oggetto scelgo il decryptor più conveniente.',
               )}
             </p>
           )}
@@ -359,6 +374,8 @@ function SchedaProposta({ p, posizione, nomi }: { p: Proposta; posizione: number
                 pct: percentuale(c.invenzione.probabilita),
                 isk: milioni(c.invenzione.costo),
               })}
+              {' · '}
+              {c.invenzione.decryptor ? nomi[c.invenzione.decryptor.id] : t('senza decryptor')}
             </span>
           )}
         </div>
@@ -417,11 +434,14 @@ function Invenzione({ c, nomi }: { c: Calcolo; nomi: Record<number, string> }) {
       <h3>{t('Invenzione')}</h3>
       <p className="piccolo">
         {tx(
-          'Da una copia di {blueprint} con i datacore. Probabilità di riuscita con le tue skill: {pct}. Ogni copia riuscita dà {run} run, quindi per {richiesti} run servono in media {tentativi} tentativi.',
+          'Da una copia di {blueprint} con i datacore e {decryptor}. Probabilità di riuscita: {pct}. Ogni copia riuscita dà {run} run con ME {me} e TE {te}, quindi per {richiesti} run servono in media {tentativi} tentativi.',
           {
             blueprint: <b>{nomi[r.blueprintT1]}</b>,
+            decryptor: <b>{inv.decryptor ? nomi[inv.decryptor.id] : t('nessun decryptor')}</b>,
             pct: <b>{percentuale(inv.probabilita)}</b>,
-            run: <b>{r.run}</b>,
+            run: <b>{inv.runPerCopia}</b>,
+            me: inv.me,
+            te: inv.te,
             richiesti: c.pezzi / c.ricetta.quantita,
             tentativi: <b>{new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(inv.tentativi)}</b>,
           },
@@ -431,7 +451,7 @@ function Invenzione({ c, nomi }: { c: Calcolo; nomi: Record<number, string> }) {
         <table className="tabella">
           <thead>
             <tr>
-              <th scope="col">{t('Datacore')}</th>
+              <th scope="col">{t('Datacore e decryptor')}</th>
               <th scope="col">{t('Da comprare')}</th>
               <th scope="col">{t('Prezzo')}</th>
             </tr>
@@ -448,7 +468,10 @@ function Invenzione({ c, nomi }: { c: Calcolo; nomi: Record<number, string> }) {
         </table>
       </div>
       <p className="tenue piccolo">
-        {t('Senza decryptor: la copia inventata ha ME 2 e TE 4. Il costo della copia del blueprint T1 non è contato.')}
+        {t(
+          'Ogni tentativo costa {tentativo}: datacore, decryptor, tasse dell’invenzione e {copia} per copiare un run del blueprint T1.',
+          { tentativo: milioni(inv.costoTentativo), copia: milioni(inv.costoCopia) },
+        )}
       </p>
     </div>
   )
@@ -512,7 +535,17 @@ function Calcolatore({ b }: { b: Base }) {
       setCalcolo(
         calcola(
           r,
-          { run, me: imp.me, te: imp.te, indici: ind, modoVendita: imp.venditaIndustria, tasse: b.tasse, skill: b.skill },
+          {
+            run,
+            me: imp.me,
+            te: imp.te,
+            decryptor: imp.decryptor,
+            alpha: b.alpha,
+            indici: ind,
+            modoVendita: imp.venditaIndustria,
+            tasse: b.tasse,
+            skill: b.skill,
+          },
           prezzi,
           adjusted,
         ),
@@ -574,6 +607,25 @@ function Calcolatore({ b }: { b: Base }) {
             }}
           />
         </label>
+        {dati && dati.perProdotto.get(perNome.get(testo.trim().toLowerCase()) ?? 0)?.invenzione && (
+          <label>
+            <span className="etichetta">{t('Decryptor')}</span>
+            <select
+              value={String(imp.decryptor)}
+              onChange={(e) =>
+                cambiaImpostazioni({ decryptor: e.target.value === 'auto' ? 'auto' : Number(e.target.value) })
+              }
+            >
+              <option value="auto">{t('Il più conveniente (automatico)')}</option>
+              <option value="0">{t('Nessun decryptor')}</option>
+              {dati.decryptor.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {dati.nomi[d.id]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
       <Parametri b={b} />
       <div className="filtri">
