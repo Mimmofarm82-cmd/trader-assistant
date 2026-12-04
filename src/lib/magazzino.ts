@@ -59,7 +59,7 @@ const MONTATO = /Slot|Implant|Skill|Booster|SubSystem|Rig|Wardrobe|Fitting/
 
 const nomiLuoghi = new Map<number, Promise<string>>()
 
-function nomeLuogo(id: number): Promise<string> {
+export function nomeLuogo(id: number): Promise<string> {
   let p = nomiLuoghi.get(id)
   if (!p) {
     if (id >= 60_000_000 && id < 64_000_000)
@@ -73,6 +73,19 @@ function nomeLuogo(id: number): Promise<string> {
     nomiLuoghi.set(id, p)
   }
   return p
+}
+
+export type PrezziFuzzwork = Record<string, { buy: { max: string }; sell: { min: string } }>
+
+/** Miglior acquisto e miglior vendita in una stazione, a blocchi di 1000 oggetti. */
+export async function prezziFuzzwork(stazione: number, tipi: number[]): Promise<PrezziFuzzwork> {
+  const prezzi: PrezziFuzzwork = {}
+  for (let i = 0; i < tipi.length; i += 1000) {
+    const r = await fetch(`https://market.fuzzwork.co.uk/aggregates/?station=${stazione}&types=${tipi.slice(i, i + 1000).join(',')}`)
+    if (!r.ok) throw new Error(t('Il servizio prezzi (Fuzzwork) ha risposto {stato}', { stato: r.status }))
+    Object.assign(prezzi, await r.json())
+  }
+  return prezzi
 }
 
 export async function caricaMagazzino(characterId: number, hub: Hub): Promise<Magazzino | null> {
@@ -90,12 +103,7 @@ export async function caricaMagazzino(characterId: number, hub: Hub): Promise<Ma
   }
 
   const tipi = [...new Set(asset.map((a) => a.type_id))]
-  const prezzi: Record<string, { buy: { max: string }; sell: { min: string } }> = {}
-  for (let i = 0; i < tipi.length; i += 1000) {
-    const r = await fetch(`https://market.fuzzwork.co.uk/aggregates/?station=${hub.stazione}&types=${tipi.slice(i, i + 1000).join(',')}`)
-    if (!r.ok) throw new Error(t('Il servizio prezzi (Fuzzwork) ha risposto {stato}', { stato: r.status }))
-    Object.assign(prezzi, await r.json())
-  }
+  const prezzi = await prezziFuzzwork(hub.stazione, tipi)
   const prezzo = (a: AssetEsi) => {
     if (a.is_blueprint_copy) return { subito: 0, ordine: 0 }
     const p = prezzi[a.type_id]
