@@ -223,6 +223,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
           voci={[
             { id: 'classifica', etichetta: t('Cosa costruire') },
             { id: 'calcolatore', etichetta: t('Calcolatore') },
+            { id: 'minerale', etichetta: t('Minerale') },
           ]}
           attiva={imp.schedaIndustria}
           scegli={(id) => cambiaImpostazioni({ schedaIndustria: id as Impostazioni['schedaIndustria'] })}

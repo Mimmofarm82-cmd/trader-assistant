@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import Minerale from './Minerale'
 import { HUB, INDUSTRIA } from './config'
 import { caricaMieiBlueprint, type MieiBlueprint, type MioBlueprint } from './lib/blueprint'
 import { formattaBreve, formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
@@ -85,6 +86,8 @@ export default function Industria({ characterId, saldo }: { characterId: number;
     <section className="occasioni industria">
       {b.imp.schedaIndustria === 'classifica' ? (
         <Classifica b={b} saldo={saldo} />
+      ) : b.imp.schedaIndustria === 'minerale' ? (
+        <Minerale skill={b.skill} />
       ) : (
         <Calcolatore b={b} />
       )}

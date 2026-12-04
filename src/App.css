@@ -1557,3 +1557,30 @@ select.lingua {
   gap: 4px;
   min-width: 0;
 }
+
+/* ---------- minerale ---------- */
+.tabella-minerale {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabella-minerale th,
+.tabella-minerale td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--bordo);
+  text-align: right;
+  vertical-align: top;
+}
+
+.tabella-minerale th[scope='row'],
+.tabella-minerale thead th:first-child {
+  text-align: left;
+  font-weight: 600;
+}
+
+.tabella-minerale td:last-child,
+.tabella-minerale thead th:last-child {
+  text-align: left;
+}

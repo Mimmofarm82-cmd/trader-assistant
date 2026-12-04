@@ -212,3 +212,16 @@ export const INDUSTRIA = {
   quotaMercato: 0.1, // parte delle vendite giornaliere che puoi prenderti
   vendutiMinimi: 2, // pezzi venduti al giorno, almeno
 }
+
+// Raffinazione del minerale (scheda Industria → Minerale). La resa base delle stazioni NPC
+// è 50%; la tassa dipende dagli standing con la corporazione della stazione: PROVVISORIA,
+// il giocatore la cambia con quella che vede nella finestra di raffinazione del gioco.
+export const RAFFINAZIONE = {
+  resaBaseStazione: 0.5,
+  bonusReprocessing: 0.03, // +3% per livello
+  bonusEfficiency: 0.02, // Reprocessing Efficiency: +2% per livello
+  bonusSkillRoccia: 0.02, // la skill di quella roccia (es. Simple Ore Processing): +2% per livello
+  tassaPredefinita: 0, // in frazione
+  reprocessing: 3385,
+  reprocessingEfficiency: 3389,
+}
