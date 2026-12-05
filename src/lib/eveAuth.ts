@@ -35,7 +35,7 @@ export const SCOPES = [
 // Permessi in prova: un permesso nuovo si mette prima qui. Se CCP non lo accetta ancora e lo
 // chiediamo a tutti, il login si blocca; così lo chiede solo chi apre il sito con ?prova-permessi
 // (vale finché la scheda resta aperta). Quando la prova va bene, si sposta in SCOPES.
-const PERMESSI_IN_PROVA: string[] = []
+const PERMESSI_IN_PROVA: string[] = ['esi-industry.read_character_mining.v1']
 const CHIAVE_PROVA = 'ta.prova-permessi' // sessionStorage
 try {
   if (new URLSearchParams(window.location.search).has('prova-permessi')) sessionStorage.setItem(CHIAVE_PROVA, '1')

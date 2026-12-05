@@ -25,11 +25,12 @@ export interface Impostazioni {
   modoVendita: ModoVendita
   // Schede: il programma riapre dove eri rimasto
   gruppo: Gruppo
-  schedaAffari: 'stazione' | 'trasporto' | 'preferiti' | 'contratti' | 'guida'
+  schedaAffari: 'stazione' | 'trasporto' | 'preferiti' | 'calcolatore' | 'contratti' | 'guida'
   schedaRisultati: 'profitti' | 'statistiche' | 'traguardi'
-  schedaIndustria: 'classifica' | 'calcolatore' | 'minerale' | 'lavori'
+  schedaIndustria: 'classifica' | 'calcolatore' | 'minerale' | 'mining' | 'lavori'
   schedaPersonaggio: 'base' | 'piano' | 'magazzino'
   attivitaSkill: Attivita // «Piano skill»: cosa vuoi fare nel gioco
+  promemoriaOrari: boolean // avviso all'inizio delle ore in cui vendi di più
   // Scheda «Industria»
   me: number
   te: number
@@ -60,6 +61,7 @@ const PREDEFINITE: Impostazioni = {
   schedaIndustria: 'classifica',
   schedaPersonaggio: 'base',
   attivitaSkill: 'trading',
+  promemoriaOrari: false,
   me: INDUSTRIA.mePredefinito,
   te: INDUSTRIA.tePredefinito,
   venditaIndustria: 'ordine',
