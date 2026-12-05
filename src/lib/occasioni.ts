@@ -19,6 +19,7 @@ import {
 } from './rischi'
 import { calcolaPunteggio, type Fattore, type Misure } from './punteggio'
 import type { Tasse } from './tasse'
+import { quotaVersoAcquisti } from './velocita'
 
 export interface Occasione {
   typeId: number
@@ -34,6 +35,9 @@ export interface Occasione {
   concorrentiAcquisto: number
   concorrentiVendita: number
   merceInVendita: number // pezzi in vendita in stazione, di tutti i venditori
+  prezzoSubitoAcquisto: number // per comprare subito: il venditore più economico
+  prezzoSubitoVendita: number // per vendere subito: il compratore migliore
+  quotaAcquisti: number // parte delle vendite che va agli ordini di acquisto (velocità)
   storia: GiornoStorico[] // ultimi 30 giorni, per il grafico
   media30: number
   variazione7: number
@@ -134,6 +138,8 @@ export async function cercaOccasioni(
         concorrentiAcquisto: Number(p.buy.orderCount),
         concorrentiVendita: Number(p.sell.orderCount),
         merceInVendita: Number(p.sell.volume),
+        subitoAcquisto: minVen,
+        subitoVendita: maxAcq,
       }
     })
     .filter((x) => x !== null)
@@ -174,6 +180,9 @@ export async function cercaOccasioni(
           const a = analizza(giorni, k.acquisto, k.vendita, volume, k.merceInVendita, k.concorrentiVendita)
           risultati.push({
             merceInVendita: k.merceInVendita,
+            prezzoSubitoAcquisto: k.subitoAcquisto,
+            prezzoSubitoVendita: k.subitoVendita,
+            quotaAcquisti: quotaVersoAcquisti(giorni),
             storia: giorni,
             media30: a.media30,
             variazione7: a.variazione7,
@@ -273,6 +282,8 @@ export async function cercaOccasioni(
           concorrentiAcquisto: vivo.compratori,
           concorrentiVendita: vivo.venditori,
           merceInVendita: vivo.merceInVendita,
+          prezzoSubitoAcquisto: vivo.migliorVendita,
+          prezzoSubitoVendita: vivo.migliorAcquisto,
           media30: a.media30,
           variazione7: a.variazione7,
           segnali: a.segnali,

@@ -115,6 +115,16 @@ export const STATISTICHE_MERCATO = {
   validitaMinuti: 30, // CCP aggiorna lo storico una volta al giorno: rileggerlo spesso non serve
 }
 
+// Velocità di compravendita (PROVVISORI, da tarare con l'esperienza).
+// La parte di vendite che va agli ordini di acquisto si stima dal prezzo medio del giorno:
+// vicino al più basso = quasi tutto venduto ai compratori; vicino al più alto = comprato dai venditori.
+export const VELOCITA = {
+  quotaMinima: 0.1, // mai meno del 10% per lato: anche nei giorni strani qualcosa passa
+  quotaMassima: 0.9,
+  oreFermo: 3, // un ordine che non si muove da 3 ore è «fermo»
+  storicoValidoMinuti: 60, // CCP aggiorna lo storico una volta al giorno
+}
+
 // Prezzi in tempo reale (PROVVISORI): per le occasioni finaliste leggo gli ordini veri da CCP.
 export const TEMPO_REALE = {
   // Un ordine con meno pezzi di questa parte del volume giornaliero è un «ordine-esca»:
@@ -195,7 +205,7 @@ export const PROFILI: Record<NomeProfilo, { etichetta: string; descrizione: stri
   },
 }
 
-export type Obiettivo = 'profitto' | 'rendimento' | 'pocoLavoro'
+export type Obiettivo = 'profitto' | 'rendimento' | 'pocoLavoro' | 'velocita'
 
 export const OBIETTIVI: Record<Obiettivo, { etichetta: string; descrizione: string }> = {
   profitto: { etichetta: t('Profitto al giorno'), descrizione: t('Più ISK possibili ogni giorno.') },
@@ -206,6 +216,10 @@ export const OBIETTIVI: Record<Obiettivo, { etichetta: string; descrizione: stri
   pocoLavoro: {
     etichetta: t('Poco lavoro'),
     descrizione: t('Profitto per ogni intervento: premia gli oggetti con pochi cambi di prezzo.'),
+  },
+  velocita: {
+    etichetta: t('Velocità'),
+    descrizione: t('Prima gli oggetti che compri e rivendi più in fretta, fra quelli che guadagnano abbastanza.'),
   },
 }
 

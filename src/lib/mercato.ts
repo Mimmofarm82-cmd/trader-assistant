@@ -1,9 +1,11 @@
 // I tuoi ordini e il confronto con i concorrenti nella stessa stazione.
 import { esiGet, esiGetTutte, esiPost } from './esi'
+import { salti } from './impostazioni'
 import { haPermesso } from './eveAuth'
 import { t } from './lingua'
 import type { Modifica } from './modifiche'
 import { prezzoSopra, prezzoSotto } from './prezzi'
+import { giorniPerRiempire, scambiDi } from './velocita'
 
 interface OrdineMio {
   order_id: number
@@ -26,6 +28,8 @@ interface OrdineMercato {
   is_buy_order: boolean
   volume_remain: number
   issued?: string
+  system_id?: number
+  range?: string // per gli ordini di acquisto: station, solarsystem, region o numero di salti
 }
 
 // Il mercato di CCP si aggiorna ogni 5 minuti: per così tanto, dopo che hai premuto «Fatto»,
@@ -50,6 +54,10 @@ export interface OrdineAnalizzato {
   prezzoConcorrente: number | null
   prezzoConsigliato: number | null
   davanti: number // pezzi degli altri che vengono serviti prima di te
+  venditeGiorno: number | null // pezzi venduti al giorno nella regione
+  davantiLontani: number // pezzi di compratori di altre stazioni il cui raggio arriva fino a te
+  riempimentoGiorni: number | null // tempo stimato per riempire quello che resta dell'ordine
+  prezzoSubito: number | null // per comprare o vendere subito: il venditore più economico o il compratore migliore in stazione
   ultimaModifica: number // millisecondi epoch: da CCP o dalla tua ultima modifica registrata
 }
 
@@ -117,6 +125,8 @@ async function concorrenti(miei: OrdineMio[]): Promise<Map<string, OrdineMercato
       `/markets/${regione}/orders?type_id=${tipo}&order_type=all`,
     )
     ordini.filter((o) => cercati.has(chiave(o.location_id, o.type_id))).forEach(aggiungi)
+    // Tutta la regione, solo per stimare il tempo di riempimento degli acquisti
+    mappa.set(`regione:${regione}:${tipo}`, ordini)
   })
 
   // Strutture dei giocatori: serve il permesso di attracco; se manca, restano «sconosciuto».
@@ -133,6 +143,22 @@ async function concorrenti(miei: OrdineMio[]): Promise<Map<string, OrdineMercato
     }
   })
   return mappa
+}
+
+/** Un ordine di acquisto compra anche dalle stazioni vicine, fino al suo raggio: arriva fino alla tua? */
+async function arrivaFinoA(x: OrdineMercato, luogo: number, sistema: number | undefined): Promise<boolean> {
+  if (x.location_id === luogo) return true
+  const raggio = x.range ?? 'station'
+  if (raggio === 'region') return true
+  if (raggio === 'station' || sistema === undefined || x.system_id === undefined) return false
+  if (x.system_id === sistema) return true
+  const n = Number(raggio)
+  if (raggio === 'solarsystem' || !Number.isFinite(n)) return false
+  try {
+    return (await salti(x.system_id, sistema)) <= n
+  } catch {
+    return false
+  }
 }
 
 export async function inParallelo<T>(voci: T[], quanti: number, lavoro: (v: T) => Promise<void>) {
@@ -193,6 +219,35 @@ export async function caricaOrdini(
       )
       const davanti = primaDiMe.reduce((s, x) => s + x.volume_remain, 0)
 
+      // Velocità: quanti pezzi arrivano al giorno dal tuo lato e quanto ci vuole a riempire l'ordine
+      const scambi = await scambiDi(o.region_id, o.type_id)
+      // Per il tempo contano anche i compratori di altre stazioni con un raggio che arriva fino
+      // alla tua: nel gioco prendono la merce prima di te (lo stato invece guarda solo la tua stazione).
+      let davantiLontani = 0
+      if (acquisto) {
+        const sistema = sulMercato?.system_id ?? delLuogo.find((x) => x.system_id)?.system_id
+        const lontani = (mercato.get(`regione:${o.region_id}:${o.type_id}`) ?? []).filter(
+          (x) =>
+            x.is_buy_order &&
+            x.location_id !== o.location_id &&
+            !mieiId.has(x.order_id) &&
+            (x.price > prezzo || (x.price === prezzo && !!x.issued && new Date(x.issued).getTime() < emesso)),
+        )
+        const arrivano = await Promise.all(lontani.map((x) => arrivaFinoA(x, o.location_id, sistema)))
+        davantiLontani = lontani.filter((_, i) => arrivano[i]).reduce((s, x) => s + x.volume_remain, 0)
+      }
+      const riempimentoGiorni = scambi
+        ? giorniPerRiempire(
+            rimanenti,
+            davanti + davantiLontani,
+            scambi.venditeGiorno,
+            acquisto ? scambi.quotaAcquisti : 1 - scambi.quotaAcquisti,
+          )
+        : null
+      // Il prezzo per fare subito: compri dal venditore più economico o vendi al compratore migliore
+      const opposti = delLuogo.filter((x) => x.is_buy_order !== acquisto && !mieiId.has(x.order_id)).map((x) => x.price)
+      const prezzoSubito = opposti.length ? (acquisto ? Math.min(...opposti) : Math.max(...opposti)) : null
+
       let stato: StatoOrdine = 'sconosciuto'
       let migliore: number | null = null
       if (altri.length > 0) {
@@ -210,7 +265,13 @@ export async function caricaOrdini(
             : prezzoSotto(migliore)
           : null
 
-      return { o, acquisto, prezzo, rimanenti, emesso, ultimaModifica, stato, migliore, consigliato, davanti }
+      return {
+        o, acquisto, prezzo, rimanenti, emesso, ultimaModifica, stato, migliore, consigliato, davanti,
+        venditeGiorno: scambi?.venditeGiorno ?? null,
+        davantiLontani,
+        riempimentoGiorni,
+        prezzoSubito,
+      }
     }),
   )
 
@@ -233,6 +294,10 @@ export async function caricaOrdini(
         prezzoConcorrente: a.migliore,
         prezzoConsigliato: a.consigliato,
         davanti: a.davanti,
+        venditeGiorno: a.venditeGiorno,
+        davantiLontani: a.davantiLontani,
+        riempimentoGiorni: a.riempimentoGiorni,
+        prezzoSubito: a.prezzoSubito,
         ultimaModifica: a.ultimaModifica,
       }
     })

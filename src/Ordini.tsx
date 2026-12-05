@@ -10,6 +10,8 @@ import { pubblica } from './lib/daFare'
 import { controllaAcquisti, leggiDaRivendere, segnaRivenduto, type DaRivendere } from './lib/rivendere'
 import { mmss, useAdesso } from './lib/orologio'
 import { testoPerIlGioco } from './lib/prezzi'
+import { aggiornaMovimenti, consiglioFermo, eFermo, testoFermo } from './lib/ordiniFermi'
+import { testoTempo } from './lib/velocita'
 
 // CCP aggiorna i tuoi ordini circa ogni 20 minuti e il mercato ogni 5:
 // controllare più spesso non darebbe dati più freschi.
@@ -46,6 +48,7 @@ export default function Ordini({
   const [aggiornato, setAggiornato] = useState<Date | null>(null)
   const [caricamento, setCaricamento] = useState(false)
   const [saltati, setSaltati] = useState<Set<number>>(new Set())
+  const [fermiDa, setFermiDa] = useState<Map<number, number>>(new Map())
   const adesso = useAdesso()
 
   const giaSegnalati = useRef<Set<number> | null>(null)
@@ -72,6 +75,20 @@ export default function Ordini({
         }
       }
       giaSegnalati.current = superatiOra
+      // Ordini fermi da ore: avviso una volta sola per ognuno
+      const movimenti = aggiornaMovimenti(nuovi)
+      setFermiDa(movimenti.fermiDa)
+      if (movimenti.appenaFermi.length) {
+        const imp = leggiImpostazioni()
+        if (imp.avvisoSonoro) suonaAvviso()
+        if (imp.notifiche)
+          notifica(
+            movimenti.appenaFermi.length === 1
+              ? t('1 ordine fermo')
+              : t('{n} ordini fermi', { n: movimenti.appenaFermi.length }),
+            movimenti.appenaFermi.map((o) => o.nome).join(', '),
+          )
+      }
       // Acquisti riempiti: li preparo per la vendita e avviso
       controllaAcquisti(characterId, nuovi)
         .then(({ lista, nuovi: arrivati }) => {
@@ -174,6 +191,27 @@ export default function Ordini({
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coda.map((o) => `${o.id}:${o.prezzoConsigliato}`).join(',')])
+
+  // «Cosa fare adesso»: ordini fermi da ore (quelli superati ci sono già sopra)
+  useEffect(() => {
+    pubblica(
+      'fermi',
+      (ordini ?? [])
+        .filter((o) => eFermo(fermiDa.get(o.id)) && o.stato !== 'superato')
+        .map((o) => ({
+          id: `fermo-${o.id}`,
+          fonte: 'fermi' as const,
+          priorita: 2 as const,
+          icona: '⏸',
+          titolo: o.acquisto
+            ? t('Acquisto fermo {tempo}: {nome}', { tempo: testoFermo(fermiDa.get(o.id)!), nome: o.nome })
+            : t('Vendita ferma {tempo}: {nome}', { tempo: testoFermo(fermiDa.get(o.id)!), nome: o.nome }),
+          dettaglio: consiglioFermo(o),
+          valore: o.prezzo * o.rimanenti,
+          vai: { etichetta: t('Vedi l’ordine'), dove: { gruppo: 'ordini', schedaOrdini: 'ordini' } },
+        })),
+    )
+  }, [ordini, fermiDa])
 
   useEffect(() => {
     pubblica(
@@ -303,10 +341,10 @@ export default function Ordini({
             ))}
           </div>
           {filtro !== 'vendita' && (
-            <Lato acquisto ordini={ordini} adesso={adesso} onFatto={segnaFatto} />
+            <Lato acquisto ordini={ordini} adesso={adesso} fermiDa={fermiDa} onFatto={segnaFatto} />
           )}
           {filtro !== 'acquisto' && (
-            <Lato acquisto={false} ordini={ordini} adesso={adesso} onFatto={segnaFatto} />
+            <Lato acquisto={false} ordini={ordini} adesso={adesso} fermiDa={fermiDa} onFatto={segnaFatto} />
           )}
         </>
       )}
@@ -325,11 +363,13 @@ function Lato({
   acquisto,
   ordini,
   adesso,
+  fermiDa,
   onFatto,
 }: {
   acquisto: boolean
   ordini: OrdineAnalizzato[]
   adesso: number
+  fermiDa: Map<number, number>
   onFatto: (o: OrdineAnalizzato) => void
 }) {
   const lato = ordini.filter((o) => o.acquisto === acquisto)
@@ -360,7 +400,13 @@ function Lato({
           </p>
           <ul className="elenco">
             {lato.map((o) => (
-              <Ordine key={o.id} o={o} attesa={attesaRimasta(o.ultimaModifica, adesso)} onFatto={onFatto} />
+              <Ordine
+                key={o.id}
+                o={o}
+                attesa={attesaRimasta(o.ultimaModifica, adesso)}
+                fermo={fermiDa.get(o.id)}
+                onFatto={onFatto}
+              />
             ))}
           </ul>
         </>
@@ -476,10 +522,12 @@ function ProssimaAzione({
 function Ordine({
   o,
   attesa,
+  fermo,
   onFatto,
 }: {
   o: OrdineAnalizzato
   attesa: number
+  fermo: number | undefined
   onFatto: (o: OrdineAnalizzato) => void
 }) {
   const [messaggio, setMessaggio] = useState<string | null>(null)
@@ -529,6 +577,37 @@ function Ordine({
 
         <Riempimento o={o} />
 
+        {o.riempimentoGiorni !== null && o.rimanenti > 0 && (
+          <div className="piccolo tempo-riempimento">
+            ⏱{' '}
+            {o.acquisto
+              ? tx('Si riempie in {tempo}', { tempo: <b>{testoTempo(o.riempimentoGiorni)}</b> })
+              : tx('Si vende tutto in {tempo}', { tempo: <b>{testoTempo(o.riempimentoGiorni)}</b> })}
+            {o.venditeGiorno !== null && (
+              <span className="tenue">
+                {' '}
+                · {t('nella regione se ne vendono {n} al giorno', { n: formattaNumero(Math.round(o.venditeGiorno)) })}
+              </span>
+            )}
+            {o.davantiLontani > 0 && (
+              <div className="tenue">
+                {t('Conto anche {n} pezzi di compratori di altre stazioni: il loro raggio arriva fino a te e nel gioco comprano prima di te.', {
+                  n: formattaNumero(o.davantiLontani),
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {eFermo(fermo) && (
+          <div className="ordine-fermo" role="status">
+            <b>
+              ⏸ {t('Fermo {tempo}', { tempo: testoFermo(fermo!) })}
+            </b>{' '}
+            {consiglioFermo(o)}
+          </div>
+        )}
+
         {o.davanti > 0 && (
           <div className="piccolo negativo">
             ⚠{' '}
@@ -550,6 +629,10 @@ function Ordine({
           )}
         </div>
 
+        {o.prezzoSubito !== null && o.rimanenti > 0 && (o.acquisto ? o.prezzoSubito > o.prezzo : o.prezzoSubito < o.prezzo) && (
+          <Subito o={o} />
+        )}
+
         <div className="azioni">
           {o.prezzoConsigliato !== null && (
             <>
@@ -570,6 +653,32 @@ function Ordine({
         )}
       </div>
     </li>
+  )
+}
+
+/** Quanto costa (o quanto perdi) a fare subito invece di aspettare che l'ordine si riempia. */
+function Subito({ o }: { o: OrdineAnalizzato }) {
+  const p = o.prezzoSubito!
+  const differenza = Math.abs(p - o.prezzo) * o.rimanenti
+  return (
+    <details className="subito">
+      <summary className="piccolo">
+        ⚡ {o.acquisto ? t('Comprare subito invece di aspettare?') : t('Vendere subito invece di aspettare?')}
+      </summary>
+      <p className="piccolo">
+        {o.acquisto
+          ? tx('Il venditore più economico in stazione chiede {prezzo}. Comprando subito i {n} pezzi che ti mancano spendi {diff} in più rispetto al tuo ordine, ma non aspetti. Poi annulla il tuo ordine nel gioco: ti tornano gli ISK rimasti.', {
+              prezzo: <b>{formattaIsk(p)}</b>,
+              n: formattaNumero(o.rimanenti),
+              diff: <b className="negativo">{formattaIsk(differenza)}</b>,
+            })
+          : tx('Il compratore migliore in stazione paga {prezzo}. Vendendo subito i {n} pezzi che ti restano incassi {diff} in meno rispetto al tuo ordine (prima della tassa, che paghi in tutti e due i casi), ma non aspetti. Prima annulla il tuo ordine nel gioco per riavere la merce.', {
+              prezzo: <b>{formattaIsk(p)}</b>,
+              n: formattaNumero(o.rimanenti),
+              diff: <b className="negativo">{formattaIsk(differenza)}</b>,
+            })}
+      </p>
+    </details>
   )
 }
 

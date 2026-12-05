@@ -2455,3 +2455,79 @@ dd.modulo-totale {
     height: 32px;
   }
 }
+
+/* ---------- velocità degli ordini ---------- */
+.tempo-riempimento {
+  margin-top: 4px;
+}
+
+.ordine-fermo {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--isk);
+  background: rgba(242, 201, 76, 0.08);
+  border-radius: 6px;
+  font-size: 0.9rem;
+}
+
+details.subito {
+  margin-top: 6px;
+}
+
+details.subito summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: list-item;
+  padding-top: 12px;
+  color: var(--accento);
+}
+
+details.subito p {
+  margin: 4px 0 0;
+}
+
+.velocita-tabella {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  margin-top: 6px;
+}
+
+.velocita-tabella th,
+.velocita-tabella td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--bordo);
+}
+
+.velocita-tabella td.numero {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.occasione .ordine-corpo {
+  min-width: 0;
+}
+
+.scorri-lato {
+  overflow-x: auto;
+}
+
+@media (max-width: 600px) {
+  .velocita-tabella {
+    font-size: 0.8rem;
+  }
+  .velocita-tabella th,
+  .velocita-tabella td {
+    padding: 4px;
+  }
+}
+
+/* La lista non si allarga oltre lo schermo per colpa di una riga lunga */
+.occasioni ol.elenco {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.occasione .ordine-corpo {
+  grid-template-columns: minmax(0, 1fr);
+}

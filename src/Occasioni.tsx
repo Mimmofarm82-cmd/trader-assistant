@@ -20,6 +20,26 @@ import { mmss, useAdesso } from './lib/orologio'
 import { testoPerIlGioco } from './lib/prezzi'
 import { tasseDelPersonaggio, type Tasse } from './lib/tasse'
 import ModuloOrdine from './ModuloOrdine'
+import { giorniPerRiempire, testoTempo } from './lib/velocita'
+
+/**
+ * Giorni stimati per comprare e per rivendere la quantità consigliata. Conta anche il prezzo:
+ * se in pochi giorni qualcuno ha venduto basso come il tuo acquisto (o comprato alto come la
+ * tua vendita), l'ordine si riempie solo in quei giorni.
+ */
+function tempi(o: Occasione) {
+  const giorni = o.storia.length || 1
+  const giorniBuoniAcquisto = Math.max(0.05, o.storia.filter((g) => g.basso <= o.prezzoAcquisto).length / giorni)
+  const giorniBuoniVendita = Math.max(0.05, o.storia.filter((g) => g.alto >= o.prezzoVendita).length / giorni)
+  return {
+    compra: giorniPerRiempire(o.pezziAlGiorno, 0, o.volumeGiornaliero, o.quotaAcquisti * giorniBuoniAcquisto),
+    vendi: giorniPerRiempire(o.pezziAlGiorno, 0, o.volumeGiornaliero, (1 - o.quotaAcquisti) * giorniBuoniVendita),
+  }
+}
+const giro = (o: Occasione) => {
+  const x = tempi(o)
+  return x.compra + x.vendi
+}
 
 const percentuale = (n: number) =>
   new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(n)
@@ -104,8 +124,16 @@ export default function Occasioni({
     // Per il rendimento ignoro gli oggetti che renderebbero troppo poco in assoluto.
     const massimo = Math.max(0, ...elenco.map((x) => x.p.atteso))
     return elenco
-      .filter((x) => imp.obiettivo !== 'rendimento' || x.p.atteso >= massimo * RICERCA.minimoPerRendimento)
-      .sort((a, b) => valorePerObiettivo(b.p, imp.obiettivo) - valorePerObiettivo(a.p, imp.obiettivo))
+      .filter(
+        (x) =>
+          (imp.obiettivo !== 'rendimento' && imp.obiettivo !== 'velocita') ||
+          x.p.atteso >= massimo * RICERCA.minimoPerRendimento,
+      )
+      .sort((a, b) =>
+        imp.obiettivo === 'velocita'
+          ? giro(a.o) - giro(b.o)
+          : valorePerObiettivo(b.p, imp.obiettivo) - valorePerObiettivo(a.p, imp.obiettivo),
+      )
       .slice(0, RICERCA.quanti)
   }, [nonNascoste, escludiRischiose, imp.profilo, imp.obiettivo, esperienze])
   const visibili = occasioni ? valutate : undefined
@@ -415,6 +443,60 @@ export default function Occasioni({
   )
 }
 
+/** Tre modi di fare lo stesso affare: con due ordini, comprando subito o vendendo subito. */
+function OrdineOSubito({ o, tasse }: { o: Occasione; tasse: Tasse }) {
+  const x = tempi(o)
+  const modi = [
+    {
+      nome: t('Ordine di acquisto + ordine di vendita'),
+      perPezzo: o.guadagnoUnitario,
+      tempo: x.compra + x.vendi,
+    },
+    {
+      nome: t('Compri subito + ordine di vendita'),
+      perPezzo: o.prezzoVendita * (1 - tasse.broker - tasse.vendita) - o.prezzoSubitoAcquisto,
+      tempo: x.vendi,
+    },
+    {
+      nome: t('Ordine di acquisto + vendi subito'),
+      perPezzo: o.prezzoSubitoVendita * (1 - tasse.vendita) - o.prezzoAcquisto * (1 + tasse.broker),
+      tempo: x.compra,
+    },
+  ]
+  return (
+    <details className="subito">
+      <summary className="piccolo">⚡ {t('Con ordine o subito? Confronta guadagno e tempo')}</summary>
+      <div className="scorri-lato">
+        <table className="velocita-tabella">
+          <thead>
+            <tr>
+              <th scope="col">{t('Come')}</th>
+              <th scope="col">{t('Guadagno per pezzo')}</th>
+              <th scope="col">{t('Per {n} pezzi', { n: formattaNumero(o.pezziAlGiorno) })}</th>
+              <th scope="col">{t('Tempo')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {modi.map((m) => (
+              <tr key={m.nome}>
+                <th scope="row">{m.nome}</th>
+                <td className={`numero ${m.perPezzo < 0 ? 'negativo' : 'positivo'}`}>{formattaIsk(m.perPezzo)}</td>
+                <td className={`numero ${m.perPezzo < 0 ? 'negativo' : 'positivo'}`}>
+                  {formattaIsk(m.perPezzo * o.pezziAlGiorno)}
+                </td>
+                <td>{testoTempo(m.tempo)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="tenue piccolo">
+        {t('Comprare o vendere subito non paga la commissione del broker su quel lato, ma prendi il prezzo peggiore. Nello station trading di solito mangia quasi tutto il margine: conviene solo se il margine è largo o se ti serve liberare ISK.')}
+      </p>
+    </details>
+  )
+}
+
 /** Interruttore e soglia per l'avviso delle nuove occasioni */
 function AvvisoOccasioni() {
   const imp = useImpostazioni()
@@ -534,6 +616,11 @@ function Scheda({
             <span className="tenue piccolo">{t('al giorno sul capitale investito')}</span>
           </div>
         )}
+        {obiettivo === 'velocita' && (
+          <div className="metrica">
+            {testoTempo(giro(o))} <span className="tenue piccolo">{t('per comprare e rivendere tutto')}</span>
+          </div>
+        )}
         {obiettivo === 'pocoLavoro' && (
           <div className="metrica">
             {formattaIsk(p.perIntervento)}{' '}
@@ -594,6 +681,13 @@ function Scheda({
             })}
           </span>
         </div>
+        <div className="ordine-riga dati piccolo">
+          <span>
+            ⏱ {tx('Compri in {tempo}', { tempo: <b>{testoTempo(tempi(o).compra)}</b> })}
+          </span>
+          <span>{tx('rivendi in {tempo}', { tempo: <b>{testoTempo(tempi(o).vendi)}</b> })}</span>
+        </div>
+        {tasse && <OrdineOSubito o={o} tasse={tasse} />}
         <p className="piccolo tenue fonte-prezzi">
           {o.prezzi.fonte === 'ccp'
             ? '🟢 ' +
