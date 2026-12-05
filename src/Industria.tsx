@@ -88,7 +88,7 @@ export default function Industria({ characterId, saldo }: { characterId: number;
         <Classifica b={b} saldo={saldo} />
       ) : b.imp.schedaIndustria === 'minerale' ? (
         <Minerale skill={b.skill} />
-      ) : b.imp.schedaIndustria === 'lavori' || b.imp.schedaIndustria === 'mining' ? null : (
+      ) : ['lavori', 'mining', 'cosafarne'].includes(b.imp.schedaIndustria) ? null : (
         <Calcolatore b={b} />
       )}
     </section>

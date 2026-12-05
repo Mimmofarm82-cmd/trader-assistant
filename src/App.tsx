@@ -25,6 +25,7 @@ import Trasporto from './Trasporto'
 import Industria from './Industria'
 import Calcolatore from './Calcolatore'
 import Contratti from './Contratti'
+import CosaFarne from './CosaFarne'
 import Guida from './Guida'
 import Lavori from './Lavori'
 import Mining from './Mining'
@@ -286,6 +287,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
             { id: 'calcolatore', etichetta: t('Calcolatore') },
             { id: 'minerale', etichetta: t('Minerale') },
             { id: 'mining', etichetta: t('Il mio mining') },
+            { id: 'cosafarne', etichetta: t('Cosa farne') },
             { id: 'lavori', etichetta: t('Lavori in corso') },
           ]}
           attiva={imp.schedaIndustria}
@@ -339,6 +341,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
       <Lavori characterId={sessione.characterId} attiva={gruppo === 'industria' && imp.schedaIndustria === 'lavori'} />
       <PromemoriaOrari />
       {gruppo === 'industria' && imp.schedaIndustria === 'mining' && <Mining characterId={sessione.characterId} />}
+      {gruppo === 'industria' && imp.schedaIndustria === 'cosafarne' && <CosaFarne characterId={sessione.characterId} />}
       <div hidden={gruppo !== 'ordini'}>
         <Ordini characterId={sessione.characterId} attiva={gruppo === 'ordini'} onDaFare={setDaFare} />
       </div>
