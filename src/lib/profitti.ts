@@ -56,6 +56,9 @@ function leggi<T>(chiave: string): T[] {
   }
 }
 
+/** Le transazioni salvate in questo browser, senza chiedere niente a CCP. */
+export const transazioniSalvate = () => leggi<Transazione>(CHIAVE_T)
+
 function unisci<T>(chiave: string, nuove: T[], id: (x: T) => number, data: (x: T) => string): T[] {
   const tutte = new Map<number, T>()
   leggi<T>(chiave).forEach((x) => tutte.set(id(x), x))
