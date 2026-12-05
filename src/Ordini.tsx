@@ -7,7 +7,7 @@ import { locale, t, tx } from './lib/lingua'
 import { apriNelGioco, testoFinestraInviata, caricaOrdini, type OrdineAnalizzato, type StatoOrdine } from './lib/mercato'
 import { attesaRimasta, leggiModifiche, registraModifica } from './lib/modifiche'
 import { pubblica } from './lib/daFare'
-import { controllaAcquisti, leggiDaRivendere, segnaRivenduto, type DaRivendere } from './lib/rivendere'
+import { controllaAcquisti, segnaRivenduto, useAcquisti } from './lib/rivendere'
 import { mmss, useAdesso } from './lib/orologio'
 import { testoPerIlGioco } from './lib/prezzi'
 import { aggiornaMovimenti, consiglioFermo, eFermo, testoFermo } from './lib/ordiniFermi'
@@ -52,7 +52,7 @@ export default function Ordini({
   const adesso = useAdesso()
 
   const giaSegnalati = useRef<Set<number> | null>(null)
-  const [daRivendere, setDaRivendere] = useState<DaRivendere[]>(leggiDaRivendere)
+  const { daRivendere } = useAcquisti() // si aggiorna da solo a ogni controllo
 
   const ultimoControllo = useRef(0)
   const aggiorna = useCallback(async () => {
@@ -92,8 +92,7 @@ export default function Ordini({
       }
       // Acquisti riempiti: li preparo per la vendita e avviso
       controllaAcquisti(characterId, nuovi)
-        .then(({ lista, nuovi: arrivati }) => {
-          setDaRivendere(lista)
+        .then(({ nuovi: arrivati }) => {
           if (!arrivati.length) return
           const imp = leggiImpostazioni()
           if (imp.avvisoSonoro) suonaAvviso()
@@ -241,7 +240,7 @@ export default function Ordini({
               }),
         valore: (x.prezzoVendita ?? x.prezzoAcquisto) * x.pezzi,
         apri: x.prezzoVendita !== null ? { typeId: x.typeId, prezzo: x.prezzoVendita, quantita: x.pezzi } : undefined,
-        fatto: () => setDaRivendere(segnaRivenduto(x.id)),
+        fatto: () => segnaRivenduto(x.id),
       })),
     )
   }, [daRivendere])

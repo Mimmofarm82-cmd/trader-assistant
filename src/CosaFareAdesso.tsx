@@ -2,39 +2,12 @@ import { useState } from 'react'
 import { useCoseDaFare, type Cosa } from './lib/daFare'
 import { cambiaImpostazioni } from './lib/impostazioni'
 import { t } from './lib/lingua'
-import { apriNelGioco, testoFinestraInviata } from './lib/mercato'
-import { testoPerIlGioco } from './lib/prezzi'
+import { apriECopia, copiaQuantita } from './lib/copia'
 
 const PRIORITA: Record<Cosa['priorita'], () => string> = {
   1: () => t('Adesso'),
   2: () => t('Oggi'),
   3: () => t('Quando puoi'),
-}
-
-/** Apre il mercato dell'oggetto nel gioco e copia il prezzo: a te resta incollarlo e confermare. */
-async function apriECopia(typeId: number, prezzo: number): Promise<string> {
-  let copiato = true
-  try {
-    await navigator.clipboard.writeText(testoPerIlGioco(prezzo))
-  } catch {
-    copiato = false
-  }
-  let finestra = testoFinestraInviata()
-  try {
-    await apriNelGioco(typeId)
-  } catch (e) {
-    finestra = (e as Error).message
-  }
-  return `${copiato ? t('Prezzo copiato: incollalo con Ctrl+V.') : t('Non riesco a copiare: scrivi il prezzo a mano.')} ${finestra}`
-}
-
-async function copiaQuantita(n: number): Promise<string> {
-  try {
-    await navigator.clipboard.writeText(String(n))
-    return t('Quantità copiata: incollala nel campo Quantity con Ctrl+V')
-  } catch {
-    return t('Non riesco a copiare: scrivi la quantità a mano')
-  }
 }
 
 /**

@@ -15,6 +15,8 @@ import { cambiaLingua, lingua, LINGUE, locale, t, tx, type Lingua } from './lib/
 import Bentornato from './Bentornato'
 import Occasioni from './Occasioni'
 import Ordini from './Ordini'
+import Acquisti from './Acquisti'
+import { useAcquisti } from './lib/rivendere'
 import StatisticheMercato from './StatisticheMercato'
 import Profilo from './Profilo'
 import Magazzino from './Magazzino'
@@ -227,6 +229,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
   const gruppo = imp.gruppo
   const gruppoAttivo = GRUPPI.find((g) => g.id === gruppo)
   const urgenti = useCoseDaFare().filter((c) => c.priorita === 1).length
+  const nuoviAcquisti = useAcquisti().nuovi // ordini di acquisto riempiti che non hai ancora visto
   const schedaAttiva: Record<string, string> = {
     commercio: imp.schedaCommercio,
     ordini: imp.schedaOrdini,
@@ -334,6 +337,11 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
           etichetta={t('I miei ordini')}
           voci={[
             { id: 'ordini', icona: '📋', etichetta: t('Ordini') },
+            {
+              id: 'acquisti',
+              icona: '📥',
+              etichetta: nuoviAcquisti ? `${t('Acquisti')} (${nuoviAcquisti})` : t('Acquisti'),
+            },
             { id: 'contratti', icona: '📜', etichetta: t('Contratti') },
           ]}
           attiva={imp.schedaOrdini}
@@ -414,6 +422,9 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
           onDaFare={setDaFare}
         />
       </div>
+      {gruppo === 'ordini' && imp.schedaOrdini === 'acquisti' && (
+        <Acquisti characterId={sessione.characterId} attiva={gruppo === 'ordini' && imp.schedaOrdini === 'acquisti'} />
+      )}
       {gruppo === 'ordini' && imp.schedaOrdini === 'contratti' && <Contratti characterId={sessione.characterId} />}
       <div hidden={gruppo !== 'industria'}>
         <Industria characterId={sessione.characterId} saldo={saldo} />

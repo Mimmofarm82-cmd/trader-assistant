@@ -11,6 +11,7 @@ export interface Transazione {
   quantity: number
   unit_price: number
   is_buy: boolean
+  location_id?: number
 }
 
 export interface VoceRegistro {

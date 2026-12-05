@@ -4,6 +4,7 @@
 // Come lo capisce: a ogni controllo degli ordini salva quanti pezzi mancano a ogni acquisto.
 // Se al controllo dopo ne mancano meno, la differenza è arrivata nel tuo hangar.
 // Se l'ordine è sparito prima di scadere, guarda lo storico degli ordini: annullato o riempito.
+import { useEffect, useState } from 'react'
 import { AUTOMAZIONE } from '../config'
 import { esiGet } from './esi'
 import { migliorVenditaAltrui, type OrdineAnalizzato } from './mercato'
@@ -41,8 +42,26 @@ interface StoricoEsi {
   is_buy_order?: boolean
 }
 
+/** Un ordine di acquisto che si è riempito (del tutto o in parte) fra due controlli. */
+export interface Riempimento {
+  quando: number
+  ordineId: string
+  typeId: number
+  nome: string
+  pezzi: number
+  prezzo: number
+  luogo: string
+  completo: boolean // l'ordine è finito: non manca più niente
+}
+
 const CHIAVE_FOTO = 'ta.acquisti-aperti'
 const CHIAVE_LISTA = 'ta.da-rivendere'
+const CHIAVE_RIEMPITI = 'ta.riempimenti'
+const CHIAVE_VISTI = 'ta.riempimenti-visti'
+const RIEMPITI_GIORNI = 30
+
+const ascoltatori = new Set<() => void>()
+const avvisaTutti = () => ascoltatori.forEach((f) => f())
 
 function leggi<T>(chiave: string, vuoto: T): T {
   try {
@@ -61,12 +80,41 @@ function scrivi(chiave: string, v: unknown): void {
 }
 
 export const leggiDaRivendere = () => leggi<DaRivendere[]>(CHIAVE_LISTA, [])
+export const leggiRiempimenti = () => leggi<Riempimento[]>(CHIAVE_RIEMPITI, [])
+/** Fino a quando hai già visto i riempimenti (millisecondi). */
+export const vistiFinoA = () => leggi<number>(CHIAVE_VISTI, 0)
+
+/** Hai aperto la scheda «Acquisti»: i riempimenti di adesso non sono più nuovi. */
+export function segnaVistiRiempimenti(): void {
+  scrivi(CHIAVE_VISTI, Date.now())
+  avvisaTutti()
+}
 
 /** «L'ho messo in vendita»: toglie l'oggetto dalla lista. */
 export function segnaRivenduto(id: string): DaRivendere[] {
   const lista = leggiDaRivendere().filter((x) => x.id !== id)
   scrivi(CHIAVE_LISTA, lista)
+  avvisaTutti()
   return lista
+}
+
+/** Acquisti da rivendere, riempimenti e quanti sono nuovi: si aggiornano da soli a ogni controllo. */
+export function useAcquisti() {
+  const leggiTutto = () => {
+    const visti = vistiFinoA()
+    const riempimenti = leggiRiempimenti()
+    return { daRivendere: leggiDaRivendere(), riempimenti, nuovi: riempimenti.filter((r) => r.quando > visti).length }
+  }
+  const [v, setV] = useState(leggiTutto)
+  useEffect(() => {
+    const f = () => setV(leggiTutto())
+    ascoltatori.add(f)
+    f()
+    return () => {
+      ascoltatori.delete(f)
+    }
+  }, [])
+  return v
 }
 
 /**
@@ -95,13 +143,13 @@ export async function controllaAcquisti(
   })
 
   // Pezzi arrivati per ogni ordine
-  const arrivati: { f: Foto; pezzi: number }[] = []
+  const arrivati: { id: string; f: Foto; pezzi: number; completo: boolean }[] = []
   if (prima) {
     const spariti: [string, Foto][] = []
     for (const [id, f] of Object.entries(prima)) {
       const ora = foto[id]
       if (ora) {
-        if (ora.rimanenti < f.rimanenti) arrivati.push({ f, pezzi: f.rimanenti - ora.rimanenti })
+        if (ora.rimanenti < f.rimanenti) arrivati.push({ id, f, pezzi: f.rimanenti - ora.rimanenti, completo: false })
       } else if (f.scadenza > adesso) spariti.push([id, f])
     }
     if (spariti.length) {
@@ -114,11 +162,29 @@ export async function controllaAcquisti(
       for (const [id, f] of spariti) {
         const h = storico.find((x) => String(x.order_id) === id)
         const pezzi = h ? f.rimanenti - h.volume_remain : f.rimanenti
-        if (pezzi > 0) arrivati.push({ f, pezzi })
+        if (pezzi > 0) arrivati.push({ id, f, pezzi, completo: !h || h.volume_remain === 0 })
       }
     }
   }
   scrivi(CHIAVE_FOTO, foto)
+
+  // Registro dei riempimenti, per la scheda «Acquisti» (ultimi 30 giorni)
+  if (arrivati.length) {
+    const nuoviRiempimenti: Riempimento[] = arrivati.map(({ id, f, pezzi, completo }) => ({
+      quando: adesso,
+      ordineId: id,
+      typeId: f.typeId,
+      nome: f.nome,
+      pezzi,
+      prezzo: f.prezzo,
+      luogo: f.luogo,
+      completo,
+    }))
+    scrivi(
+      CHIAVE_RIEMPITI,
+      [...nuoviRiempimenti, ...leggiRiempimenti()].filter((r) => adesso - r.quando < RIEMPITI_GIORNI * 86_400_000).slice(0, 500),
+    )
+  }
 
   // Unisco agli acquisti già da rivendere (stesso oggetto nello stesso luogo)
   const vendite = ordini.filter((o) => !o.acquisto)
@@ -174,5 +240,6 @@ export async function controllaAcquisti(
     }),
   )
   scrivi(CHIAVE_LISTA, lista)
+  avvisaTutti()
   return { lista, nuovi }
 }

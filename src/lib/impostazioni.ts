@@ -27,7 +27,7 @@ export interface Impostazioni {
   // Schede: il programma riapre dove eri rimasto
   gruppo: Gruppo
   schedaCommercio: 'stazione' | 'trasporto' | 'preferiti' | 'calcolatore'
-  schedaOrdini: 'ordini' | 'contratti'
+  schedaOrdini: 'ordini' | 'acquisti' | 'contratti'
   filtroOrdini: 'tutti' | 'acquisto' | 'vendita' // «I tuoi ordini»: quali mostrare
   schedaRisultati: 'profitti' | 'statistiche' | 'traguardi'
   schedaIndustria: 'classifica' | 'calcolatore' | 'lavori'
