@@ -1792,4 +1792,5 @@ export const INGLESE: Record<string, string> = {
   "Ordini di mercato liberi: {liberi}/{massimi}.": "Free market orders: {liberi}/{massimi}.",
   "Non hai ordini di mercato liberi ({liberi}/{massimi}): chiudine uno o allena Trade, Retail, Wholesale, Tycoon.": "You have no free market orders ({liberi}/{massimi}): close one or train Trade, Retail, Wholesale, Tycoon.",
   "Leggo le tue tasse dalle skill…": "Reading your taxes from your skills…",
+  "CCP aggiorna l’elenco dei tuoi ordini ogni 20 minuti: questo è delle {dati}. Un ordine messo o chiuso dopo compare verso le {prossimi}; prezzi e concorrenti invece si aggiornano ogni 5 minuti.": "CCP updates the list of your orders every 20 minutes: this one is from {dati}. An order placed or closed after that shows up around {prossimi}; prices and competitors update every 5 minutes.",
 }

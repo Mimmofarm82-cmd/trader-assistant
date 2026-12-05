@@ -22,9 +22,18 @@ async function controlla(r: Response, percorso: string) {
   }
 }
 
+// Quando CCP ha preparato i dati e quando ne avrà di nuovi (per esempio i tuoi ordini: ogni 20 minuti)
+const orari = new Map<string, { dati: Date; prossimi: Date }>()
+
+/** Ora dei dati di CCP per un percorso già letto, e ora dei prossimi. */
+export const orariEsi = (percorso: string) => orari.get(percorso) ?? null
+
 export async function esiGet<T>(percorso: string, conLogin = false): Promise<T> {
   const r = await fetch(BASE + percorso, { headers: await intestazioni(conLogin) })
   await controlla(r, percorso)
+  const dati = Date.parse(r.headers.get('Last-Modified') ?? '')
+  const prossimi = Date.parse(r.headers.get('Expires') ?? '')
+  if (dati && prossimi) orari.set(percorso, { dati: new Date(dati), prossimi: new Date(prossimi) })
   return r.json()
 }
 

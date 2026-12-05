@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { notifica, suonaAvviso } from './lib/avvisi'
 import { cambiaImpostazioni, leggiImpostazioni, useImpostazioni, type Impostazioni } from './lib/impostazioni'
 import { pubblicaOrdini, riassunto, segnaControllo } from './lib/mieiOrdini'
-import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
+import { formattaIsk, formattaNumero, iconaOggetto, orariEsi } from './lib/esi'
 import { locale, t, tx } from './lib/lingua'
 import { apriNelGioco, testoFinestraInviata, caricaOrdini, type OrdineAnalizzato, type StatoOrdine } from './lib/mercato'
 import { attesaRimasta, leggiModifiche, registraModifica } from './lib/modifiche'
@@ -245,6 +245,9 @@ export default function Ordini({
     )
   }, [daRivendere])
 
+  // aggiornato cambia a ogni controllo: rileggo l'ora dei dati di CCP
+  const orariCcp = aggiornato ? orariEsi(`/characters/${characterId}/orders`) : null
+
   const inVendita = ordini?.filter((o) => !o.acquisto).reduce((s, o) => s + o.prezzo * o.rimanenti, 0) ?? 0
   const inAcquisto = ordini?.filter((o) => o.acquisto).reduce((s, o) => s + o.prezzo * o.rimanenti, 0) ?? 0
 
@@ -278,6 +281,18 @@ export default function Ordini({
           t('Carico gli ordini…')
         )}
       </p>
+
+      {orariCcp && (
+        <p className="tenue piccolo">
+          {t(
+            'CCP aggiorna l’elenco dei tuoi ordini ogni 20 minuti: questo è delle {dati}. Un ordine messo o chiuso dopo compare verso le {prossimi}; prezzi e concorrenti invece si aggiornano ogni 5 minuti.',
+            {
+              dati: orariCcp.dati.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }),
+              prossimi: orariCcp.prossimi.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }),
+            },
+          )}
+        </p>
+      )}
 
       {errore && (
         <div className="errore" role="alert">
