@@ -77,6 +77,31 @@ type RispostaFuzzwork = Record<string, { buy: LatoFuzzwork; sell: LatoFuzzwork }
 
 export type Avanzamento = (testo: string) => void
 
+/** Filtri scelti da te nella ricerca delle occasioni (null = nessun limite). */
+export interface FiltriRicerca {
+  categoria: string | null // ramo principale del mercato, nome inglese di CCP (es. «Ammunition & Charges»)
+  prezzoMin: number | null // prezzo d'acquisto per pezzo, ISK
+  prezzoMax: number | null
+  margineMin: number | null // frazione: 0,1 = 10%
+  pezziGiornoMin: number | null // pezzi venduti al giorno nella regione
+  tipi: number[] | null // ricerca per nome: solo questi oggetti, anche se non convengono
+}
+
+export const NESSUN_FILTRO: FiltriRicerca = {
+  categoria: null,
+  prezzoMin: null,
+  prezzoMax: null,
+  margineMin: null,
+  pezziGiornoMin: null,
+  tipi: null,
+}
+
+/** Ramo principale del mercato di un oggetto (es. «Ships»), o null se non è sul mercato. */
+async function categoriaDi(typeId: number): Promise<string | null> {
+  const info = await infoOggetto(typeId)
+  return info.market_group_id ? ((await percorsoGruppo(info.market_group_id))[0] ?? null) : null
+}
+
 const cache = new Map<string, { quando: number; dati: Occasione[] }>()
 const DIECI_MINUTI = 10 * 60_000
 
@@ -86,8 +111,12 @@ export async function cercaOccasioni(
   tasse: Tasse,
   avanza: Avanzamento,
   forza = false,
+  filtri: FiltriRicerca = NESSUN_FILTRO,
 ): Promise<Occasione[]> {
-  const chiave = `${hub.stazione}:${budget}:${tasse.vendita}:${tasse.broker}`
+  const chiave = `${hub.stazione}:${budget}:${tasse.vendita}:${tasse.broker}:${JSON.stringify(filtri)}`
+  // Cercato per nome: lo mostro anche se non passa i controlli, così vedi perché conviene o no
+  const perNome = filtri.tipi ? new Set(filtri.tipi) : null
+  const margineMinimo = Math.max(RICERCA.margineMinimo, filtri.margineMin ?? 0)
   const c = cache.get(chiave)
   if (!forza && c && Date.now() - c.quando < DIECI_MINUTI) return c.dati
 
@@ -113,19 +142,24 @@ export async function cercaOccasioni(
   // 3. Primo filtro: margine netto e budget
   const costoAcquisto = 1 + tasse.broker
   const ricavoVendita = 1 - tasse.broker - tasse.vendita
-  const candidati = Object.entries(prezzi)
+  const tuttiCandidati = Object.entries(prezzi)
     .map(([id, p]) => {
       const maxAcq = Number(p.buy.max)
       const minVen = Number(p.sell.min)
+      if (perNome && !perNome.has(Number(id))) return null
       if (!(maxAcq > 0 && minVen > 0)) return null
-      if (Number(p.buy.orderCount) < RICERCA.ordiniMinimiPerLato) return null
-      if (Number(p.sell.orderCount) < RICERCA.ordiniMinimiPerLato) return null
       const acquisto = prezzoSopra(maxAcq)
       const vendita = prezzoSotto(minVen)
-      if (acquisto > budget || vendita <= acquisto) return null
       const guadagno = vendita * ricavoVendita - acquisto * costoAcquisto
       const margine = guadagno / (acquisto * costoAcquisto)
-      if (margine < RICERCA.margineMinimo || margine > RICERCA.margineMassimo) return null
+      if (!perNome) {
+        if (Number(p.buy.orderCount) < RICERCA.ordiniMinimiPerLato) return null
+        if (Number(p.sell.orderCount) < RICERCA.ordiniMinimiPerLato) return null
+        if (acquisto > budget || vendita <= acquisto) return null
+        if (margine < margineMinimo || margine > RICERCA.margineMassimo) return null
+        if (filtri.prezzoMin !== null && acquisto < filtri.prezzoMin) return null
+        if (filtri.prezzoMax !== null && acquisto > filtri.prezzoMax) return null
+      }
       // Stima grezza prima di guardare le vendite reali
       const pezzi = Math.min(budget / acquisto, Number(p.sell.volume) * RICERCA.quotaMercato)
       return {
@@ -144,7 +178,25 @@ export async function cercaOccasioni(
     })
     .filter((x) => x !== null)
     .sort((a, b) => b.stima - a.stima)
-    .slice(0, RICERCA.candidatiDaVerificare)
+
+  // Categoria scelta: tengo i migliori di quella categoria (le categorie si leggono una volta sola)
+  let candidati = tuttiCandidati.slice(0, RICERCA.candidatiDaVerificare)
+  if (filtri.categoria && !perNome) {
+    candidati = []
+    for (let i = 0; i < tuttiCandidati.length && candidati.length < RICERCA.candidatiDaVerificare; i += 24) {
+      const blocco = tuttiCandidati.slice(i, i + 24)
+      const categorie = await Promise.all(blocco.map((k) => categoriaDi(k.typeId).catch(() => null)))
+      blocco.forEach((k, j) => categorie[j] === filtri.categoria && candidati.push(k))
+      avanza(
+        '2/5 · ' +
+          t('Cerco gli oggetti della categoria: {fatti}/{totale} controllati, {trovati} trovati', {
+            fatti: Math.min(i + 24, tuttiCandidati.length),
+            totale: tuttiCandidati.length,
+            trovati: candidati.length,
+          }),
+      )
+    }
+  }
 
   // 4. Storico vendite reali (ultimi 30 giorni) per i candidati
   let controllati = 0
@@ -167,8 +219,12 @@ export async function cercaOccasioni(
         ultimi30.reduce((s, g) => s + g.volume, 0) / 30,
         ultimi7.reduce((s, g) => s + g.volume, 0) / 7,
       )
-      if (costante && vecchio && volume >= RICERCA.volumeMinimoGiornaliero) {
-        const pezzi = Math.floor(Math.min(volume * RICERCA.quotaMercato, budget / k.acquisto))
+      const volumeMinimo = Math.max(RICERCA.volumeMinimoGiornaliero, filtri.pezziGiornoMin ?? 0)
+      if (perNome || (costante && vecchio && volume >= volumeMinimo)) {
+        const pezzi = Math.max(
+          perNome ? 1 : 0,
+          Math.floor(Math.min(volume * RICERCA.quotaMercato, budget / k.acquisto)),
+        )
         if (pezzi >= 1) {
           const giorni = ultimi30.map((g) => ({
             data: g.date,
@@ -264,9 +320,18 @@ export async function cercaOccasioni(
         const vendita = prezzoSotto(vivo.migliorVendita)
         const guadagno = vendita * ricavoVendita - acquisto * costoAcquisto
         const margine = guadagno / (acquisto * costoAcquisto)
-        const pezzi = Math.floor(Math.min(o.volumeGiornaliero * RICERCA.quotaMercato, budget / acquisto))
-        // Con i prezzi di adesso l'affare non c'è più: lo tolgo
-        if (vendita <= acquisto || margine < RICERCA.margineMinimo || margine > RICERCA.margineMassimo || pezzi < 1) {
+        const pezzi = Math.max(
+          perNome ? 1 : 0,
+          Math.floor(Math.min(o.volumeGiornaliero * RICERCA.quotaMercato, budget / acquisto)),
+        )
+        // Con i prezzi di adesso l'affare non c'è più: lo tolgo (se non l'hai cercato per nome)
+        const fuoriPrezzo =
+          (filtri.prezzoMin !== null && acquisto < filtri.prezzoMin) ||
+          (filtri.prezzoMax !== null && acquisto > filtri.prezzoMax)
+        if (
+          !perNome &&
+          (vendita <= acquisto || margine < margineMinimo || margine > RICERCA.margineMassimo || pezzi < 1 || fuoriPrezzo)
+        ) {
           scartati.add(o)
           return
         }

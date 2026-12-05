@@ -2761,3 +2761,21 @@ details.subito p {
   margin: 4px 0 8px;
   padding-left: 18px;
 }
+
+/* ---------- filtri delle occasioni ---------- */
+.filtri-occasioni > summary {
+  cursor: pointer;
+  font-weight: 700;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.filtri-occasioni .filtri {
+  margin-top: 10px;
+}
+
+.filtri-occasioni .fo-largo {
+  flex-basis: 100%;
+}

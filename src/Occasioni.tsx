@@ -7,12 +7,13 @@ import { pubblica, pubblicaOccasioni, type Cosa } from './lib/daFare'
 import { calcolaPunteggio, valorePerObiettivo, type Punteggio } from './lib/punteggio'
 import Divisione from './Divisione'
 import Grafico from './Grafico'
-import { formattaBreve, formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
+import { esiPost, formattaBreve, formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { esperienzaPerOggetto, type Esperienza } from './lib/esperienza'
 import { transazioniSalvate } from './lib/profitti'
 import { locale, t, tx } from './lib/lingua'
 import { apriNelGioco, testoFinestraInviata } from './lib/mercato'
-import { cercaOccasioni, type Occasione } from './lib/occasioni'
+import { cercaOccasioni, type FiltriRicerca, type Occasione } from './lib/occasioni'
+import FiltriOccasioni, { FILTRI_VUOTI, filtriAttivi, leggiFiltri } from './FiltriOccasioni'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { leggiNascosti, salvaNascosti } from './lib/nascosti'
 import { aggiungiPreferito, togliPreferito, usePreferiti } from './lib/preferiti'
@@ -104,6 +105,14 @@ export default function Occasioni({
     salvaNascosti([])
   }
   const [escludiRischiose, setEscludiRischiose] = useState(true)
+  // Filtri: salvati come li hai scritti; il nome serve una volta e non si salva
+  const testiFiltri = { ...FILTRI_VUOTI, ...imp.filtriOccasioni }
+  const [nome, setNome] = useState('')
+  const [erroreNome, setErroreNome] = useState<string | null>(null)
+  const [sbagliati, setSbagliati] = useState<ReturnType<typeof leggiFiltri>['sbagliati']>([])
+  const [perNome, setPerNome] = useState(false) // l'ultima ricerca era per nome
+  const compraMax = testiFiltri.compraMax === '' ? Infinity : Number(testiFiltri.compraMax)
+  const vendiMax = testiFiltri.vendiMax === '' ? Infinity : Number(testiFiltri.vendiMax)
   const nonNascoste = useMemo(
     () => occasioni?.filter((o) => !nascosti.includes(o.typeId)),
     [occasioni, nascosti],
@@ -119,13 +128,19 @@ export default function Occasioni({
   // Algoritmo di scelta: punteggio secondo lo stile, ordine secondo l'obiettivo.
   const valutate = useMemo(() => {
     const elenco = (nonNascoste ?? [])
-      .filter((o) => !escludiRischiose || o.rischio !== 'alto')
+      .filter((o) => perNome || !escludiRischiose || o.rischio !== 'alto')
+      .filter((o) => {
+        if (perNome) return true
+        const x = tempi(o)
+        return x.compra <= compraMax && x.vendi <= vendiMax
+      })
       .map((o) => ({ o, p: calcolaPunteggio(o.misure, imp.profilo, esperienze.get(o.typeId)) }))
     // Per il rendimento ignoro gli oggetti che renderebbero troppo poco in assoluto.
     const massimo = Math.max(0, ...elenco.map((x) => x.p.atteso))
     return elenco
       .filter(
         (x) =>
+          perNome ||
           (imp.obiettivo !== 'rendimento' && imp.obiettivo !== 'velocita') ||
           x.p.atteso >= massimo * RICERCA.minimoPerRendimento,
       )
@@ -135,7 +150,7 @@ export default function Occasioni({
           : valorePerObiettivo(b.p, imp.obiettivo) - valorePerObiettivo(a.p, imp.obiettivo),
       )
       .slice(0, RICERCA.quanti)
-  }, [nonNascoste, escludiRischiose, imp.profilo, imp.obiettivo, esperienze])
+  }, [nonNascoste, escludiRischiose, imp.profilo, imp.obiettivo, esperienze, perNome, compraMax, vendiMax])
   const visibili = occasioni ? valutate : undefined
 
   // Le ultime occasioni servono anche a «Cosa fare adesso» (reinvestire gli ISK liberi)
@@ -205,6 +220,29 @@ export default function Occasioni({
       document.getElementById('budget')?.focus()
       return
     }
+    const { filtri: daTesti, sbagliati: male } = leggiFiltri(testiFiltri)
+    setSbagliati(male)
+    if (male.length) {
+      setErrore(t('Correggi i filtri segnati in rosso.'))
+      return
+    }
+    let filtri: FiltriRicerca = daTesti
+    setErrore(null)
+    setErroreNome(null)
+    if (nome.trim()) {
+      try {
+        const r = await esiPost<{ inventory_types?: { id: number; name: string }[] }>('/universe/ids', [nome.trim()])
+        const tipi = r?.inventory_types ?? []
+        if (!tipi.length) {
+          setErroreNome(t('Non trovo «{nome}»: scrivi il nome esatto in inglese, come nel gioco.', { nome: nome.trim() }))
+          return
+        }
+        filtri = { ...filtri, tipi: tipi.map((x) => x.id) }
+      } catch (e) {
+        setErrore((e as Error).message)
+        return
+      }
+    }
     setErrore(null)
     setErroreBudget(false)
     // Nell'aggiornamento automatico la lista vecchia resta visibile finché arriva la nuova.
@@ -212,8 +250,9 @@ export default function Occasioni({
     setAvanzamento(t('Avvio la ricerca…'))
     try {
       // Sempre dati freschi: sia il clic sia l'aggiornamento automatico rifanno la ricerca.
-      const r = await cercaOccasioni(HUB[hubIndice], budget, tasse, setAvanzamento, true)
+      const r = await cercaOccasioni(HUB[hubIndice], budget, tasse, setAvanzamento, true, filtri)
       setOccasioni(r)
+      setPerNome(!!filtri.tipi)
     } catch (e) {
       setErrore((e as Error).message)
     } finally {
@@ -275,6 +314,21 @@ export default function Occasioni({
           {avanzamento ? t('Cerco…') : ultimaRicerca ? t('Cerca di nuovo') : t('Trova le migliori 10')}
         </button>
       </div>
+
+      <FiltriOccasioni
+        valori={testiFiltri}
+        cambia={(v) => {
+          cambiaImpostazioni({ filtriOccasioni: v })
+          setSbagliati([])
+        }}
+        sbagliati={sbagliati}
+        nome={nome}
+        cambiaNome={(s) => {
+          setNome(s)
+          setErroreNome(null)
+        }}
+        erroreNome={erroreNome}
+      />
 
       <AvvisoOccasioni />
 
@@ -397,9 +451,20 @@ export default function Occasioni({
         )}
       </label>
 
-      {visibili?.length === 0 && (
-        <p className="tenue">{t('Nessuna occasione con questi filtri. Prova ad alzare il budget.')}</p>
-      )}
+      {visibili?.length === 0 &&
+        (perNome ? (
+          <p className="tenue">
+            {t('Per questo prodotto non ho trovato abbastanza dati: forse a {hub} non ci sono compratori e venditori, o non si scambia ogni giorno.', {
+              hub: (HUB[hubIndice] ?? HUB[0]).nome,
+            })}
+          </p>
+        ) : (
+          <p className="tenue">
+            {filtriAttivi(testiFiltri) > 0
+              ? t('Nessuna occasione con questi filtri: prova ad allargarli o ad alzare il budget.')
+              : t('Nessuna occasione con questi filtri. Prova ad alzare il budget.')}
+          </p>
+        ))}
 
       {visibili && visibili.length > 0 && <Divisione characterId={characterId} saldo={saldo} occasioni={visibili} />}
 

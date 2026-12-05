@@ -6,6 +6,7 @@ import type { Lingua } from './lingua'
 import { t } from './lingua'
 import type { Attivita } from './pianoSkill'
 import type { ModoVendita } from './trasporto'
+import type { TestiFiltri } from '../FiltriOccasioni'
 
 export type Gruppo = 'inizio' | 'commercio' | 'mercato' | 'ordini' | 'industria' | 'mining' | 'risultati' | 'personaggio'
 export const GRUPPI_VALIDI: Gruppo[] = ['inizio', 'commercio', 'mercato', 'ordini', 'industria', 'mining', 'risultati', 'personaggio']
@@ -37,6 +38,7 @@ export interface Impostazioni {
   promemoriaOrari: boolean // avviso all'inizio delle ore in cui vendi di più
   avvisoOccasioni: boolean // cerca da solo le occasioni e avvisa quando ne compare una buona
   sogliaOccasioni: number // ISK al giorno di profitto atteso
+  filtriOccasioni: TestiFiltri // filtri della ricerca delle occasioni, come li hai scritti
   // Dove raffini: resa base della stazione o struttura e tassa di raffinazione, in frazione
   resaBaseRaffinazione: number
   tassaRaffinazione: number
@@ -76,6 +78,7 @@ const PREDEFINITE: Impostazioni = {
   promemoriaOrari: false,
   avvisoOccasioni: false,
   sogliaOccasioni: AUTOMAZIONE.sogliaOccasioni,
+  filtriOccasioni: { categoria: '', prezzoMin: '', prezzoMax: '', margineMin: '', pezziGiornoMin: '', compraMax: '', vendiMax: '' },
   resaBaseRaffinazione: RAFFINAZIONE.resaBaseStazione,
   tassaRaffinazione: RAFFINAZIONE.tassaPredefinita,
   me: INDUSTRIA.mePredefinito,
