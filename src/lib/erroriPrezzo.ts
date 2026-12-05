@@ -49,7 +49,7 @@ async function tipiDellaRegione(regione: number): Promise<number[]> {
 }
 
 /** Prezzo medio degli ultimi 7 giorni, pesato sui pezzi venduti. */
-async function mediaSettimana(regione: number, typeId: number): Promise<number | null> {
+export async function mediaSettimana(regione: number, typeId: number): Promise<number | null> {
   const storia = await esiGet<{ date: string; volume: number; average: number }[]>(
     `/markets/${regione}/history?type_id=${typeId}`,
   )

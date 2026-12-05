@@ -4,7 +4,9 @@
 // 3. Acquisti fatti: lo storico dalle transazioni del portafoglio (CCP ne tiene 30 giorni,
 //    il programma le conserva in questo browser).
 import { useCallback, useEffect, useState } from 'react'
-import { apriECopia, copiaQuantita } from './lib/copia'
+import { useMieiOrdini } from './lib/mieiOrdini'
+import { caricaSkill, ordiniMassimi } from './lib/skill'
+import SchedaVendita from './SchedaVendita'
 import { esiPost, formattaBreve, formattaIsk, formattaNumero } from './lib/esi'
 import { locale, t } from './lib/lingua'
 import { aggiornaStorico, type Transazione } from './lib/profitti'
@@ -110,6 +112,16 @@ function RigaRiempimento({ r, nuovo }: { r: Riempimento; nuovo: boolean }) {
 
 function DaRivendereElenco({ characterId, lista }: { characterId: number; lista: DaRivendere[] }) {
   const [tasse, setTasse] = useState<Map<number, Tasse>>(new Map())
+  // Ordini di mercato liberi: quanti ne permettono le skill meno quelli aperti adesso
+  const aperti = useMieiOrdini()?.ordini.length ?? null
+  const [massimi, setMassimi] = useState<number | null>(null)
+  useEffect(() => {
+    caricaSkill(characterId)
+      .then((s) => setMassimi(ordiniMassimi(s)))
+      .catch(() => setMassimi(null))
+  }, [characterId])
+  const ordiniLiberi =
+    massimi !== null && aperti !== null ? { liberi: Math.max(0, massimi - aperti), massimi } : null
   useEffect(() => {
     const luoghi = [...new Set(lista.map((x) => x.luogoId))].filter((l) => !tasse.has(l))
     if (!luoghi.length) return
@@ -127,7 +139,7 @@ function DaRivendereElenco({ characterId, lista }: { characterId: number; lista:
       ) : (
         <ul className="elenco-acquisti">
           {lista.map((x) => (
-            <RigaDaRivendere key={x.id} x={x} tasse={tasse.get(x.luogoId)} />
+            <RigaDaRivendere key={x.id} x={x} tasse={tasse.get(x.luogoId)} ordiniLiberi={ordiniLiberi} />
           ))}
         </ul>
       )}
@@ -135,14 +147,15 @@ function DaRivendereElenco({ characterId, lista }: { characterId: number; lista:
   )
 }
 
-function RigaDaRivendere({ x, tasse }: { x: DaRivendere; tasse?: Tasse }) {
-  const [messaggio, setMessaggio] = useState<string | null>(null)
-  const avvisa = (testo: string) => {
-    setMessaggio(testo)
-    setTimeout(() => setMessaggio(null), 7000)
-  }
-  const netto = x.prezzoVendita === null ? null : x.prezzoVendita * (1 - (tasse ? tasse.vendita + tasse.broker : 0))
-  const guadagno = netto === null ? null : (netto - x.prezzoAcquisto) * x.pezzi
+function RigaDaRivendere({
+  x,
+  tasse,
+  ordiniLiberi,
+}: {
+  x: DaRivendere
+  tasse?: Tasse
+  ordiniLiberi: { liberi: number; massimi: number } | null
+}) {
   return (
     <li>
       <div className="ea-testa">
@@ -157,33 +170,24 @@ function RigaDaRivendere({ x, tasse }: { x: DaRivendere; tasse?: Tasse }) {
           ? t('Lì non vende nessuno: scegli tu il prezzo.')
           : t('Prezzo consigliato: {prezzo} ISK (appena sotto il più economico).', { prezzo: senzaIsk(x.prezzoVendita) })}
       </div>
-      {guadagno !== null && (
-        <div className={`piccolo ${guadagno >= 0 ? 'positivo' : 'negativo'}`}>
-          {guadagno >= 0
-            ? t('Guadagno previsto: {isk} ISK', { isk: formattaBreve(guadagno) })
-            : t('Perdita prevista: {isk} ISK', { isk: formattaBreve(-guadagno) })}
-          <span className="tenue">
-            {' '}
-            {tasse ? t('(già tolte tasse e commissioni)') : t('(prima di tasse e commissioni)')}
-          </span>
-        </div>
-      )}
+      <SchedaVendita
+        d={{
+          typeId: x.typeId,
+          nome: x.nome,
+          luogo: x.luogo,
+          regioneId: x.regioneId,
+          pezzi: x.pezzi,
+          prezzoConsigliato: x.prezzoVendita,
+          prezzoAcquisto: x.prezzoAcquisto,
+        }}
+        tasse={tasse}
+        ordiniLiberi={ordiniLiberi}
+      />
       <div className="azioni">
-        {x.prezzoVendita !== null && (
-          <button className="primario" onClick={async () => avvisa(await apriECopia(x.typeId, x.prezzoVendita!))}>
-            {t('Apri e copia prezzo')}
-          </button>
-        )}
-        <button onClick={async () => avvisa(await copiaQuantita(x.pezzi))}>{t('Copia quantità')}</button>
         <button className="ok" onClick={() => segnaRivenduto(x.id)}>
           ✔ {t('L’ho messo in vendita')}
         </button>
       </div>
-      {messaggio && (
-        <p className="messaggio" role="status">
-          {messaggio}
-        </p>
-      )}
     </li>
   )
 }
