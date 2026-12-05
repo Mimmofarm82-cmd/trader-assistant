@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { HUB, OBIETTIVI, PROFILI, RICERCA, type NomeProfilo, type Obiettivo } from './config'
+import { HUB, OBIETTIVI, PROFILI, RICERCA, type Hub, type NomeProfilo, type Obiettivo } from './config'
 import { salvaPrevisione } from './lib/previsioni'
 import { notifica, suonaAvviso } from './lib/avvisi'
 import { pubblica, pubblicaOccasioni, type Cosa } from './lib/daFare'
@@ -18,6 +18,7 @@ import { aggiungiPreferito, togliPreferito, usePreferiti } from './lib/preferiti
 import { mmss, useAdesso } from './lib/orologio'
 import { testoPerIlGioco } from './lib/prezzi'
 import { tasseDelPersonaggio, type Tasse } from './lib/tasse'
+import ModuloOrdine from './ModuloOrdine'
 
 const percentuale = (n: number) =>
   new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(n)
@@ -383,6 +384,8 @@ export default function Occasioni({
             obiettivo={imp.obiettivo}
             posizione={i + 1}
             esperienza={esperienze.get(o.typeId)}
+            hub={HUB[hubIndice] ?? HUB[0]}
+            tasse={tasse}
             onNascondi={() => nascondi(o.typeId)}
             onScelta={() =>
               salvaPrevisione(o, p, (HUB[hubIndice] ?? HUB[0]).stazione, imp.profilo, imp.obiettivo)
@@ -461,6 +464,8 @@ function Scheda({
   obiettivo,
   posizione,
   esperienza,
+  hub,
+  tasse,
   onNascondi,
   onScelta,
 }: {
@@ -469,10 +474,13 @@ function Scheda({
   obiettivo: Obiettivo
   posizione: number
   esperienza?: Esperienza
+  hub: Hub
+  tasse: Tasse | null
   onNascondi: () => void
   onScelta: () => void // hai copiato il prezzo d'acquisto: salvo la previsione
 }) {
   const [messaggio, setMessaggio] = useState<string | null>(null)
+  const [modulo, setModulo] = useState<'acquisto' | 'vendita' | null>(null)
   const avvisa = (testo: string) => {
     setMessaggio(testo)
     setTimeout(() => setMessaggio(null), 6000)
@@ -629,6 +637,39 @@ function Scheda({
               </li>
             ))}
           </ul>
+        )}
+        {tasse && (
+          <div className="azioni prepara">
+            <button
+              aria-pressed={modulo === 'acquisto'}
+              className={modulo === 'acquisto' ? 'attiva' : ''}
+              onClick={() => setModulo(modulo === 'acquisto' ? null : 'acquisto')}
+            >
+              📝 {t('Prepara l’ordine di acquisto')}
+            </button>
+            <button
+              aria-pressed={modulo === 'vendita'}
+              className={modulo === 'vendita' ? 'attiva' : ''}
+              onClick={() => setModulo(modulo === 'vendita' ? null : 'vendita')}
+            >
+              📝 {t('Prepara l’ordine di vendita')}
+            </button>
+          </div>
+        )}
+        {tasse && modulo && (
+          <ModuloOrdine
+            key={modulo}
+            lato={modulo}
+            typeId={o.typeId}
+            nome={o.nome}
+            hub={hub}
+            prezzo={modulo === 'acquisto' ? o.prezzoAcquisto : o.prezzoVendita}
+            quantita={o.pezziAlGiorno}
+            tasse={tasse}
+            media={o.media30}
+            onChiudi={() => setModulo(null)}
+            onCopiaPrezzo={modulo === 'acquisto' ? onScelta : undefined}
+          />
         )}
         <div className="azioni">
           <button onClick={apri}>{t('Apri nel gioco')}</button>

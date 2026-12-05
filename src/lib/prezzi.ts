@@ -26,6 +26,13 @@ export function prezzoSopra(concorrente: number): number {
   return arrotonda(passi * s)
 }
 
+/** Il gioco accetta il prezzo? (al massimo 4 cifre significative, mai meno di 0,01 ISK) */
+export function prezzoValido(prezzo: number): boolean {
+  if (!(prezzo >= 0.01)) return false
+  const passi = prezzo / scatto(prezzo)
+  return Math.abs(passi - Math.round(passi)) < 1e-6
+}
+
 /** Testo da incollare nella finestra di modifica dell'ordine nel gioco. */
 export function testoPerIlGioco(prezzo: number): string {
   return prezzo.toFixed(2)

@@ -2088,3 +2088,113 @@ select.lingua {
     animation: none;
   }
 }
+
+/* ---------- modulo «come nel gioco» per mettere un ordine ---------- */
+.azioni.prepara button.attiva {
+  border-color: var(--accento);
+  color: var(--accento);
+  font-weight: 600;
+}
+
+.modulo-ordine {
+  margin: 8px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--bordo);
+  border-radius: 6px;
+  background: var(--fondo);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+
+.modulo-testa {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--bordo);
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+}
+
+.modulo-testa h4 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.modulo-chiudi {
+  min-width: 44px;
+}
+
+.modulo-righe {
+  display: grid;
+  grid-template-columns: minmax(130px, 38%) 1fr;
+  gap: 8px 14px;
+  margin: 10px 0;
+  align-items: baseline;
+}
+
+.modulo-righe dt {
+  color: var(--tenue);
+}
+
+.modulo-righe dt label {
+  cursor: pointer;
+}
+
+.modulo-righe dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.modulo-luogo {
+  color: #f5a623;
+  font-weight: 600;
+}
+
+.modulo-campo {
+  display: flex;
+  gap: 6px;
+}
+
+.modulo-campo input {
+  flex: 1;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.modulo-righe .modulo-totale {
+  border-top: 1px solid var(--bordo);
+  padding-top: 8px;
+  font-weight: 700;
+  color: var(--testo);
+}
+
+dd.modulo-totale {
+  color: var(--isk);
+  font-size: 1.1em;
+}
+
+.modulo-avviso {
+  border: 1px solid var(--isk);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.modulo-passi summary {
+  cursor: pointer;
+  padding: 12px 0;
+}
+
+.modulo-righe select {
+  min-height: 44px;
+}
+
+@media (max-width: 520px) {
+  .modulo-righe {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .modulo-righe dd {
+    margin-bottom: 8px;
+  }
+}

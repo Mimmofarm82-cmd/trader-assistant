@@ -19,6 +19,13 @@ export const TASSE = {
   brokerMinimo: 0.01, // la commissione nelle stazioni NPC non scende sotto l'1%
 }
 
+// Il modulo «come nel gioco» per mettere un ordine. PROVVISORI: durata proposta e commissione minima
+// (nel gioco la commissione broker non scende sotto 100 ISK).
+export const ORDINE = {
+  durataGiorni: 90,
+  commissioneMinima: 100,
+}
+
 // Nel gioco, dopo aver cambiato il prezzo di un ordine, bisogna aspettare
 // 5 minuti prima di poterlo cambiare di nuovo.
 export const ATTESA_MODIFICA_MS = 5 * 60_000
