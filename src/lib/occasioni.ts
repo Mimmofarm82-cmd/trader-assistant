@@ -109,7 +109,7 @@ export async function cercaOccasioni(
   // 3. Primo filtro: margine netto e budget
   const costoAcquisto = 1 + tasse.broker
   const ricavoVendita = 1 - tasse.broker - tasse.vendita
-  const candidati = Object.entries(prezzi)
+  const tutti = Object.entries(prezzi)
     .map(([id, p]) => {
       const maxAcq = Number(p.buy.max)
       const minVen = Number(p.sell.min)
@@ -137,8 +137,15 @@ export async function cercaOccasioni(
       }
     })
     .filter((x) => x !== null)
-    .sort((a, b) => b.stima - a.stima)
-    .slice(0, RICERCA.candidatiDaVerificare)
+  // I migliori per guadagno stimato, più i più scambiati (tanti ordini da entrambe le parti):
+  // fra questi ci sono gli oggetti che si vendono di più.
+  const perGuadagno = [...tutti].sort((a, b) => b.stima - a.stima).slice(0, RICERCA.candidatiDaVerificare)
+  const giaPresi = new Set(perGuadagno.map((k) => k.typeId))
+  const perScambi = tutti
+    .filter((k) => !giaPresi.has(k.typeId))
+    .sort((a, b) => b.concorrentiAcquisto + b.concorrentiVendita - (a.concorrentiAcquisto + a.concorrentiVendita))
+    .slice(0, RICERCA.candidatiPerVolume)
+  const candidati = [...perGuadagno, ...perScambi]
 
   // 4. Storico vendite reali (ultimi 30 giorni) per i candidati
   let controllati = 0
@@ -222,8 +229,8 @@ export async function cercaOccasioni(
   // 5. Solo prodotti normali del mercato: niente SKIN, oggetti da evento o legacy
   avanza('4/5 · ' + t('Escludo oggetti da evento e legacy e cerco le trappole…'))
   const migliori: Occasione[] = []
-  // Prendo i migliori per profitto e, a parte, quelli con il margine più alto:
-  // servono quando l'obiettivo è il rendimento sul capitale.
+  // Prendo i migliori per profitto e, a parte, quelli con il margine più alto (servono
+  // quando l'obiettivo è il rendimento sul capitale) e quelli più venduti (elenco «I più venduti»).
   const scegli = async (elenco: Occasione[], quanti: number) => {
     let presi = 0
     const resto = elenco.filter((o) => !migliori.includes(o))
@@ -240,6 +247,7 @@ export async function cercaOccasioni(
   }
   await scegli([...risultati].sort((a, b) => b.profittoGiornaliero - a.profittoGiornaliero), RICERCA.riserva)
   await scegli([...risultati].sort((a, b) => b.margine - a.margine), RICERCA.riservaMargine)
+  await scegli([...risultati].sort((a, b) => b.volumeGiornaliero - a.volumeGiornaliero), RICERCA.riservaVolume)
 
   // 6. Prezzi in tempo reale e guerra dei prezzi, dagli ordini veri di CCP (aggiornati ogni 5 minuti).
   //    Il riassunto di Fuzzwork può avere mezz'ora: per i finalisti ricalcolo tutto dagli ordini.

@@ -1508,4 +1508,10 @@ export const INGLESE: Record<string, string> = {
   'Davanti a te: {pezzi} pezzi che vengono comprati prima dei tuoi': 'Ahead of you: {pezzi} units that get bought before yours',
   'Davanti a te: {pezzi} pezzi che vengono venduti prima dei tuoi': 'Ahead of you: {pezzi} units that get sold before yours',
   '{pezzi} pezzi davanti a te': '{pezzi} units ahead of you',
+  'Migliori da vendere': 'Best to trade',
+  'Gli oggetti con il guadagno più alto, secondo stile e obiettivo scelti qui sopra.': 'The items with the highest profit, based on the style and goal chosen above.',
+  'I più venduti': 'Best sellers',
+  'Il più venduto': 'Best seller',
+  'Gli oggetti che a {hub} si vendono di più ogni giorno (media prudente degli ultimi 7 e 30 giorni). Si vendono in fretta, ma di solito il margine è più basso e la concorrenza più forte.': 'The items that sell the most each day in {hub} (cautious average of the last 7 and 30 days). They sell fast, but the margin is usually lower and the competition stronger.',
+  '{n} pezzi venduti al giorno': '{n} units sold per day',
 }

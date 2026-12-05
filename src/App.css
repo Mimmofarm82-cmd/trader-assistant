@@ -2342,3 +2342,11 @@ dd.modulo-totale {
 .lato-riquadro > .piccolo {
   width: 100%;
 }
+
+/* ---------- Occasioni: due elenchi («Migliori da vendere» e «I più venduti») ---------- */
+.occasioni .titolo-elenco {
+  margin: 1.5rem 0 0.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--bordo, #2a3442);
+  font-size: 1.15rem;
+}

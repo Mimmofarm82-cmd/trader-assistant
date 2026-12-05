@@ -92,6 +92,10 @@ export const RICERCA = {
   quanti: 10,
   riserva: 40,
   riservaMargine: 15, // in più, i migliori per margine (per l'obiettivo «rendimento»)
+  // Elenco «I più venduti»: oltre ai candidati per guadagno controllo anche quelli con più
+  // ordini al mercato (i più scambiati), e ne tengo da parte i più venduti al giorno.
+  candidatiPerVolume: 100,
+  riservaVolume: 15,
   // Con l'obiettivo «rendimento» scarto chi farebbe meno del 25% del profitto atteso migliore
   minimoPerRendimento: 0.25, // ne preparo di più, così se ne nascondi uno sale il successivo
 
