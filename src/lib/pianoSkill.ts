@@ -147,7 +147,19 @@ interface CodaEsi {
 // ---------- il piano ----------
 
 /** Cosa vuoi fare nel gioco: ogni attività ha le sue skill e i suoi obiettivi. */
-export type Attivita = 'trading' | 'industria' | 'mining' | 'pve' | 'pvp' | 'esplorazione' | 'basi'
+export type Attivita =
+  | 'trading'
+  | 'industria'
+  | 'mining'
+  | 'risorse'
+  | 'trasporto'
+  | 'pi'
+  | 'ricerca'
+  | 'pve'
+  | 'pvp'
+  | 'esplorazione'
+  | 'salvage'
+  | 'basi'
 
 export interface VocePiano {
   info: InfoSkill
@@ -336,6 +348,88 @@ const ALTRE: Regola[] = [
   fissa('esplorazione', 25811, 3, t('Scansioni più rapide: −5% del tempo per livello.')),
   fissa('esplorazione', 11579, 4, t('Dopo il cloak agganci prima: −10% del ritardo per livello.')),
   fissa('esplorazione', 3453, 3, t('Nave più agile (entri in warp prima): +5% per livello.')),
+  // Processo di risorse: raffinazione e reazioni
+  fissa('risorse', 3385, 5, t('+3% di materiali quando raffini minerale e ghiaccio, per livello.')),
+  fissa('risorse', 3389, 5, t('+2% di materiali quando raffini minerale e ghiaccio, per livello.')),
+  fissa('risorse', 60377, 4, t('+2% di materiali raffinando Plagioclase, Pyroxeres, Scordite e Veldspar, per livello.')),
+  fissa('risorse', 60378, 4, t('+2% di materiali raffinando Hedbergite, Hemorphite, Jaspet, Kernite e Omber, per livello.')),
+  fissa('risorse', 60379, 3, t('+2% di materiali raffinando Crokite, Dark Ochre e Gneiss, per livello.')),
+  fissa('risorse', 60380, 3, t('+2% di materiali raffinando Arkonor, Bistot e Spodumain, per livello.')),
+  fissa('risorse', 18025, 4, t('+2% di materiali quando raffini il ghiaccio, per livello.')),
+  fissa('risorse', 12196, 3, t('+2% di materiali quando raffini moduli e navi, per livello.')),
+  fissa('risorse', 12189, 2, t('+2% di materiali quando raffini il Mercoxit, per livello.')),
+  fissa('risorse', 60381, 2, t('+2% di materiali raffinando Bezdnacine, Rakovene e Talassonite, per livello.')),
+  fissa('risorse', 46152, 3, t('+2% di materiali raffinando le rocce lunari più comuni (Zeolites, Sylvite, Bitumens, Coesite), per livello.')),
+  fissa('risorse', 46153, 3, t('+2% di materiali raffinando Cobaltite, Euxenite, Titanite e Scheelite, per livello.')),
+  fissa('risorse', 46154, 2, t('+2% di materiali raffinando Otavite, Sperrylite, Vanadinite e Chromite, per livello.')),
+  fissa('risorse', 46155, 2, t('+2% di materiali raffinando Carnotite, Zircon, Pollucite e Cinnabar, per livello.')),
+  fissa('risorse', 46156, 1, t('+2% di materiali raffinando Xenotime, Monazite, Loparite e Ytterbite, per livello.')),
+  fissa('risorse', 45746, 3, t('Serve per le reazioni nelle raffinerie; −4% del tempo delle reazioni per livello.')),
+  fissa('risorse', 45748, 2, t('+1 reazione in contemporanea per livello.')),
+  // Trasporto: navi da carico e viaggi sicuri
+  fissa('trasporto', 3340, 3, t('Serve per le navi da carico Gallente (Industrial) e ne aumenta i bonus.')),
+  fissa('trasporto', 3342, 3, t('Serve per le navi da carico Caldari (Industrial) e ne aumenta i bonus.')),
+  fissa('trasporto', 3343, 3, t('Serve per le navi da carico Amarr (Industrial) e ne aumenta i bonus.')),
+  fissa('trasporto', 3341, 3, t('Serve per le navi da carico Minmatar (Industrial) e ne aumenta i bonus.')),
+  fissa('trasporto', 3453, 4, t('Nave più agile (entri in warp prima): +5% per livello.')),
+  fissa('trasporto', 3327, 4, t('Nave più agile: +2% per livello.')),
+  fissa('trasporto', 3449, 4, t('+5% di velocità massima per livello.')),
+  fissa('trasporto', 3455, 4, t('Il warp consuma meno capacitore: −10% per livello.')),
+  fissa('trasporto', 3394, 4, t('+5% di corazza per livello.')),
+  fissa('trasporto', 19719, 1, t('Serve per le Transport Ship (Blockade Runner e Deep Space Transport), più sicure per i carichi di valore.')),
+  fissa('trasporto', 11579, 4, t('Serve per il cloak dei Blockade Runner; −10% del ritardo per agganciare dopo il cloak, per livello.')),
+  fissa('trasporto', 20342, 1, t('Serve per pilotare le navi capitali e le navi da trasporto più grandi (Freighter).')),
+  fissa('trasporto', 20533, 1, t('Serve per i Freighter; +5% di agilità delle navi capitali per livello.')),
+  fissa('trasporto', 20527, 1, t('Serve per il Freighter Gallente (Obelisk), la nave da carico enorme.')),
+  fissa('trasporto', 20526, 1, t('Serve per il Freighter Caldari (Charon), la nave da carico enorme.')),
+  fissa('trasporto', 20524, 1, t('Serve per il Freighter Amarr (Providence), la nave da carico enorme.')),
+  fissa('trasporto', 20528, 1, t('Serve per il Freighter Minmatar (Fenrir), la nave da carico enorme.')),
+  fissa('trasporto', 29029, 1, t('Serve per i Jump Freighter, che saltano da un sistema all’altro senza gate.')),
+  fissa('trasporto', 21611, 3, t('+20% di distanza massima di salto per livello.')),
+  fissa('trasporto', 21610, 3, t('I salti consumano meno carburante: −10% per livello.')),
+  // Planetary Interaction
+  fissa('pi', 2495, 5, t('+1 pianeta con un command center per livello (fino a 6 pianeti).')),
+  fissa('pi', 2505, 5, t('Command center migliori: più strutture collegate su ogni pianeta, a ogni livello.')),
+  fissa('pi', 13279, 3, t('Scansioni dei pianeti da più lontano: 1 anno luce al livello 1, 5 al livello 3.')),
+  fissa('pi', 2406, 3, t('Scansioni dei pianeti più precise: trovi meglio le zone ricche di risorse.')),
+  fissa('pi', 2403, 3, t('Scansioni dei pianeti ancora più precise.')),
+  // Ricerca e invenzione
+  fissa('ricerca', 3402, 4, t('Serve per la ricerca dei blueprint e per l’invenzione.')),
+  fissa('ricerca', 3409, 4, t('Ricerca dei materiali (ME) più veloce: +5% per livello.')),
+  fissa('ricerca', 3403, 4, t('Ricerca del tempo (TE) più veloce: +5% per livello.')),
+  fissa('ricerca', 3406, 4, t('+1 lavoro di ricerca in contemporanea per livello.')),
+  fissa('ricerca', 24624, 3, t('+1 lavoro di ricerca in contemporanea per livello.')),
+  fissa('ricerca', 3388, 4, t('Produzione e ricerca più veloci: −3% del tempo per livello.')),
+  fissa('ricerca', 24270, 2, t('Avvii i lavori di ricerca anche lontano: 5 salti in più per livello.')),
+  fissa('ricerca', 11452, 3, t('Per inventare e costruire oggetti T2 di ingegneria meccanica (navi, corazze); alza la probabilità dell’invenzione.')),
+  fissa('ricerca', 11453, 3, t('Per inventare e costruire oggetti T2 elettronici e droni; alza la probabilità dell’invenzione.')),
+  fissa('ricerca', 11449, 3, t('Per inventare e costruire missili e lanciamissili T2; alza la probabilità dell’invenzione.')),
+  fissa('ricerca', 11446, 3, t('Scienza per l’invenzione T2 (fisica dei gravitoni); alza la probabilità dell’invenzione.')),
+  fissa('ricerca', 11442, 3, t('Scienza per l’invenzione T2 (ingegneria delle naniti); alza la probabilità dell’invenzione.')),
+  fissa('ricerca', 11433, 3, t('Scienza per l’invenzione T2 (fisica delle alte energie); alza la probabilità dell’invenzione.')),
+  fissa('ricerca', 11441, 3, t('Scienza per l’invenzione T2 (fisica del plasma); alza la probabilità dell’invenzione.')),
+  fissa('ricerca', 11447, 3, t('Scienza per l’invenzione T2 (fisica dei laser); alza la probabilità dell’invenzione.')),
+  fissa('ricerca', 11455, 3, t('Scienza per l’invenzione T2 (fisica quantistica); alza la probabilità dell’invenzione.')),
+  fissa('ricerca', 11529, 3, t('Scienza per l’invenzione T2 (ingegneria molecolare); alza la probabilità dell’invenzione.')),
+  fissa('ricerca', 11448, 3, t('Scienza per l’invenzione T2 (fisica elettromagnetica); alza la probabilità dell’invenzione.')),
+  fissa('ricerca', 11451, 3, t('Scienza per l’invenzione T2 (fisica nucleare); alza la probabilità dell’invenzione.')),
+  fissa('ricerca', 11443, 3, t('Scienza per l’invenzione T2 (fisica idromagnetica); alza la probabilità dell’invenzione.')),
+  fissa('ricerca', 23087, 3, t('Per l’invenzione degli oggetti Amarr: alza la probabilità di riuscita.')),
+  fissa('ricerca', 21790, 3, t('Per l’invenzione degli oggetti Caldari: alza la probabilità di riuscita.')),
+  fissa('ricerca', 23121, 3, t('Per l’invenzione degli oggetti Gallente: alza la probabilità di riuscita.')),
+  fissa('ricerca', 21791, 3, t('Per l’invenzione degli oggetti Minmatar: alza la probabilità di riuscita.')),
+  fissa('ricerca', 3408, 1, t('Per l’invenzione degli oggetti T3 (tecnologia Sleeper).')),
+  // Salvage e Abyssal
+  fissa('salvage', 25863, 4, t('Serve per recuperare materiali dai relitti; più probabilità di riuscire a ogni livello.')),
+  fissa('salvage', 3440, 3, t('+2% di probabilità di recupero dei droni da salvage, per livello.')),
+  fissa('salvage', 57164, 3, t('+2% di velocità e di probabilità di recupero dei droni da salvage, per livello.')),
+  fissa('salvage', 26252, 3, t('Base per le skill dei rig, le modifiche permanenti della nave.')),
+  fissa('salvage', 26253, 3, t('Rig di corazza: −10% degli svantaggi per livello.')),
+  fissa('salvage', 26261, 3, t('Rig di scudo: −10% degli svantaggi per livello.')),
+  fissa('salvage', 28164, 3, t('Ti fa surriscaldare i moduli per farli rendere di più per poco tempo.')),
+  fissa('salvage', 13278, 4, t('Per i siti di reliquie: +10 di coerenza del virus per livello.')),
+  fissa('salvage', 21718, 4, t('Per i siti di dati: +10 di coerenza del virus per livello.')),
+  fissa('salvage', 3551, 3, t('Scanner di nave e di carico più veloci: +5% per livello.')),
   // Base: utili per qualsiasi nave
   fissa('basi', 3426, 5, t('+5% di CPU della nave per livello.')),
   fissa('basi', 3413, 5, t('+5% di power grid della nave per livello.')),

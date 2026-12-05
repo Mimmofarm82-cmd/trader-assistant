@@ -1556,11 +1556,13 @@ select.lingua {
 @media (max-width: 520px) {
   .attivita-pulsanti {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
   .attivita-pulsanti button {
     padding-left: 6px;
     padding-right: 6px;
+    white-space: normal;
+    line-height: 1.2;
   }
 }
 

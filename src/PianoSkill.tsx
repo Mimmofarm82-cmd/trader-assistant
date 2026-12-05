@@ -24,9 +24,14 @@ const ATTIVITA: { id: Attivita; icona: string; nome: string; nota: string }[] = 
   { id: 'trading', icona: '💰', nome: t('Trading'), nota: t('Comprare e vendere al mercato: tasse più basse e più ordini.') },
   { id: 'industria', icona: '🏭', nome: t('Industria'), nota: t('Costruire oggetti e fare ricerca sui blueprint.') },
   { id: 'mining', icona: '⛏️', nome: t('Mining'), nota: t('Estrarre minerale e ghiaccio e raffinarli.') },
+  { id: 'risorse', icona: '♻️', nome: t('Processo di risorse'), nota: t('Raffinare minerale, ghiaccio, rocce lunari e rottami, e fare reazioni: più materiali da ogni roccia.') },
+  { id: 'trasporto', icona: '🚚', nome: t('Trasporto'), nota: t('Navi da carico, Blockade Runner e Freighter: portare la merce da un hub all’altro.') },
+  { id: 'pi', icona: '🪐', nome: t('Pianeti (PI)'), nota: t('Planetary Interaction: colonie sui pianeti che producono materiali da sole.') },
+  { id: 'ricerca', icona: '🔬', nome: t('Ricerca e invenzione'), nota: t('Migliorare i blueprint (ME e TE) e inventare i blueprint T2.') },
   { id: 'pve', icona: '🎯', nome: t('PvE'), nota: t('Missioni e anomalie contro gli NPC: droni, difesa e paga delle missioni.') },
   { id: 'pvp', icona: '⚔️', nome: t('PvP'), nota: t('Combattere contro altri giocatori. Torrette e missili insieme: allena le armi della tua nave.') },
   { id: 'esplorazione', icona: '🔭', nome: t('Esplorazione'), nota: t('Trovare siti con le sonde e aprire i contenitori di dati e reliquie.') },
+  { id: 'salvage', icona: '🛠️', nome: t('Salvage e Abyssal'), nota: t('Recuperare materiali dai relitti, montare i rig e affrontare i siti Abyssal.') },
   { id: 'basi', icona: '🧰', nome: t('Base'), nota: t('Skill utili con qualsiasi nave: montaggio, capacitore, velocità e resistenza.') },
 ]
 
