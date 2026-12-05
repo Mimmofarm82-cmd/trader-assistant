@@ -24,6 +24,8 @@ export const TASSE = {
 export const ATTESA_MODIFICA_MS = 5 * 60_000
 
 export const SKILL = {
+  // Fino a che livello un account Alpha può allenare ogni skill (dati di CCP, file di Fuzzwork)
+  limitiAlphaUrl: 'https://www.fuzzwork.co.uk/dump/latest/csv/chrCloneGradeSkills.csv',
   accounting: 16622,
   brokerRelations: 3446,
   industry: 3380, // −4% del tempo di produzione per livello

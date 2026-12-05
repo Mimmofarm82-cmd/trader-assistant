@@ -27,7 +27,7 @@ const ATTIVITA: { id: Attivita; icona: string; nome: string; nota: string }[] = 
   { id: 'pve', icona: '🎯', nome: t('PvE'), nota: t('Missioni e anomalie contro gli NPC: droni, difesa e paga delle missioni.') },
   { id: 'pvp', icona: '⚔️', nome: t('PvP'), nota: t('Combattere contro altri giocatori. Torrette e missili insieme: allena le armi della tua nave.') },
   { id: 'esplorazione', icona: '🔭', nome: t('Esplorazione'), nota: t('Trovare siti con le sonde e aprire i contenitori di dati e reliquie.') },
-  { id: 'basi', icona: '🧰', nome: t('Basi'), nota: t('Skill utili con qualsiasi nave: montaggio, capacitore, velocità e resistenza.') },
+  { id: 'basi', icona: '🧰', nome: t('Base'), nota: t('Skill utili con qualsiasi nave: montaggio, capacitore, velocità e resistenza.') },
 ]
 
 export default function PianoSkill({ characterId }: { characterId: number }) {
@@ -150,11 +150,44 @@ export default function PianoSkill({ characterId }: { characterId: number }) {
 
           <div className="pannello blocco">
             <h3>{t('Skill per: {attivita}', { attivita: scelta.nome })}</h3>
-            <ul className="elenco piano-elenco">
-              {piano.voci.map((v) => (
-                <RigaSkill key={v.info.id} v={v} consigliata={v === piano.consigliata} />
-              ))}
-            </ul>
+            <p className="tenue piccolo">
+              {t('Gli account Alpha (gratis) possono allenare solo una parte delle skill, e alcune solo fino a un certo livello. Le Omega (con abbonamento) le allenano tutte fino al 5.')}
+              {piano.alpha && ' ' + t('Il tuo account è Alpha: ti consiglio solo quello che puoi allenare adesso.')}
+            </p>
+            {(() => {
+              const perAlpha = piano.voci.filter((v) => v.limiteAlpha !== 0)
+              const soloOmega = piano.voci.filter((v) => v.limiteAlpha === 0)
+              return (
+                <>
+                  {perAlpha.length > 0 && (
+                    <>
+                      <h4 className="gruppo-clone">
+                        <span className="clone clone-alpha">α</span> {t('Per Alpha e Omega')}{' '}
+                        <span className="tenue piccolo">({perAlpha.length})</span>
+                      </h4>
+                      <ul className="elenco piano-elenco">
+                        {perAlpha.map((v) => (
+                          <RigaSkill key={v.info.id} v={v} consigliata={v === piano.consigliata} alpha={piano.alpha} />
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                  {soloOmega.length > 0 && (
+                    <>
+                      <h4 className="gruppo-clone">
+                        <span className="clone clone-omega">Ω</span> {t('Solo Omega')}{' '}
+                        <span className="tenue piccolo">({soloOmega.length})</span>
+                      </h4>
+                      <ul className="elenco piano-elenco">
+                        {soloOmega.map((v) => (
+                          <RigaSkill key={v.info.id} v={v} consigliata={v === piano.consigliata} alpha={piano.alpha} />
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </>
+              )
+            })()}
           </div>
 
           <Coda piano={piano} />
@@ -164,8 +197,17 @@ export default function PianoSkill({ characterId }: { characterId: number }) {
   )
 }
 
-function RigaSkill({ v, consigliata }: { v: VocePiano; consigliata: boolean }) {
+/** Etichetta Alpha/Omega di una skill, sempre con il testo e non solo il colore. */
+function Clone({ limite }: { limite: number | null }) {
+  if (limite === null) return null
+  if (limite === 0) return <span className="clone clone-omega">Ω {t('solo Omega')}</span>
+  if (limite >= 5) return <span className="clone clone-alpha">α {t('Alpha: tutti i livelli')}</span>
+  return <span className="clone clone-alpha">α {t('Alpha fino al livello {lv}', { lv: limite })}</span>
+}
+
+function RigaSkill({ v, consigliata, alpha }: { v: VocePiano; consigliata: boolean; alpha: boolean }) {
   const inCoda = v.prossimo !== null && v.inCoda !== null && v.inCoda >= v.prossimo
+  const oltreAlpha = alpha && v.limiteAlpha !== null && v.prossimo !== null && v.prossimo > v.limiteAlpha
   return (
     <li className={`piano-riga ${consigliata ? 'consigliata' : ''}`}>
       <div className="piano-testa">
@@ -175,14 +217,27 @@ function RigaSkill({ v, consigliata }: { v: VocePiano; consigliata: boolean }) {
             ? '✔ ' + t('livello {lv}', { lv: 5 })
             : t('livello {lv} → {prossimo}', { lv: v.allenato, prossimo: v.prossimo })}
           {' · '}
-          {v.allenato >= v.obiettivo ? (
-            <span className="stato-ok">✔ {t('obiettivo {lv} raggiunto', { lv: v.obiettivo })}</span>
+          {v.obiettivoPossibile > 0 && v.allenato >= v.obiettivoPossibile ? (
+            <span className="stato-ok">✔ {t('obiettivo {lv} raggiunto', { lv: v.obiettivoPossibile })}</span>
+          ) : v.obiettivoPossibile > 0 && v.obiettivoPossibile < v.obiettivo ? (
+            t('obiettivo {lv} (con Omega {omega})', { lv: v.obiettivoPossibile, omega: v.obiettivo })
           ) : (
             t('obiettivo {lv}', { lv: v.obiettivo })
           )}
         </span>
       </div>
       <div className="piccolo">{v.vantaggio}</div>
+      <div className="piccolo">
+        <Clone limite={v.limiteAlpha} />
+      </div>
+      {oltreAlpha && (
+        <div className="piccolo da-sbloccare">
+          🔒{' '}
+          {v.limiteAlpha === 0
+            ? t('Con il tuo account Alpha non puoi allenarla: serve Omega.')
+            : t('Con il tuo account Alpha arrivi al livello {lv}: per andare oltre serve Omega.', { lv: v.limiteAlpha! })}
+        </div>
+      )}
       {v.prossimo !== null && (
         <div className="piano-dati piccolo">
           {v.iskMese !== null && v.iskMese > 0 && (
@@ -209,8 +264,10 @@ function RigaSkill({ v, consigliata }: { v: VocePiano; consigliata: boolean }) {
 
 /** Quante skill sono già al livello consigliato e quanto allenamento manca per tutte. */
 function Avanzamento({ piano }: { piano: Piano }) {
-  const fatte = piano.voci.filter((v) => v.allenato >= v.obiettivo).length
-  const tot = piano.voci.length
+  // Con un account Alpha conto solo le skill che può allenare, fino al livello che può raggiungere
+  const contano = piano.voci.filter((v) => v.obiettivoPossibile > 0)
+  const fatte = contano.filter((v) => v.allenato >= v.obiettivoPossibile).length
+  const tot = contano.length
   return (
     <div className="avanzamento-attivita">
       <div className="barra sottile" aria-hidden="true">

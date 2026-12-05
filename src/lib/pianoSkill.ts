@@ -32,6 +32,7 @@ export interface InfoSkill {
   primario: Attributo
   secondario: Attributo
   richiede: { id: number; livello: number }[]
+  soloOmega: boolean // dai dati di CCP: un account Alpha non può allenarla
 }
 
 interface TipoEsi {
@@ -62,12 +63,58 @@ function infoSkill(id: number): Promise<InfoSkill> {
         primario: ATTRIBUTI[a.get(180) ?? 0] ?? 'memory',
         secondario: ATTRIBUTI[a.get(181) ?? 0] ?? 'intelligence',
         richiede,
+        soloOmega: a.get(1047) === 1, // canNotBeTrainedOnTrial
       }
     })
     p.catch(() => cacheInfo.delete(id))
     cacheInfo.set(id, p)
   }
   return p
+}
+
+// ---------- limiti degli account Alpha ----------
+
+const CHIAVE_ALPHA = 'ta.limiti-alpha'
+const ALPHA_VALIDI = 7 * GIORNO
+
+/**
+ * Fino a che livello un account Alpha (gratis) può allenare ogni skill. CCP li pubblica nei suoi
+ * dati statici; Fuzzwork, che usiamo già per i prezzi, li mette in un piccolo file (circa 12 kB).
+ * Li tengo in questo browser per una settimana. Se non arrivano, resta solo «solo Omega» da ESI.
+ */
+let limitiInCorso: Promise<Map<number, number> | null> | null = null
+export function limitiAlpha(): Promise<Map<number, number> | null> {
+  if (!limitiInCorso) {
+    limitiInCorso = (async () => {
+      try {
+        const c = JSON.parse(localStorage.getItem(CHIAVE_ALPHA) ?? 'null') as { ora: number; l: [number, number][] } | null
+        if (c && Date.now() - c.ora < ALPHA_VALIDI) return new Map(c.l)
+      } catch {
+        /* memoria non leggibile: li riscarico */
+      }
+      try {
+        const r = await fetch(SKILL.limitiAlphaUrl)
+        if (!r.ok) throw new Error(String(r.status))
+        const l = new Map<number, number>()
+        // "cloneGradeID","typeID","level": i gradi Alpha delle quattro razze; tengo il livello più alto
+        for (const riga of (await r.text()).split('\n').slice(1)) {
+          const [, tipo, lv] = riga.replace(/"/g, '').split(',').map(Number)
+          if (tipo > 0 && lv > 0) l.set(tipo, Math.max(l.get(tipo) ?? 0, lv))
+        }
+        if (l.size < 50) throw new Error('vuoto')
+        try {
+          localStorage.setItem(CHIAVE_ALPHA, JSON.stringify({ ora: Date.now(), l: [...l] }))
+        } catch {
+          /* memoria piena: li uso solo adesso */
+        }
+        return l
+      } catch {
+        limitiInCorso = null // riprovo la prossima volta
+        return null
+      }
+    })()
+  }
+  return limitiInCorso
 }
 
 /** Punti skill totali per avere un livello: 250 × rank × √32^(livello−1). */
@@ -114,6 +161,8 @@ export interface VocePiano {
   iskMese: number | null // quanto risparmi in un mese, se si può misurare
   inCoda: number | null // livello più alto già in coda
   tempoObiettivoMs: number // per arrivare all'obiettivo (0 se ci sei già)
+  limiteAlpha: number | null // livello massimo con un account Alpha: 0 = solo Omega, null = non lo so
+  obiettivoPossibile: number // l'obiettivo, ma per un account Alpha non oltre il suo limite
 }
 
 export interface Piano {
@@ -239,6 +288,10 @@ const ALTRE: Regola[] = [
   fissa('mining', 3389, 4, t('+2% di materiali quando raffini minerale e ghiaccio, per livello.')),
   fissa('mining', 16281, 3, t('Ghiaccio estratto più in fretta: −5% del tempo di ciclo per livello.')),
   fissa('mining', 22551, 1, t('Serve per gli Exhumer (Skiff, Mackinaw, Hulk), le chiatte migliori.')),
+  fissa('mining', 3438, 4, t('+5% di resa dei droni da mining per livello.')),
+  fissa('mining', 22578, 3, t('I moduli che aumentano l’estrazione usano meno CPU: −5% per livello.')),
+  fissa('mining', 11395, 2, t('Serve per minare il Mercoxit; −10% di probabilità della nube che danneggia la nave, per livello.')),
+  fissa('mining', 25544, 3, t('+1 modulo per raccogliere gas per livello.')),
   // PvE: missioni e anomalie
   fissa('pve', 3436, 5, t('+1 drone in campo per livello.')),
   fissa('pve', 24241, 4, t('+5% di danno dei droni leggeri per livello.')),
@@ -252,6 +305,10 @@ const ALTRE: Regola[] = [
   fissa('pve', 3356, 3, t('+5% di paga delle missioni per livello.')),
   fissa('pve', 3355, 3, t('+5% di aumento degli standing con agenti, corporazioni e fazioni NPC per livello.')),
   fissa('pve', 3359, 3, t('+4% di standing effettivo con le corporazioni NPC amiche per livello.')),
+  fissa('pve', 23618, 4, t('+5% di scudo, corazza e struttura dei droni per livello.')),
+  fissa('pve', 12305, 3, t('+5% di velocità dei droni per livello.')),
+  fissa('pve', 23566, 3, t('+3 km di raggio di controllo dei droni per livello.')),
+  fissa('pve', 25863, 3, t('Serve per recuperare materiali dai relitti; più probabilità di riuscire a ogni livello.')),
   // PvP: armi a torretta e missili, puntamento
   fissa('pvp', 3300, 4, t('Torrette: +2% di cadenza di tiro per livello.')),
   fissa('pvp', 3310, 4, t('Torrette: +4% di cadenza di tiro per livello.')),
@@ -265,6 +322,11 @@ const ALTRE: Regola[] = [
   fissa('pvp', 3429, 3, t('+1 bersaglio agganciato per livello.')),
   fissa('pvp', 3318, 4, t('Armi che usano meno CPU: −5% per livello.')),
   fissa('pvp', 11207, 3, t('Armi che usano meno power grid: −2% per livello.')),
+  fissa('pvp', 3317, 3, t('Torrette: +5% di gittata in caduta (falloff) per livello.')),
+  fissa('pvp', 20312, 3, t('Missili: più danno ai bersagli piccoli (−5% del fattore di firma per livello).')),
+  fissa('pvp', 20314, 3, t('Missili: più danno ai bersagli veloci (−10% del fattore di velocità per livello).')),
+  fissa('pvp', 3452, 3, t('+5% di spinta di afterburner e microwarpdrive per livello.')),
+  fissa('pvp', 3454, 3, t('Il microwarpdrive consuma meno capacitore: −5% per livello.')),
   // Esplorazione
   fissa('esplorazione', 3412, 4, t('Sonde più forti, più precise e più rapide: 5% per livello.')),
   fissa('esplorazione', 21718, 4, t('Per i siti di dati: +10 di coerenza del virus per livello.')),
@@ -274,7 +336,7 @@ const ALTRE: Regola[] = [
   fissa('esplorazione', 25811, 3, t('Scansioni più rapide: −5% del tempo per livello.')),
   fissa('esplorazione', 11579, 4, t('Dopo il cloak agganci prima: −10% del ritardo per livello.')),
   fissa('esplorazione', 3453, 3, t('Nave più agile (entri in warp prima): +5% per livello.')),
-  // Basi: utili per qualsiasi nave
+  // Base: utili per qualsiasi nave
   fissa('basi', 3426, 5, t('+5% di CPU della nave per livello.')),
   fissa('basi', 3413, 5, t('+5% di power grid della nave per livello.')),
   fissa('basi', 3418, 4, t('+5% di capacitore per livello.')),
@@ -287,6 +349,13 @@ const ALTRE: Regola[] = [
   fissa('basi', 3394, 4, t('+5% di corazza per livello.')),
   fissa('basi', 3392, 4, t('+5% di struttura per livello.')),
   fissa('basi', 3428, 3, t('+5% di distanza di aggancio per livello.')),
+  fissa('basi', 3425, 3, t('Estensori e ricaricatori di scudo usano meno power grid: −5% per livello.')),
+  fissa('basi', 3424, 3, t('I moduli di capacitore e potenza usano meno CPU: −5% per livello.')),
+  fissa('basi', 3432, 3, t('I moduli elettronici usano meno CPU: −5% per livello.')),
+  fissa('basi', 3452, 3, t('+5% di spinta di afterburner e microwarpdrive per livello.')),
+  fissa('basi', 3451, 3, t('L’afterburner consuma meno capacitore: −10% per livello.')),
+  fissa('basi', 28164, 1, t('Ti fa surriscaldare i moduli per farli rendere di più per poco tempo.')),
+  fissa('basi', 20342, 1, t('Serve per pilotare le navi capitali e le navi da trasporto più grandi (Freighter).')),
 ]
 
 interface OrdineAperto {
@@ -314,7 +383,8 @@ export async function caricaPiano(characterId: number, attivita: Attivita, rileg
   const alpha = [...skill.values()].some((s) => s.allenato > s.attivo)
 
   const elenco = regole(skill, incasso30, commissioni30, ordini).filter((r) => r.attivita === attivita)
-  const info = new Map((await Promise.all(elenco.map((r) => infoSkill(r.id)))).map((i) => [i.id, i]))
+  const [infos, limiti] = await Promise.all([Promise.all(elenco.map((r) => infoSkill(r.id))), limitiAlpha()])
+  const info = new Map(infos.map((i) => [i.id, i]))
   // Nomi dei requisiti che non sono già nell'elenco
   const altri = [...new Set([...info.values()].flatMap((i) => i.richiede.map((r) => r.id)).filter((id) => !info.has(id)))]
   const nomi = new Map([...info.values()].map((i) => [i.id, i.nome]))
@@ -339,7 +409,10 @@ export async function caricaPiano(characterId: number, attivita: Attivita, rileg
     const spOra = Math.max(skill.get(r.id)?.sp ?? 0, spPerLivello(i.rank, allenato))
     const alMinuto = spAlMinuto(attr, i, alpha)
     const tempoMs = prossimo ? ((spPerLivello(i.rank, prossimo) - spOra) / alMinuto) * MINUTO : null
-    const tempoObiettivoMs = allenato < r.obiettivo ? ((spPerLivello(i.rank, r.obiettivo) - spOra) / alMinuto) * MINUTO : 0
+    const limiteAlpha = limiti ? (limiti.get(r.id) ?? 0) : i.soloOmega ? 0 : null
+    const obiettivoPossibile = alpha && limiteAlpha !== null ? Math.min(r.obiettivo, limiteAlpha) : r.obiettivo
+    const tempoObiettivoMs =
+      allenato < obiettivoPossibile ? ((spPerLivello(i.rank, obiettivoPossibile) - spOra) / alMinuto) * MINUTO : 0
     const inCoda = coda?.filter((c) => c.id === r.id).reduce((m, c) => Math.max(m, c.livello), 0) || null
     return {
       info: i,
@@ -353,18 +426,23 @@ export async function caricaPiano(characterId: number, attivita: Attivita, rileg
       vantaggio: v.testo,
       iskMese: v.iskMese ?? null,
       inCoda,
+      limiteAlpha,
+      obiettivoPossibile,
     }
   })
 
   // La consigliata: più ISK al mese per ogni giorno di allenamento, tra quelle che puoi già
   // allenare e che non hai già messo in coda
   const valore = (v: VocePiano) => (v.iskMese ?? 0) / Math.max(1 / 24, (v.tempoMs ?? Infinity) / GIORNO)
-  const allenabile = (v: VocePiano) => v.prossimo !== null && !v.mancano.length && !((v.inCoda ?? 0) >= v.prossimo)
+  // Con un account Alpha non consiglio un livello che non potresti allenare
+  const permessa = (v: VocePiano) => !alpha || v.limiteAlpha === null || v.prossimo! <= v.limiteAlpha
+  const allenabile = (v: VocePiano) =>
+    v.prossimo !== null && !v.mancano.length && !((v.inCoda ?? 0) >= v.prossimo) && permessa(v)
   const perIsk = voci
     .filter((v) => allenabile(v) && (v.iskMese ?? 0) > 0)
     .reduce<VocePiano | null>((m, v) => (!m || valore(v) > valore(m) ? v : m), null)
   // Senza ISK da misurare: la prima della lista (sono in ordine di importanza) sotto l'obiettivo
-  const perOrdine = voci.find((v) => allenabile(v) && v.allenato < v.obiettivo) ?? null
+  const perOrdine = voci.find((v) => allenabile(v) && v.allenato < v.obiettivoPossibile) ?? null
   const totaleMs = voci.reduce((a, v) => a + v.tempoObiettivoMs, 0)
 
   return {

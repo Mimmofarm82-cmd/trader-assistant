@@ -1474,6 +1474,31 @@ select.lingua {
   color: var(--tenue);
 }
 
+.gruppo-clone {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 8px;
+}
+
+.clone {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-weight: 700;
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+
+.clone-alpha {
+  color: var(--tenue);
+}
+
+.clone-omega {
+  color: var(--isk);
+}
+
 .avviso-ordini {
   border: 1px solid var(--isk);
   border-radius: 8px;
