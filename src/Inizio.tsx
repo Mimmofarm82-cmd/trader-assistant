@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { avviaGiro } from './GiroGuidato'
 import CosaFareAdesso from './CosaFareAdesso'
+import RiepilogoOrdini from './RiepilogoOrdini'
 import Glossario from './Glossario'
 import Guida, { leggiFatti } from './Guida'
 import { GUIDE, type IdGuida } from './lib/guide'
@@ -66,6 +67,7 @@ export default function Inizio({ daFare }: { daFare: number }) {
   return (
     <section className="inizio">
       <CosaFareAdesso />
+      <RiepilogoOrdini />
       <h2>{t('Cosa vuoi fare oggi?')}</h2>
       <p className="tenue piccolo">
         {t('Il programma è diviso in menù, uno per ogni attività. Scegline uno qui sotto o dalla barra in alto: dentro ogni menù trovi le schede più piccole.')}

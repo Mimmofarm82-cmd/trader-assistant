@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { notifica, suonaAvviso } from './lib/avvisi'
-import { leggiImpostazioni } from './lib/impostazioni'
+import { cambiaImpostazioni, leggiImpostazioni, useImpostazioni, type Impostazioni } from './lib/impostazioni'
+import { pubblicaOrdini, riassunto } from './lib/mieiOrdini'
 import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { locale, t, tx } from './lib/lingua'
 import { apriNelGioco, testoFinestraInviata, caricaOrdini, type OrdineAnalizzato, type StatoOrdine } from './lib/mercato'
@@ -40,6 +41,7 @@ export default function Ordini({
   onDaFare?: (quanti: number) => void
 }) {
   const [ordini, setOrdini] = useState<OrdineAnalizzato[] | null>(null)
+  const filtro = useImpostazioni().filtroOrdini
   const [errore, setErrore] = useState<string | null>(null)
   const [aggiornato, setAggiornato] = useState<Date | null>(null)
   const [caricamento, setCaricamento] = useState(false)
@@ -83,6 +85,7 @@ export default function Ordini({
         })
         .catch(() => {}) // è un aiuto in più: se non riesce restano gli ordini
       setOrdini(nuovi)
+      pubblicaOrdini(nuovi)
       setAggiornato(new Date())
       setSaltati(new Set())
       setErrore(null)
@@ -272,11 +275,84 @@ export default function Ordini({
 
       {ordini?.length === 0 && <p className="tenue">{t('Non hai ordini attivi.')}</p>}
 
-      <ul className="elenco">
-        {ordini?.map((o) => (
-          <Ordine key={o.id} o={o} attesa={attesaRimasta(o.ultimaModifica, adesso)} onFatto={segnaFatto} />
-        ))}
-      </ul>
+      {ordini && ordini.length > 0 && (
+        <>
+          <div className="segmenti filtro-ordini" role="radiogroup" aria-label={t('Quali ordini mostrare')}>
+            {FILTRI.map((f) => (
+              <button
+                key={f.id}
+                role="radio"
+                aria-checked={filtro === f.id}
+                className={filtro === f.id ? 'attiva' : ''}
+                onClick={() => cambiaImpostazioni({ filtroOrdini: f.id })}
+              >
+                {f.etichetta()} ({f.id === 'tutti' ? ordini.length : ordini.filter((o) => o.acquisto === (f.id === 'acquisto')).length})
+              </button>
+            ))}
+          </div>
+          {filtro !== 'vendita' && (
+            <Lato acquisto ordini={ordini} adesso={adesso} onFatto={segnaFatto} />
+          )}
+          {filtro !== 'acquisto' && (
+            <Lato acquisto={false} ordini={ordini} adesso={adesso} onFatto={segnaFatto} />
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+const FILTRI: { id: Impostazioni['filtroOrdini']; etichetta: () => string }[] = [
+  { id: 'tutti', etichetta: () => t('Tutti') },
+  { id: 'acquisto', etichetta: () => '📥 ' + t('Acquisto') },
+  { id: 'vendita', etichetta: () => '📤 ' + t('Vendita') },
+]
+
+/** Una sezione: tutti i tuoi ordini di acquisto, oppure tutti quelli di vendita. */
+function Lato({
+  acquisto,
+  ordini,
+  adesso,
+  onFatto,
+}: {
+  acquisto: boolean
+  ordini: OrdineAnalizzato[]
+  adesso: number
+  onFatto: (o: OrdineAnalizzato) => void
+}) {
+  const lato = ordini.filter((o) => o.acquisto === acquisto)
+  const r = riassunto(ordini, acquisto)
+  return (
+    <section className={`lato-ordini ${acquisto ? 'lato-acquisto' : 'lato-vendita'}`} aria-labelledby={`lato-${acquisto ? 'a' : 'v'}`}>
+      <h3 id={`lato-${acquisto ? 'a' : 'v'}`}>
+        <span aria-hidden="true">{acquisto ? '📥' : '📤'}</span> {acquisto ? t('Ordini di acquisto') : t('Ordini di vendita')}{' '}
+        <span className="badge-lato">{lato.length}</span>
+      </h3>
+      {lato.length === 0 ? (
+        <p className="tenue">{acquisto ? t('Nessun ordine di acquisto aperto.') : t('Nessun ordine di vendita aperto.')}</p>
+      ) : (
+        <>
+          <p className="lato-dati">
+            <span>
+              {acquisto
+                ? tx('ISK impegnati: {isk}', { isk: <b>{formattaIsk(r.isk)}</b> })
+                : tx('Valore in vendita: {isk}', { isk: <b>{formattaIsk(r.isk)}</b> })}
+            </span>
+            <span className={r.superati ? 'negativo' : 'positivo'}>
+              {r.superati
+                ? r.superati === 1
+                  ? '⚠ ' + t('1 superato')
+                  : '⚠ ' + t('{n} superati', { n: r.superati })
+                : '✔ ' + t('nessuno superato')}
+            </span>
+          </p>
+          <ul className="elenco">
+            {lato.map((o) => (
+              <Ordine key={o.id} o={o} attesa={attesaRimasta(o.ultimaModifica, adesso)} onFatto={onFatto} />
+            ))}
+          </ul>
+        </>
+      )}
     </section>
   )
 }
@@ -433,13 +509,12 @@ function Ordine({
         <div className="tenue piccolo">{o.luogo}</div>
         <div className="ordine-riga dati">
           <span>{tx('Il tuo prezzo: {prezzo}', { prezzo: <b>{formattaIsk(o.prezzo)}</b> })}</span>
-          <span>
-            {formattaNumero(o.rimanenti)} / {formattaNumero(o.totali)} {t('pz')}
-          </span>
           <span className={giorniRimasti <= 3 ? 'scade' : ''}>
             {giorniRimasti > 0 ? t('scade tra {n} gg', { n: giorniRimasti }) : t('scaduto')}
           </span>
         </div>
+
+        <Riempimento o={o} />
 
         <div className="ordine-riga">
           <span className={`stato stato-${o.stato}`}>{etichette[o.stato]}</span>
@@ -473,5 +548,30 @@ function Ordine({
         )}
       </div>
     </li>
+  )
+}
+
+/** Quanti pezzi sono già stati comprati o venduti, con una barra e il testo. */
+function Riempimento({ o }: { o: OrdineAnalizzato }) {
+  const fatti = o.totali - o.rimanenti
+  const quota = o.totali > 0 ? fatti / o.totali : 0
+  const pct = `${Math.round(quota * 100)}%`
+  const testo = o.acquisto
+    ? t('Comprati {fatti} su {totali} ({pct})', { fatti: formattaNumero(fatti), totali: formattaNumero(o.totali), pct })
+    : t('Venduti {fatti} su {totali} ({pct})', { fatti: formattaNumero(fatti), totali: formattaNumero(o.totali), pct })
+  return (
+    <div className="riempimento">
+      <div
+        className={`barra-riempimento ${o.acquisto ? 'acquisto' : 'vendita'}`}
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={o.totali}
+        aria-valuenow={fatti}
+        aria-valuetext={testo}
+      >
+        <div style={{ width: `${quota * 100}%` }} />
+      </div>
+      <span className="piccolo">{testo}</span>
+    </div>
   )
 }

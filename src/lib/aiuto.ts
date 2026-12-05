@@ -32,6 +32,7 @@ export const AIUTO: Record<string, () => string[]> = {
   ],
   'ordini/ordini': () => [
     t('Cosa mostra: i tuoi ordini aperti e se qualcuno ti ha superato. Controllo ogni 5 minuti.'),
+    t('Gli acquisti (in azzurro) e le vendite (in verde) sono in due sezioni separate; con i pulsanti Tutti, Acquisto e Vendita ne vedi solo una. La barra di ogni ordine dice quanti pezzi sono già stati comprati o venduti.'),
     t('Come leggerla: «Superato» vuol dire che un altro ha un prezzo migliore; «In attesa dei 5 minuti» che hai cambiato il prezzo da poco e il gioco non ti fa ancora modificarlo.'),
     t('Cosa fare: segui la «Prossima azione»: apro la finestra nel gioco e copio il prezzo giusto, tu incolli e confermi.'),
   ],

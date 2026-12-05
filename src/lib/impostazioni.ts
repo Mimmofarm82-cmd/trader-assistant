@@ -28,6 +28,7 @@ export interface Impostazioni {
   gruppo: Gruppo
   schedaCommercio: 'stazione' | 'trasporto' | 'preferiti' | 'calcolatore'
   schedaOrdini: 'ordini' | 'contratti'
+  filtroOrdini: 'tutti' | 'acquisto' | 'vendita' // «I tuoi ordini»: quali mostrare
   schedaRisultati: 'profitti' | 'statistiche' | 'traguardi'
   schedaIndustria: 'classifica' | 'calcolatore' | 'lavori'
   schedaMining: 'minerale' | 'mining' | 'cosafarne'
@@ -66,6 +67,7 @@ const PREDEFINITE: Impostazioni = {
   gruppo: 'inizio', // chi arriva per la prima volta parte dalla pagina Inizio
   schedaCommercio: 'stazione',
   schedaOrdini: 'ordini',
+  filtroOrdini: 'tutti',
   schedaRisultati: 'profitti',
   schedaIndustria: 'classifica',
   schedaMining: 'minerale',

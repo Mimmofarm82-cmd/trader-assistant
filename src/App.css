@@ -2198,3 +2198,147 @@ dd.modulo-totale {
     margin-bottom: 8px;
   }
 }
+
+/* ---------- ordini di acquisto e di vendita ben separati ---------- */
+.filtro-ordini {
+  margin: 14px 0 6px;
+}
+
+.lato-ordini {
+  margin-top: 18px;
+  padding: 12px 14px 4px;
+  border-radius: 12px;
+  border: 1px solid var(--bordo);
+  border-top: 4px solid;
+}
+
+.lato-ordini.lato-acquisto {
+  border-top-color: #4fa3e0;
+  background: rgba(27, 47, 69, 0.35);
+}
+
+.lato-ordini.lato-vendita {
+  border-top-color: #4caf7d;
+  background: rgba(29, 58, 42, 0.35);
+}
+
+.lato-ordini h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+}
+
+.lato-acquisto h3 {
+  color: #9ccff5;
+}
+
+.lato-vendita h3 {
+  color: #9be3b8;
+}
+
+.badge-lato {
+  min-width: 28px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.lato-dati {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0 0 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.riempimento {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.barra-riempimento {
+  display: block;
+  flex: 1 1 140px;
+  max-width: 260px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bordo);
+  overflow: hidden;
+}
+
+.barra-riempimento > * {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.barra-riempimento.acquisto > * {
+  background: #4fa3e0;
+}
+
+.barra-riempimento.vendita > * {
+  background: #4caf7d;
+}
+
+.riepilogo-lati {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin: 8px 0;
+}
+
+.lato-riquadro {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  text-align: left;
+  padding: 12px 14px;
+  height: auto;
+  border-top: 4px solid;
+  font-weight: 400;
+}
+
+.lato-riquadro.lato-acquisto {
+  border-top-color: #4fa3e0;
+}
+
+.lato-riquadro.lato-vendita {
+  border-top-color: #4caf7d;
+}
+
+.lato-riquadro .lato-titolo {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 0.85rem;
+}
+
+.lato-riquadro.lato-acquisto .lato-titolo {
+  color: #9ccff5;
+}
+
+.lato-riquadro.lato-vendita .lato-titolo {
+  color: #9be3b8;
+}
+
+.lato-riquadro .lato-numero {
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.lato-riquadro .barra-riempimento {
+  margin-top: 4px;
+  max-width: none;
+  width: 100%;
+}
+
+.lato-riquadro > .piccolo {
+  width: 100%;
+}
