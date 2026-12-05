@@ -33,6 +33,7 @@ import Mining from './Mining'
 import Minerale from './Minerale'
 import GiroGuidato from './GiroGuidato'
 import Automazioni from './Automazioni'
+import BarraOrdini from './BarraOrdini'
 import { useCoseDaFare } from './lib/daFare'
 import { AIUTO } from './lib/aiuto'
 import Inizio, { GRUPPI } from './Inizio'
@@ -421,6 +422,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
       <Lavori characterId={sessione.characterId} attiva={gruppo === 'industria' && imp.schedaIndustria === 'lavori'} />
       <PromemoriaOrari />
       <GiroGuidato />
+      <BarraOrdini />
       <Automazioni characterId={sessione.characterId} saldo={saldo} />
       {gruppo === 'mining' && imp.schedaMining === 'minerale' && <MineraleConSkill characterId={sessione.characterId} />}
       {gruppo === 'mining' && imp.schedaMining === 'mining' && <Mining characterId={sessione.characterId} />}

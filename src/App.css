@@ -2560,3 +2560,60 @@ details.subito p {
 .nel-gioco li {
   margin: 3px 0;
 }
+
+/* ---------- barra fissa degli ordini ---------- */
+.app:has(.barra-ordini) {
+  padding-bottom: 110px;
+}
+
+.barra-ordini {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  z-index: 50;
+  width: min(720px, 100%);
+  min-height: 48px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 16px;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  margin: 0;
+  border-radius: 10px 10px 0 0;
+  border: 1px solid var(--bordo);
+  border-bottom: none;
+  background: var(--pannello);
+  color: var(--testo);
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.4);
+  font-size: 0.88rem;
+  font-weight: 400;
+  text-align: center;
+  cursor: pointer;
+}
+
+.barra-ordini .bo-voce {
+  white-space: nowrap;
+}
+
+.barra-ordini .bo-allarme {
+  color: var(--errore);
+  font-weight: 700;
+}
+
+.barra-ordini .bo-attenzione {
+  color: var(--isk);
+  font-weight: 700;
+}
+
+.barra-ordini .bo-ok {
+  color: var(--ok);
+}
+
+@media (max-width: 480px) {
+  .barra-ordini {
+    font-size: 0.8rem;
+    gap: 2px 10px;
+  }
+}

@@ -5,14 +5,24 @@ import type { OrdineAnalizzato } from './mercato'
 
 export interface UltimiOrdini {
   ordini: OrdineAnalizzato[]
-  ora: Date
+  ora: Date // quando sono stati letti da CCP
+  inCorso: boolean // un controllo è in corso adesso
 }
 
 let ultimi: UltimiOrdini | null = null
+let inCorso = false
 const ascoltatori = new Set<() => void>()
 
-export function pubblicaOrdini(ordini: OrdineAnalizzato[]): void {
-  ultimi = { ordini, ora: new Date() }
+/** Pubblica gli ordini (anche dopo un «Fatto»: lo stato cambia, l'ora del controllo resta). */
+export function pubblicaOrdini(ordini: OrdineAnalizzato[], ora: Date = new Date()): void {
+  ultimi = { ordini, ora, inCorso }
+  ascoltatori.forEach((f) => f())
+}
+
+/** Il controllo degli ordini è partito o è finito. */
+export function segnaControllo(attivo: boolean): void {
+  inCorso = attivo
+  if (ultimi) ultimi = { ...ultimi, inCorso }
   ascoltatori.forEach((f) => f())
 }
 

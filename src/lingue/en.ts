@@ -1730,4 +1730,14 @@ export const INGLESE: Record<string, string> = {
   "Costruire in un sistema affollato senza guardare l’indice di costo: il lavoro costa molto di più.": "Building in a crowded system without checking the cost index: the job costs much more.",
   "Tenere blueprint e materiali in stazioni diverse: il lavoro non parte.": "Keeping blueprints and materials in different stations: the job won't start.",
   "Tutto quello che serve per costruire: il primo oggetto T1, la ricerca delle blueprint e l’invenzione dei T2, le reazioni e le strutture dei giocatori. Segna ogni passo quando l’hai fatto; i pulsanti ti portano alla scheda giusta.": "Everything you need to build: your first T1 item, blueprint research and T2 invention, reactions and player structures. Tick each step when done; the buttons take you to the right tab.",
+  // ---------- barra degli ordini ----------
+  "Controllo degli ordini in corso…": "Checking your orders…",
+  "controllati adesso": "checked just now",
+  "controllati {n} min fa": "checked {n} min ago",
+  "1 acquisto": "1 buy",
+  "{n} acquisti": "{n} buys",
+  "1 vendita": "1 sell",
+  "{n} vendite": "{n} sells",
+  "1 fermo": "1 stuck",
+  "{n} fermi": "{n} stuck",
 }

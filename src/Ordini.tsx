@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { notifica, suonaAvviso } from './lib/avvisi'
 import { cambiaImpostazioni, leggiImpostazioni, useImpostazioni, type Impostazioni } from './lib/impostazioni'
-import { pubblicaOrdini, riassunto } from './lib/mieiOrdini'
+import { pubblicaOrdini, riassunto, segnaControllo } from './lib/mieiOrdini'
 import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { locale, t, tx } from './lib/lingua'
 import { apriNelGioco, testoFinestraInviata, caricaOrdini, type OrdineAnalizzato, type StatoOrdine } from './lib/mercato'
@@ -58,6 +58,7 @@ export default function Ordini({
   const aggiorna = useCallback(async () => {
     ultimoControllo.current = Date.now()
     setCaricamento(true)
+    segnaControllo(true)
     try {
       const nuovi = await caricaOrdini(characterId, leggiModifiche())
       // Avviso solo per i sorpassi nuovi (non al primo caricamento).
@@ -104,7 +105,6 @@ export default function Ordini({
         })
         .catch(() => {}) // è un aiuto in più: se non riesce restano gli ordini
       setOrdini(nuovi)
-      pubblicaOrdini(nuovi)
       setAggiornato(new Date())
       setSaltati(new Set())
       setErrore(null)
@@ -112,8 +112,14 @@ export default function Ordini({
       setErrore((e as Error).message)
     } finally {
       setCaricamento(false)
+      segnaControllo(false)
     }
   }, [characterId])
+
+  // Gli ordini vanno anche alla barra in basso e alla pagina Inizio (pure dopo un «Fatto»)
+  useEffect(() => {
+    if (ordini && aggiornato) pubblicaOrdini(ordini, aggiornato)
+  }, [ordini, aggiornato])
 
   // Controllo ogni 5 minuti; se il browser ha rallentato la pagina in secondo piano,
   // appena torni a guardarla ricontrolla subito.
