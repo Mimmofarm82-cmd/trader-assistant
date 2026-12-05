@@ -1400,4 +1400,6 @@ export const INGLESE: Record<string, string> = {
   "Comprati a {acquisto} ISK a {luogo}. Lì non vende nessuno: scegli tu il prezzo.": "Bought at {acquisto} ISK in {luogo}. Nobody sells there: choose the price yourself.",
   "Comprati a {acquisto} ISK a {luogo}. Metti un ordine di vendita a {prezzo} ISK, appena sotto il più economico.": "Bought at {acquisto} ISK in {luogo}. Place a sell order at {prezzo} ISK, just below the cheapest one.",
   "Ti propongo di investirne {isk} in 1 ordine di acquisto: profitto atteso {profitto} al giorno. Il {riserva} resta libero per commissioni e modifiche.": "I suggest investing {isk} of it in 1 buy order: expected profit {profitto} per day. {riserva} stays free for fees and price changes.",
+  "Aggiornato alle {ora}, da solo ogni 2 minuti circa": "Updated at {ora}, on its own about every 2 minutes",
+  "Aggiorna ora": "Update now",
 }

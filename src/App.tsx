@@ -8,9 +8,10 @@ import {
   leggiSessione,
   type Sessione,
 } from './lib/eveAuth'
-import { esiGet, formattaIsk, ritratto } from './lib/esi'
+import { formattaIsk, ritratto } from './lib/esi'
+import { usePortafoglio } from './lib/portafoglio'
 import { DONAZIONI } from './config'
-import { cambiaLingua, lingua, LINGUE, t, tx, type Lingua } from './lib/lingua'
+import { cambiaLingua, lingua, LINGUE, locale, t, tx, type Lingua } from './lib/lingua'
 import Bentornato from './Bentornato'
 import Occasioni from './Occasioni'
 import Ordini from './Ordini'
@@ -219,8 +220,7 @@ function Benvenuto() {
 }
 
 function Personaggio({ sessione }: { sessione: Sessione }) {
-  const [saldo, setSaldo] = useState<number | null>(null)
-  const [errore, setErrore] = useState<string | null>(null)
+  const { saldo, errore, aggiornato, variazione, aggiorna: aggiornaSaldo } = usePortafoglio(sessione.characterId)
   const imp = useImpostazioni()
   const gruppo = imp.gruppo
   const gruppoAttivo = GRUPPI.find((g) => g.id === gruppo)
@@ -244,12 +244,6 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
   }, [gruppo])
   const [daFare, setDaFare] = useState(0)
 
-  useEffect(() => {
-    esiGet<number>(`/characters/${sessione.characterId}/wallet`, true)
-      .then(setSaldo)
-      .catch((e: Error) => setErrore(e.message))
-  }, [sessione.characterId])
-
   return (
     <>
       <div className="pannello">
@@ -258,7 +252,26 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
           <div>
             <h2>{sessione.characterName}</h2>
             <div className="etichetta">{t('Portafoglio')}</div>
-            <div className="isk">{saldo === null ? '…' : formattaIsk(saldo)}</div>
+            <div className="isk" aria-live="polite">
+              {saldo === null ? '…' : formattaIsk(saldo)}
+              {variazione !== null && (
+                <span className={`variazione ${variazione > 0 ? 'positivo' : 'negativo'}`}>
+                  {variazione > 0 ? '+' : '−'}
+                  {formattaIsk(Math.abs(variazione))}
+                </span>
+              )}
+            </div>
+            {aggiornato && (
+              <div className="tenue piccolo saldo-ora">
+                <span className="pallino-vivo" aria-hidden="true" />
+                {t('Aggiornato alle {ora}, da solo ogni 2 minuti circa', {
+                  ora: aggiornato.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+                })}
+                <button className="collegamento" onClick={aggiornaSaldo}>
+                  {t('Aggiorna ora')}
+                </button>
+              </div>
+            )}
           </div>
         </div>
         {errore && (

@@ -2019,3 +2019,47 @@ select.lingua {
   flex-basis: 100%;
   margin: 0;
 }
+
+/* ---------- portafoglio aggiornato da solo ---------- */
+.isk .variazione {
+  margin-left: 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  animation: compari 0.4s ease;
+}
+
+.saldo-ora {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.pallino-vivo {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+  animation: pulsa 2s ease-in-out infinite;
+}
+
+@keyframes pulsa {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@keyframes compari {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pallino-vivo,
+  .isk .variazione {
+    animation: none;
+  }
+}
