@@ -1754,9 +1754,6 @@ select.lingua {
   white-space: nowrap;
 }
 
-.descrizione-menu {
-  margin: 0 0 8px;
-}
 
 @media (max-width: 700px) {
   /* Sul telefono i menù principali scorrono di lato invece di andare a capo */
@@ -1810,11 +1807,114 @@ select.lingua {
   font-weight: normal;
 }
 
-.inizio-guida summary {
+
+/* ---------- pulsante «?» ---------- */
+.descrizione-menu {
+  margin: 0 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.descrizione-menu p {
+  margin: 0;
+  flex: 1;
+}
+
+.pulsante-aiuto {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  font-weight: 800;
+  font-size: 1.1rem;
+  color: var(--accento);
+}
+
+.aiuto-scheda {
+  margin: 4px 0 12px;
+  border-color: var(--accento);
+}
+
+.aiuto-scheda ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+}
+
+/* ---------- Inizio: guide e glossario ---------- */
+.inizio-sezione {
+  margin-top: 12px;
+}
+
+.inizio-sezione > summary {
   cursor: pointer;
   font-weight: 600;
   min-height: 44px;
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.glossario-cerca {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 360px;
+}
+
+.glossario-elenco {
+  margin: 12px 0 0;
+  display: grid;
+  gap: 10px;
+}
+
+.glossario-elenco dt {
+  font-weight: 600;
+}
+
+.glossario-elenco dd {
+  margin: 2px 0 0;
+}
+
+/* ---------- giro guidato ---------- */
+.giro-fondo {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+
+.giro-buco {
+  position: fixed;
+  z-index: 1001;
+  border-radius: 12px;
+  border: 2px solid var(--accento);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+  transition: all 0.2s ease;
+}
+
+.giro-fumetto {
+  position: fixed;
+  z-index: 1002;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--accento);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+.giro-fumetto h3 {
+  margin: 4px 0 8px;
+}
+
+.giro-fumetto p {
+  margin: 0 0 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .giro-buco {
+    transition: none;
+  }
 }

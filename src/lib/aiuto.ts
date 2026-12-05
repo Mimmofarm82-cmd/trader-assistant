@@ -1,0 +1,101 @@
+import { t } from './lingua'
+
+// Le spiegazioni del pulsante «?»: cosa mostra la scheda, come leggerla, cosa fare dopo.
+// La chiave è «menù/scheda» (per Inizio solo «inizio»).
+export const AIUTO: Record<string, () => string[]> = {
+  inizio: () => [
+    t('Questa pagina ti mostra tutti i menù: premi un riquadro per aprirlo.'),
+    t('Sotto trovi le guide passo passo per ogni attività e il glossario con le parole di EVE spiegate semplici.'),
+    t('Il pulsante «?» accanto alla spiegazione del menù è in ogni scheda: aprilo quando non sai come leggere qualcosa.'),
+  ],
+  'commercio/stazione': () => [
+    t('Cosa mostra: gli oggetti da comprare e rivendere nella stessa stazione, ordinati per profitto atteso, con le tue tasse già tolte.'),
+    t('Come leggerla: il margine è il guadagno percentuale; il volume dice quanti pezzi si vendono al giorno; il rischio sale se il prezzo cambia tanto o se si vende poco.'),
+    t('Cosa fare: scegli un oggetto, premi «Apri nel gioco», copia il prezzo e metti l’ordine di acquisto. Poi seguilo in «I miei ordini».'),
+  ],
+  'commercio/trasporto': () => [
+    t('Cosa mostra: cosa comprare in un hub e portare in un altro per rivenderlo, tenendo conto del budget e della stiva della tua nave.'),
+    t('Come leggerla: il carico consigliato riempie un viaggio; il profitto per salto ti dice se vale la strada. Sotto ci sono i singoli oggetti.'),
+    t('Cosa fare: compra nell’hub di partenza, vola fino all’arrivo e vendi come hai scelto. Attenzione ai sistemi lowsec lungo la rotta.'),
+  ],
+  'commercio/preferiti': () => [
+    t('Cosa mostra: gli oggetti che segui, con prezzi e margine aggiornati.'),
+    t('Come leggerla: ogni 5 minuti controllo i prezzi e ti avviso quando il margine supera la soglia che scegli, anche se sei in un’altra scheda.'),
+    t('Cosa fare: aggiungi un oggetto scrivendone il nome qui o premendo ☆ su un’occasione.'),
+  ],
+  'commercio/calcolatore': () => [
+    t('Cosa mostra: quanto guadagni comprando e rivendendo un oggetto, con le tue tasse, e come si è mosso il suo prezzo negli ultimi 90 giorni.'),
+    t('Come leggerla: scegli come compri e come vendi (con un ordine o subito): il conto cambia perché cambiano le commissioni.'),
+    t('Cosa fare: usalo per controllare un’occasione prima di comprare, o per capire a che prezzo rivendere senza perdere.'),
+  ],
+  'ordini/ordini': () => [
+    t('Cosa mostra: i tuoi ordini aperti e se qualcuno ti ha superato. Controllo ogni 5 minuti.'),
+    t('Come leggerla: «Superato» vuol dire che un altro ha un prezzo migliore; «In attesa dei 5 minuti» che hai cambiato il prezzo da poco e il gioco non ti fa ancora modificarlo.'),
+    t('Cosa fare: segui la «Prossima azione»: apro la finestra nel gioco e copio il prezzo giusto, tu incolli e confermi.'),
+  ],
+  'ordini/contratti': () => [
+    t('Cosa mostra: i tuoi contratti aperti e quelli chiusi di recente, con il confronto con i prezzi del mercato.'),
+    t('Come leggerla: accanto a ogni contratto vedi quanto vale la merce al mercato, così capisci se il prezzo è buono. I contratti scaduti sono da sistemare.'),
+    t('Cosa fare: accettare, annullare o ritirare un contratto lo fai tu nel gioco; prima di accettarne uno, controlla sempre cosa contiene.'),
+  ],
+  'industria/classifica': () => [
+    t('Cosa mostra: gli oggetti che conviene costruire con le tue blueprint e le tue skill, ordinati per guadagno.'),
+    t('Come leggerla: il guadagno tiene conto di materiali, tasse e di quanto si vende davvero; per il T2 c’è anche il costo dell’invenzione.'),
+    t('Cosa fare: premi un oggetto per aprirlo nel calcolatore di produzione e vedere la lista dei materiali.'),
+  ],
+  'industria/calcolatore': () => [
+    t('Cosa mostra: la lista dei materiali, il costo e il guadagno di una produzione, con le run che scegli tu.'),
+    t('Come leggerla: «Da comprare» è la spesa che devi fare; il guadagno è già senza tasse e commissioni.'),
+    t('Cosa fare: compra i materiali, avvia il lavoro nel gioco e seguilo in «Lavori in corso».'),
+  ],
+  'industria/lavori': () => [
+    t('Cosa mostra: i tuoi lavori di industria in corso, quanto manca alla fine e quante linee hai libere.'),
+    t('Come leggerla: quando un lavoro finisce ti avviso, anche se sei in un’altra scheda.'),
+    t('Cosa fare: ritira il prodotto nel gioco e avvia subito un nuovo lavoro, così le linee non restano ferme.'),
+  ],
+  'mining/minerale': () => [
+    t('Cosa mostra: quanto rende ogni roccia per m³ e all’ora, venduta grezza o raffinata con le tue skill.'),
+    t('Come leggerla: scegli dove mini (highsec, lowsec, nullsec) e quanti m³ estrai in un’ora; in cima trovi cosa conviene minare adesso.'),
+    t('Cosa fare: vai a minare la roccia migliore della tua zona. Poi guarda «Cosa farne» per decidere come venderla.'),
+  ],
+  'mining/mining': () => [
+    t('Cosa mostra: quanto hai estratto negli ultimi 30 giorni e quanto vale oggi.'),
+    t('Come leggerla: le colonne mostrano i m³ di ogni giorno; per ogni roccia ti dico se conviene venderla grezza o raffinarla.'),
+    t('Cosa fare: scrivi la resa base e la tassa della struttura dove raffini, così i conti sono giusti per te.'),
+  ],
+  'mining/cosafarne': () => [
+    t('Cosa mostra: le rocce e i materiali che hai negli hangar e la cosa migliore da farne.'),
+    t('Come leggerla: prima rocce grezze o raffinate, poi a cosa servono i materiali, infine cosa puoi costruirci guadagnando di più che vendendoli.'),
+    t('Cosa fare: vendi, raffina o costruisci come ti consiglio; le quantità da costruire sono limitate a quanto si vende in 14 giorni.'),
+  ],
+  'risultati/profitti': () => [
+    t('Cosa mostra: il guadagno vero di ogni vendita, abbinata a quando avevi comprato, con tasse e commissioni.'),
+    t('Come leggerla: verde è guadagno, rosso è perdita. Il totale cresce man mano che vendi.'),
+    t('Cosa fare: aprila almeno una volta al mese, perché CCP conserva solo le compravendite recenti e io le salvo in questo browser.'),
+  ],
+  'risultati/statistiche': () => [
+    t('Cosa mostra: l’andamento settimana per settimana, quanto spendi in tasse, gli oggetti migliori e peggiori e gli orari in cui vendi di più.'),
+    t('Come leggerla: gli oggetti su cui perdi sono quelli da smettere di trattare; gli orari ti dicono quando conviene sistemare gli ordini.'),
+    t('Cosa fare: puoi scaricare tutti i dati per Excel.'),
+  ],
+  'risultati/traguardi': () => [
+    t('Cosa mostra: il tuo obiettivo, come cresce il portafoglio e i record e traguardi che hai raggiunto.'),
+    t('Come leggerla: la barra ti dice quanto manca all’obiettivo; dopo qualche giorno di vendite in attivo stimo anche quando ci arriverai.'),
+    t('Cosa fare: scegli un obiettivo in milioni di ISK; se non sai quale, parti dal doppio di quello che hai oggi.'),
+  ],
+  'personaggio/base': () => [
+    t('Cosa mostra: la tua base, il tuo hub preferito, gli standing e le skill che contano per il commercio.'),
+    t('Come leggerla: la base serve all’industria per i costi del sistema; l’hub preferito è quello che uso nelle altre schede.'),
+    t('Cosa fare: salva la base e l’hub una volta sola: valgono per tutto il programma.'),
+  ],
+  'personaggio/piano': () => [
+    t('Cosa mostra: quali skill allenare per l’attività che scegli e in che ordine.'),
+    t('Come leggerla: «Il consiglio» è la prossima skill che ti fa guadagnare di più; sotto c’è la tua coda di allenamento.'),
+    t('Cosa fare: aggiungi la skill consigliata alla coda nel gioco.'),
+  ],
+  'personaggio/magazzino': () => [
+    t('Cosa mostra: cosa hai nelle stazioni e nelle strutture, quanto vale e quale merce è ferma, cioè non è in vendita.'),
+    t('Come leggerla: la merce già nel tuo hub si vende subito; quella altrove va portata lì o venduta sul posto.'),
+    t('Cosa fare: metti in vendita la merce ferma più preziosa: sono ISK che non lavorano.'),
+  ],
+}

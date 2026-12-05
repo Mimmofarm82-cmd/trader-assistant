@@ -1,4 +1,8 @@
-import Guida from './Guida'
+import { useState } from 'react'
+import { avviaGiro } from './GiroGuidato'
+import Glossario from './Glossario'
+import Guida, { leggiFatti } from './Guida'
+import { GUIDE, type IdGuida } from './lib/guide'
 import { cambiaImpostazioni, type Gruppo } from './lib/impostazioni'
 import { t } from './lib/lingua'
 
@@ -50,15 +54,14 @@ export const GRUPPI: VoceMenu[] = [
   },
 ]
 
-function guidaIniziata(): boolean {
-  try {
-    return JSON.parse(localStorage.getItem('ta.guida') ?? '[]').length > 0
-  } catch {
-    return false
-  }
+function guideIniziate(): boolean {
+  return GUIDE.some((g) => leggiFatti(g.chiave).length > 0)
 }
 
 export default function Inizio({ daFare }: { daFare: number }) {
+  const [guida, setGuida] = useState<IdGuida>('trading')
+  const [, setVersione] = useState(0) // ridisegna i conteggi quando segni un passo
+  const [guideAperte] = useState(() => !guideIniziate()) // aperte alla prima visita
   return (
     <section className="inizio">
       <h2>{t('Cosa vuoi fare oggi?')}</h2>
@@ -83,11 +86,45 @@ export default function Inizio({ daFare }: { daFare: number }) {
           </li>
         ))}
       </ul>
-      <details className="pannello blocco inizio-guida" open={!guidaIniziata()}>
+      <div className="azioni">
+        <button onClick={avviaGiro}>
+          <span aria-hidden="true">🧭</span> {t('Fai il giro dei menù')}
+        </button>
+      </div>
+
+      <details className="pannello blocco inizio-sezione" open={guideAperte}>
         <summary>
-          <span aria-hidden="true">🧭</span> {t('Guida per chi inizia lo station trading')}
+          <span aria-hidden="true">📚</span> {t('Guide passo passo')}
         </summary>
-        <Guida />
+        <p className="tenue piccolo">{t('Scegli l’attività: ogni guida ti porta dal primo passo al primo guadagno.')}</p>
+        <div className="schede piccole sottoschede" role="tablist" aria-label={t('Guide passo passo')}>
+          {GUIDE.map((g) => {
+            const fatti = leggiFatti(g.chiave).filter((id) => g.passi.some((p) => p.id === id)).length
+            return (
+              <button
+                key={g.id}
+                role="tab"
+                aria-selected={guida === g.id}
+                className={guida === g.id ? 'attiva' : ''}
+                onClick={() => setGuida(g.id)}
+              >
+                <span className="icona-menu" aria-hidden="true">
+                  {g.icona}
+                </span>
+                {g.nome()}
+                <span className="piccolo tenue"> {fatti}/{g.passi.length}</span>
+              </button>
+            )
+          })}
+        </div>
+        <Guida id={guida} onCambia={() => setVersione((v) => v + 1)} />
+      </details>
+
+      <details className="pannello blocco inizio-sezione">
+        <summary>
+          <span aria-hidden="true">📖</span> {t('Glossario')}
+        </summary>
+        <Glossario />
       </details>
     </section>
   )

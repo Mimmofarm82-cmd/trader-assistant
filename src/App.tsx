@@ -29,6 +29,8 @@ import CosaFarne from './CosaFarne'
 import Lavori from './Lavori'
 import Mining from './Mining'
 import Minerale from './Minerale'
+import GiroGuidato from './GiroGuidato'
+import { AIUTO } from './lib/aiuto'
 import Inizio, { GRUPPI } from './Inizio'
 import { caricaSkill, type Skill } from './lib/skill'
 import { PromemoriaOrari } from './OrariMigliori'
@@ -220,6 +222,16 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
   const imp = useImpostazioni()
   const gruppo = imp.gruppo
   const gruppoAttivo = GRUPPI.find((g) => g.id === gruppo)
+  const schedaAttiva: Record<string, string> = {
+    commercio: imp.schedaCommercio,
+    ordini: imp.schedaOrdini,
+    industria: imp.schedaIndustria,
+    mining: imp.schedaMining,
+    risultati: imp.schedaRisultati,
+    personaggio: imp.schedaPersonaggio,
+  }
+  const [aiutoAperto, setAiutoAperto] = useState(false)
+  const chiaveAiuto = gruppo in schedaAttiva ? `${gruppo}/${schedaAttiva[gruppo]}` : gruppo
   const menu = useRef<HTMLElement>(null)
   // Sul telefono la barra dei menù scorre di lato: il menù scelto resta in vista
   useEffect(() => {
@@ -260,6 +272,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
           <button
             key={g.id}
             role="tab"
+            data-giro={g.id}
             aria-selected={gruppo === g.id}
             className={gruppo === g.id ? 'attiva' : ''}
             onClick={() => cambiaImpostazioni({ gruppo: g.id })}
@@ -276,7 +289,9 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
           </button>
         ))}
       </nav>
-      {gruppoAttivo && <p className="descrizione-menu tenue piccolo">{gruppoAttivo.descrizione()}</p>}
+      {gruppoAttivo && (
+        <Aiuto descrizione={gruppoAttivo.descrizione()} chiave={chiaveAiuto} aperto={aiutoAperto} cambia={setAiutoAperto} />
+      )}
 
       {gruppo === 'commercio' && (
         <Sottoschede
@@ -351,6 +366,8 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
         />
       )}
 
+      {aiutoAperto && <AiutoPannello chiave={chiaveAiuto} />}
+
       {gruppo === 'inizio' && <Inizio daFare={daFare} />}
 
       {/* Le schede restano montate: gli ordini continuano il controllo ogni 5 minuti */}
@@ -380,6 +397,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
       {/* Sempre montata: avvisa quando un lavoro di industria finisce, anche da un'altra scheda */}
       <Lavori characterId={sessione.characterId} attiva={gruppo === 'industria' && imp.schedaIndustria === 'lavori'} />
       <PromemoriaOrari />
+      <GiroGuidato />
       {gruppo === 'mining' && imp.schedaMining === 'minerale' && <MineraleConSkill characterId={sessione.characterId} />}
       {gruppo === 'mining' && imp.schedaMining === 'mining' && <Mining characterId={sessione.characterId} />}
       {gruppo === 'mining' && imp.schedaMining === 'cosafarne' && <CosaFarne characterId={sessione.characterId} />}
@@ -435,6 +453,56 @@ function Sottoschede({
           {v.etichetta}
         </button>
       ))}
+    </div>
+  )
+}
+
+// Spiegazione del menù e pulsante «?» che apre come si usa la scheda aperta
+function Aiuto({
+  descrizione,
+  chiave,
+  aperto,
+  cambia,
+}: {
+  descrizione: string
+  chiave: string
+  aperto: boolean
+  cambia: (aperto: boolean) => void
+}) {
+  const presente = (AIUTO[chiave]?.() ?? []).length > 0
+  return (
+    <div className="descrizione-menu">
+      <p className="tenue piccolo">{descrizione}</p>
+      {presente && (
+        <button
+          className="pulsante-aiuto"
+          data-giro="aiuto"
+          aria-expanded={aperto}
+          aria-controls="aiuto-scheda"
+          aria-label={aperto ? t('Chiudi la spiegazione della scheda') : t('Come si usa questa scheda')}
+          title={t('Come si usa questa scheda')}
+          onClick={() => cambia(!aperto)}
+        >
+          {aperto ? '✕' : '?'}
+        </button>
+      )}
+    </div>
+  )
+}
+
+// Sta sotto le schede, vicino a quello che spiega; cambia da solo quando cambi scheda
+function AiutoPannello({ chiave }: { chiave: string }) {
+  const righe = AIUTO[chiave]?.() ?? []
+  if (righe.length === 0) return null
+  return (
+    <div id="aiuto-scheda" className="pannello blocco aiuto-scheda" role="region" aria-label={t('Come si usa questa scheda')}>
+      <ul>
+        {righe.map((r) => (
+          <li key={r} className="piccolo">
+            {r}
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }
