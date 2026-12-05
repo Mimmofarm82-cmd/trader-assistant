@@ -2533,3 +2533,30 @@ details.subito p {
 .occasione .ordine-corpo {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* ---------- guide: parti e «Nel gioco» ---------- */
+.guida-parte {
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accento);
+  margin-bottom: 6px;
+}
+
+.nel-gioco {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--accento);
+  background: rgba(79, 195, 247, 0.06);
+  border-radius: 6px;
+}
+
+.nel-gioco ol {
+  margin: 4px 0 0;
+  padding-left: 20px;
+}
+
+.nel-gioco li {
+  margin: 3px 0;
+}

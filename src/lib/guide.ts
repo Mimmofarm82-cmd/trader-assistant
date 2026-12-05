@@ -3,8 +3,10 @@ import { t } from './lingua'
 
 export interface Passo {
   id: string
+  parte?: () => string // titolo della parte della guida che comincia con questo passo
   titolo: () => string
   testo: () => string[]
+  nelGioco?: () => string[] // i clic da fare nel gioco, in ordine
   vai?: { etichetta: () => string; dove: Partial<Impostazioni> }
 }
 
@@ -157,22 +159,44 @@ const ERRORI_TRASPORTO: (() => string)[] = [
   () => t('Dimenticare il viaggio di ritorno: se torni vuoto, il guadagno è solo quello dell’andata.'),
 ]
 
+const PARTE_T1 = () => t('Parte 1 · Il primo oggetto T1')
+const PARTE_T2 = () => t('Parte 2 · Ricerca e oggetti T2')
+const PARTE_AVANZATA = () => t('Parte 3 · Reazioni e strutture')
+
 const PASSI_INDUSTRIA: Passo[] = [
+  {
+    id: 'come-funziona',
+    parte: PARTE_T1,
+    titolo: () => t('Come funziona l’industria'),
+    testo: () => [
+      t('Per costruire un oggetto ti servono tre cose: la sua blueprint (il progetto), i materiali che la blueprint chiede e un posto dove avviare il lavoro (una stazione o una struttura con il servizio di produzione).'),
+      t('Una blueprint originale (BPO) si usa all’infinito e si può migliorare con la ricerca. Una copia (BPC) ha un numero limitato di run (quante volte puoi costruire) e non si può migliorare.'),
+      t('Ogni run produce un lotto dell’oggetto: per esempio una nave, oppure 100 munizioni. Quando il lavoro finisce ritiri il prodotto e lo vendi.'),
+      t('Il guadagno è: prezzo di vendita − materiali − costo del lavoro − tasse di vendita. Il programma fa questo conto per te.'),
+    ],
+  },
   {
     id: 'skill',
     titolo: () => t('Allena le skill per costruire'),
     testo: () => [
-      t('Industry fa finire prima i lavori; Mass Production e Advanced Mass Production ti danno più linee di produzione insieme.'),
-      t('Per gli oggetti T2 servono anche le skill di scienza per l’invenzione.'),
+      t('Industry (−4% del tempo di produzione per livello) e Advanced Industry (−3% di tempo per livello) fanno finire prima i lavori.'),
+      t('Mass Production e Advanced Mass Production danno una linea di produzione in più per livello: più linee = più lavori insieme = più guadagno.'),
+      t('Molte blueprint chiedono anche skill precise (per esempio una skill di scienza): la finestra Industry te lo dice in rosso.'),
     ],
     vai: { etichetta: () => t('Apri il piano skill per l’industria'), dove: { gruppo: 'personaggio', schedaPersonaggio: 'piano', attivitaSkill: 'industria' } },
   },
   {
     id: 'base',
-    titolo: () => t('Salva la tua base'),
+    titolo: () => t('Scegli dove costruire'),
     testo: () => [
-      t('Il costo di un lavoro dipende dal sistema dove costruisci: più gente ci costruisce, più costa.'),
-      t('Salva il sistema della tua base, così i conti sono quelli veri.'),
+      t('Il costo del lavoro dipende dal sistema: ogni sistema ha un «indice di costo» che sale quando tanta gente ci costruisce. Un sistema tranquillo vicino a un hub costa meno.'),
+      t('Le stazioni NPC vanno bene per iniziare. Le strutture dei giocatori (Raitaru, Azbel) costano meno e fanno risparmiare materiali, ma il proprietario può chiedere una tassa: la vedi nella finestra Industry.'),
+      t('Salva nel programma il sistema dove costruisci, così i conti usano il costo vero.'),
+    ],
+    nelGioco: () => [
+      t('Apri la finestra Industry (menu a sinistra → Industry, oppure Alt+S).'),
+      t('Vai nella scheda «Facilities»: per ogni posto vicino vedi indice di costo e tassa.'),
+      t('Scegli un posto con indice basso e vicino a dove vendi.'),
     ],
     vai: { etichetta: () => t('Apri Profilo e skill'), dove: { gruppo: 'personaggio', schedaPersonaggio: 'base' } },
   },
@@ -180,17 +204,36 @@ const PASSI_INDUSTRIA: Passo[] = [
     id: 'scegli',
     titolo: () => t('Trova cosa costruire'),
     testo: () => [
-      t('In «Cosa costruire» trovi gli oggetti che rendono di più con le tue blueprint, già tolti materiali, tasse e costo del lavoro.'),
-      t('All’inizio scegli oggetti che si vendono tanto ogni giorno: un buon guadagno su un oggetto che non vende resta solo sulla carta.'),
+      t('In «Cosa costruire» trovi gli oggetti che rendono di più, già tolti materiali, tasse e costo del lavoro. Con «solo le blueprint che ho» vedi solo quelli che puoi già fare.'),
+      t('All’inizio scegli oggetti che si vendono tanto ogni giorno e con una blueprint economica: munizioni, droni, moduli T1 comuni. Controlla le vendite in «Statistiche mercato».'),
+      t('Un guadagno alto su un oggetto che si vende poco resta solo sulla carta.'),
     ],
     vai: { etichetta: () => t('Apri «Cosa costruire»'), dove: { gruppo: 'industria', schedaIndustria: 'classifica' } },
+  },
+  {
+    id: 'blueprint',
+    titolo: () => t('Compra la blueprint'),
+    testo: () => [
+      t('Le blueprint originali T1 si comprano al mercato, nella sezione «Blueprints & Reactions». Il prezzo è fisso (le vende CCP) e di solito basso.'),
+      t('Le copie (BPC) si trovano nei contratti: costano meno, ma finite le run sono finite. Utili per provare un oggetto prima di comprare l’originale.'),
+      t('Porta la blueprint nella stazione o struttura dove costruirai.'),
+    ],
+    nelGioco: () => [
+      t('Apri il mercato, cerca il nome dell’oggetto seguito da «Blueprint» (es. «Hobgoblin I Blueprint»).'),
+      t('Comprala con «Buy»: finisce nell’hangar della stazione dove l’hai comprata.'),
+    ],
   },
   {
     id: 'materiali',
     titolo: () => t('Compra i materiali'),
     testo: () => [
-      t('Il calcolatore di produzione ti dà la lista dei materiali per le run che scegli e quanto spendi.'),
-      t('Se hai minerali negli hangar, «Cosa farne» ti dice cosa costruirci.'),
+      t('Il calcolatore di produzione ti dà la lista dei materiali per le run che scegli, quanto spendi e quanto guadagni.'),
+      t('Se hai minerali negli hangar, «Cosa farne» (nel menu Mining) ti dice cosa costruirci: valgono quanto potresti venderli, non sono gratis.'),
+      t('I materiali devono stare nella stessa stazione o struttura della blueprint.'),
+    ],
+    nelGioco: () => [
+      t('Nella finestra del mercato usa «Multibuy»: incolla la lista dei materiali e compri tutto in una volta.'),
+      t('Controlla il prezzo totale prima di confermare: se un materiale costa troppo, compralo con un ordine di acquisto e aspetta.'),
     ],
     vai: { etichetta: () => t('Apri il calcolatore di produzione'), dove: { gruppo: 'industria', schedaIndustria: 'calcolatore' } },
   },
@@ -198,18 +241,112 @@ const PASSI_INDUSTRIA: Passo[] = [
     id: 'avvia',
     titolo: () => t('Avvia il lavoro nel gioco'),
     testo: () => [
-      t('Apri la finestra Industry, scegli la blueprint, le run e dove prendere i materiali, poi premi Start.'),
-      t('Blueprint e materiali devono stare nella stessa stazione o struttura dove costruisci.'),
+      t('Il costo del lavoro lo paghi subito, all’avvio. Il tempo dipende dalla blueprint, dalle tue skill e dal posto.'),
+      t('Se la finestra segna qualcosa in rosso, manca un materiale, una skill o una linea libera.'),
+    ],
+    nelGioco: () => [
+      t('Apri l’hangar, fai clic destro sulla blueprint e scegli «Use Blueprint» (oppure trascinala nella finestra Industry).'),
+      t('In alto scegli l’attività «Manufacturing».'),
+      t('Scrivi quante run vuoi fare e controlla che i materiali siano verdi.'),
+      t('Controlla «Input» e «Output» (da dove prende i materiali e dove mette il prodotto) e il costo del lavoro.'),
+      t('Premi «Start».'),
     ],
   },
   {
     id: 'lavori',
-    titolo: () => t('Segui i lavori e vendi'),
+    titolo: () => t('Segui i lavori e ritira il prodotto'),
     testo: () => [
       t('In «Lavori in corso» vedi quanto manca: ti avviso quando un lavoro finisce, così rimetti subito al lavoro la linea.'),
-      t('Ritira il prodotto nel gioco e vendilo con un ordine di vendita, seguendolo in «I miei ordini».'),
+      t('Una linea ferma è guadagno perso: prima di andare a dormire avvia lavori lunghi.'),
+    ],
+    nelGioco: () => [
+      t('Nella finestra Industry, scheda «Jobs», premi «Deliver» sui lavori finiti (o «Deliver all»).'),
+      t('Il prodotto compare nell’hangar indicato come Output.'),
     ],
     vai: { etichetta: () => t('Apri «Lavori in corso»'), dove: { gruppo: 'industria', schedaIndustria: 'lavori' } },
+  },
+  {
+    id: 'vendi',
+    titolo: () => t('Vendi quello che hai costruito'),
+    testo: () => [
+      t('Vendi con un ordine di vendita appena sotto il più economico e seguilo in «I miei ordini»: ti avviso se qualcuno ti supera.'),
+      t('Se costruisci lontano da un hub, spesso conviene portare tutto a Jita o Dodixie: in «Trasporto» vedi se vale il viaggio.'),
+    ],
+    vai: { etichetta: () => t('Apri «I miei ordini»'), dove: { gruppo: 'ordini', schedaOrdini: 'ordini' } },
+  },
+  {
+    id: 'ricerca-me',
+    parte: PARTE_T2,
+    titolo: () => t('Migliora la blueprint con la ricerca (ME e TE)'),
+    testo: () => [
+      t('ME (Material Efficiency) riduce i materiali: ogni livello −1%, fino a ME 10 (−10%). È la ricerca che fa guadagnare di più: falla per prima.'),
+      t('TE (Time Efficiency) riduce il tempo di produzione, fino a TE 20 (−20%).'),
+      t('Si fa solo sulle blueprint originali (BPO), in un laboratorio. I primi livelli sono veloci, gli ultimi durano giorni.'),
+      t('Skill utili: Metallurgy (ricerca ME più veloce), Research (ricerca TE più veloce), Laboratory Operation (più lavori di ricerca insieme).'),
+    ],
+    nelGioco: () => [
+      t('Apri la blueprint nella finestra Industry come per costruire.'),
+      t('Scegli l’attività «Research Material Efficiency» (o «Research Time Efficiency»).'),
+      t('Scegli fino a che livello arrivare e premi «Start».'),
+    ],
+    vai: { etichetta: () => t('Apri il piano skill per la ricerca'), dove: { gruppo: 'personaggio', schedaPersonaggio: 'piano', attivitaSkill: 'ricerca' } },
+  },
+  {
+    id: 'invenzione',
+    titolo: () => t('Inventa le blueprint T2'),
+    testo: () => [
+      t('Gli oggetti T2 non hanno blueprint originali in vendita: si inventano. Parti da una copia (BPC) della blueprint T1 e la trasformi in una copia T2 con poche run.'),
+      t('Servono due tipi di datacore (si comprano al mercato) e le skill che la blueprint chiede: due skill di scienza e la skill di cifratura della razza (Encryption Methods).'),
+      t('L’invenzione può fallire: riesce più o meno una volta su tre, di più con le skill alte. Un decryptor (facoltativo) cambia probabilità, run e ME/TE della copia ottenuta.'),
+      t('Nel calcolatore dell’industria il costo dei T2 include già i tentativi andati male.'),
+    ],
+    nelGioco: () => [
+      t('Fai prima una copia della blueprint T1: attività «Copying».'),
+      t('Apri la copia nella finestra Industry e scegli l’attività «Invention».'),
+      t('Scegli il prodotto T2, controlla datacore e probabilità di riuscita, poi «Start».'),
+    ],
+    vai: { etichetta: () => t('Apri il calcolatore di produzione'), dove: { gruppo: 'industria', schedaIndustria: 'calcolatore' } },
+  },
+  {
+    id: 'costruisci-t2',
+    titolo: () => t('Costruisci gli oggetti T2'),
+    testo: () => [
+      t('Una blueprint T2 chiede, oltre ai minerali, componenti avanzati e materiali speciali. All’inizio comprali al mercato.'),
+      t('Molti di questi componenti si fanno con i materiali delle lune, trasformati con le reazioni (parte 3).'),
+      t('I T2 costano di più ma si vendono meglio: controlla sempre quanti se ne vendono al giorno prima di costruirne tanti.'),
+    ],
+    vai: { etichetta: () => t('Apri «Statistiche mercato»'), dove: { gruppo: 'mercato' } },
+  },
+  {
+    id: 'reazioni',
+    parte: PARTE_AVANZATA,
+    titolo: () => t('Fai le reazioni'),
+    testo: () => [
+      t('Le reazioni trasformano materiali delle lune e gas in materiali avanzati, che servono per i componenti T2 e T3.'),
+      t('Si fanno solo nelle raffinerie dei giocatori (Athanor, Tatara) con il servizio di reazione, e solo in lowsec, nullsec o wormhole: in highsec non si può.'),
+      t('Al posto della blueprint usi una «formula» (Reaction Formula), che si compra al mercato. Servono la skill Reactions e, per più lavori insieme, Mass Reactions.'),
+      t('Se non vuoi andare in lowsec, compra al mercato i materiali già lavorati: guadagni un po’ meno ma rischi niente.'),
+    ],
+    nelGioco: () => [
+      t('Porta formula e materiali nella raffineria.'),
+      t('Apri la formula nella finestra Industry e scegli l’attività «Reactions».'),
+      t('Scegli le run e premi «Start», come per la produzione.'),
+    ],
+    vai: { etichetta: () => t('Apri il piano skill per le reazioni'), dove: { gruppo: 'personaggio', schedaPersonaggio: 'piano', attivitaSkill: 'risorse' } },
+  },
+  {
+    id: 'strutture',
+    titolo: () => t('Costruisci nelle strutture dei giocatori'),
+    testo: () => [
+      t('Gli Engineering Complex sono le strutture per l’industria: Raitaru (media), Azbel (grande), Sotiyo (enorme). Più sono grandi, più tolgono tempo e costo del lavoro; tutte tolgono anche un po’ di materiali.'),
+      t('I rig montati sulla struttura tolgono altri materiali e tempo per certi tipi di oggetti (navi, moduli, munizioni…). Valgono di più in lowsec e nullsec che in highsec.'),
+      t('Non serve averne una: molte corporazioni aprono la loro struttura a tutti, con una tassa. Confronta i posti nella scheda «Facilities» della finestra Industry.'),
+      t('Possedere una struttura costa: carburante (fuel block) ogni mese e il rischio che venga attaccata. Conviene solo quando costruisci tanto.'),
+    ],
+    nelGioco: () => [
+      t('Nella finestra Industry, scheda «Facilities», filtra per attività e guarda bonus, indice di costo e tassa di ogni struttura vicina.'),
+      t('Porta blueprint e materiali nella struttura scelta e avvia i lavori da lì.'),
+    ],
   },
 ]
 
@@ -218,6 +355,9 @@ const ERRORI_INDUSTRIA: (() => string)[] = [
   () => t('Usare blueprint senza ricerca (ME 0): spendi più materiali di chi la ricerca ha fatto.'),
   () => t('Contare i materiali che hai già come se fossero gratis: valgono quanto potresti venderli.'),
   () => t('Dimenticare che l’invenzione può fallire: il costo vero di una copia T2 include anche i tentativi andati male.'),
+  () => t('Lasciare le linee di produzione ferme: ogni ora senza lavori è guadagno perso.'),
+  () => t('Costruire in un sistema affollato senza guardare l’indice di costo: il lavoro costa molto di più.'),
+  () => t('Tenere blueprint e materiali in stazioni diverse: il lavoro non parte.'),
 ]
 
 const PASSI_MINING: Passo[] = [
@@ -310,7 +450,7 @@ export const GUIDE: DatiGuida[] = [
     nome: () => t('Industria'),
     titolo: () => t('Guida all’industria'),
     intro: () =>
-      t('Dalle skill al primo oggetto costruito e venduto. Segna ogni passo quando l’hai fatto; i pulsanti ti portano alla scheda giusta.'),
+      t('Tutto quello che serve per costruire: il primo oggetto T1, la ricerca delle blueprint e l’invenzione dei T2, le reazioni e le strutture dei giocatori. Segna ogni passo quando l’hai fatto; i pulsanti ti portano alla scheda giusta.'),
     chiave: 'ta.guida.industria',
     passi: PASSI_INDUSTRIA,
     errori: ERRORI_INDUSTRIA,

@@ -58,6 +58,7 @@ function Passi({ g, onCambia }: { g: DatiGuida; onCambia?: () => void }) {
           const fatto = fatti.includes(p.id)
           return (
             <li key={p.id} className={`pannello blocco ${fatto ? 'fatto' : ''} ${p === prossimo ? 'prossimo' : ''}`}>
+              {p.parte && <div className="guida-parte">{p.parte()}</div>}
               <div className="piano-testa">
                 <h3>
                   {i + 1}. {p.titolo()}
@@ -75,6 +76,18 @@ function Passi({ g, onCambia }: { g: DatiGuida; onCambia?: () => void }) {
                   {r}
                 </p>
               ))}
+              {p.nelGioco && (
+                <div className="nel-gioco">
+                  <div className="etichetta">🎮 {t('Nel gioco')}</div>
+                  <ol>
+                    {p.nelGioco().map((r) => (
+                      <li key={r} className="piccolo">
+                        {r}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
               <div className="azioni">
                 <label className="interruttore">
                   <input type="checkbox" checked={fatto} onChange={(e) => segna(p.id, e.target.checked)} />
