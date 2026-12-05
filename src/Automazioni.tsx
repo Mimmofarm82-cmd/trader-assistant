@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
-import { AUTOMAZIONE, HUB } from './config'
+import { useEffect, useRef, useState } from 'react'
+import { AUTOMAZIONE, ERRORI_PREZZO, HUB } from './config'
+import { notifica, suonaAvviso } from './lib/avvisi'
+import { cercaErroriPrezzo } from './lib/erroriPrezzo'
 import { caricaContratti } from './lib/contratti'
 import { pubblica, useUltimeOccasioni, type Cosa } from './lib/daFare'
 import { dividi } from './lib/divisione'
 import { esiGet, formattaBreve, formattaIsk, formattaNumero } from './lib/esi'
-import { useImpostazioni } from './lib/impostazioni'
+import { leggiImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { t } from './lib/lingua'
 import { caricaMagazzino } from './lib/magazzino'
 import { prezzoSotto } from './lib/prezzi'
@@ -56,6 +58,61 @@ export default function Automazioni({ characterId, saldo }: { characterId: numbe
     const id = setInterval(controlla, AUTOMAZIONE.contrattiOgniMinuti * 60_000)
     return () => clearInterval(id)
   }, [characterId, hub])
+
+  // Errori di prezzo nel tuo hub: un venditore chiede molto meno del mercato
+  const erroriVisti = useRef<Set<number> | null>(null)
+  useEffect(() => {
+    erroriVisti.current = null // hub cambiato: non avviso per quelli che c'erano già
+    let attivo = true
+    const controlla = () =>
+      cercaErroriPrezzo(hub)
+        .then((errori) => {
+          if (!attivo) return
+          const nuovi = erroriVisti.current ? errori.filter((e) => !erroriVisti.current!.has(e.ordineId)) : []
+          erroriVisti.current = new Set(errori.map((e) => e.ordineId))
+          if (nuovi.length) {
+            const i = leggiImpostazioni()
+            if (i.avvisoSonoro) suonaAvviso()
+            if (i.notifiche)
+              notifica(
+                nuovi.length === 1 ? t('Errore di prezzo a {hub}', { hub: hub.nome }) : t('{n} errori di prezzo a {hub}', { n: nuovi.length, hub: hub.nome }),
+                nuovi.map((e) => e.nome).join(', '),
+              )
+          }
+          pubblica(
+            'errori',
+            errori.map(
+              (e): Cosa => ({
+                id: `errore-${e.ordineId}`,
+                fonte: 'errori',
+                priorita: 1,
+                icona: '💥',
+                titolo: t('Errore di prezzo: {nome} a {prezzo} ISK (−{sconto})', {
+                  nome: e.nome,
+                  prezzo: senzaIsk(e.prezzo),
+                  sconto: `${Math.round(e.sconto * 100)}%`,
+                }),
+                dettaglio: t('{n} pezzi a {hub}. Il venditore dopo chiede {secondo} ISK, la media degli ultimi 7 giorni è {media} ISK: comprando tutto e rivendendo guadagneresti circa {guadagno} ISK prima delle tasse. Fai presto: chi lo vede per primo compra.', {
+                  n: formattaNumero(e.pezzi),
+                  hub: hub.nome,
+                  secondo: senzaIsk(e.secondo),
+                  media: senzaIsk(e.media),
+                  guadagno: formattaBreve(e.guadagno),
+                }),
+                valore: e.guadagno,
+                apri: { typeId: e.typeId, prezzo: e.prezzo, quantita: e.pezzi },
+              }),
+            ),
+          )
+        })
+        .catch(() => {}) // è un aiuto in più: se un servizio non risponde riprovo al giro dopo
+    controlla()
+    const id = setInterval(controlla, ERRORI_PREZZO.ogniMinuti * 60_000)
+    return () => {
+      attivo = false
+      clearInterval(id)
+    }
+  }, [hub])
 
   // Merce ferma nel tuo hub che vale la pena mettere in vendita
   useEffect(() => {

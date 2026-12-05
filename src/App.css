@@ -2563,7 +2563,7 @@ details.subito p {
 
 /* ---------- barra fissa degli ordini ---------- */
 .app:has(.barra-ordini) {
-  padding-bottom: 110px;
+  padding-bottom: 140px;
 }
 
 .barra-ordini {
@@ -2590,6 +2590,36 @@ details.subito p {
   font-size: 0.88rem;
   font-weight: 400;
   text-align: center;
+}
+
+.barra-ordini .bo-ordini {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 16px;
+  min-height: 44px;
+  margin: 0;
+  padding: 4px 8px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.barra-ordini .bo-errori {
+  flex: 0 0 auto;
+  min-height: 44px;
+  margin: 0;
+  padding: 4px 12px;
+  border: 1px solid var(--isk);
+  border-radius: 8px;
+  background: rgba(242, 201, 76, 0.12);
+  color: var(--isk);
+  font: inherit;
+  font-weight: 700;
   cursor: pointer;
 }
 

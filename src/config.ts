@@ -143,6 +143,16 @@ export const AUTOMAZIONE = {
   rivendereGiorni: 7, // dopo 7 giorni un acquisto da rivendere esce dalla lista
 }
 
+// Errori di prezzo (PROVVISORI): un venditore in stazione chiede molto meno del mercato,
+// di solito per uno sbaglio di battitura. Chi se ne accorge per primo compra a poco.
+export const ERRORI_PREZZO = {
+  sconto: 0.3, // almeno il 30% sotto il secondo venditore e sotto il prezzo medio degli ultimi 7 giorni
+  guadagnoMinimo: 1_000_000, // segnalo solo se comprando tutto si guadagnano almeno 1 M ISK
+  ogniMinuti: 15, // ogni quanto cerco
+  daControllare: 60, // oggetti sospetti da verificare con gli ordini veri di CCP a ogni giro
+  tipiValidiOre: 6, // l'elenco degli oggetti in vendita nella regione si rilegge ogni 6 ore
+}
+
 // «Impara dai tuoi affari» (PROVVISORI): le tue compravendite salvate spostano la classifica.
 export const ESPERIENZA = {
   venditeMinime: 3, // servono almeno 3 vendite per fidarsi del risultato

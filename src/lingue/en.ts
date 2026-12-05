@@ -1740,4 +1740,11 @@ export const INGLESE: Record<string, string> = {
   "{n} vendite": "{n} sells",
   "1 fermo": "1 stuck",
   "{n} fermi": "{n} stuck",
+  // ---------- errori di prezzo ----------
+  "Errore di prezzo a {hub}": "Price error in {hub}",
+  "{n} errori di prezzo a {hub}": "{n} price errors in {hub}",
+  "Errore di prezzo: {nome} a {prezzo} ISK (−{sconto})": "Price error: {nome} at {prezzo} ISK (−{sconto})",
+  "{n} pezzi a {hub}. Il venditore dopo chiede {secondo} ISK, la media degli ultimi 7 giorni è {media} ISK: comprando tutto e rivendendo guadagneresti circa {guadagno} ISK prima delle tasse. Fai presto: chi lo vede per primo compra.": "{n} units in {hub}. The next seller asks {secondo} ISK, the 7-day average is {media} ISK: buying everything and reselling you would earn about {guadagno} ISK before taxes. Be quick: whoever sees it first buys it.",
+  "1 errore di prezzo": "1 price error",
+  "{n} errori di prezzo": "{n} price errors",
 }

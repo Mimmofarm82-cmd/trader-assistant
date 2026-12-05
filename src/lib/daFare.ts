@@ -6,7 +6,7 @@ import type { Impostazioni } from './impostazioni'
 import type { Occasione } from './occasioni'
 import type { Punteggio } from './punteggio'
 
-export type Fonte = 'ordini' | 'rivendere' | 'lavori' | 'contratti' | 'magazzino' | 'isk' | 'occasioni' | 'fermi'
+export type Fonte = 'ordini' | 'rivendere' | 'lavori' | 'contratti' | 'magazzino' | 'isk' | 'occasioni' | 'fermi' | 'errori'
 
 export interface Riga {
   typeId: number
