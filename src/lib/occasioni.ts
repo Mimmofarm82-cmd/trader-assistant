@@ -4,7 +4,7 @@
 //
 // Fonti: ESI (elenco oggetti, storico vendite, nomi) e Fuzzwork Market
 // (riassunto dei prezzi per stazione, servizio gratuito della community).
-import { RICERCA, type Hub } from '../config'
+import { RICERCA, TEMPO_REALE, type Hub } from '../config'
 import { esiGet, esiGetTutte, esiPost } from './esi'
 import { t } from './lingua'
 import { inParallelo } from './mercato'
@@ -42,6 +42,25 @@ export interface Occasione {
   misure: Misure // tutto ciò che serve all'algoritmo di scelta
   profittoAtteso: number // profitto stimato corretto per il rischio
   fattori: Fattore[] // cosa ha abbassato il profitto atteso
+  prezzi: FontePrezzi
+}
+
+/** Da dove vengono i prezzi di compra e vendi */
+export interface FontePrezzi {
+  fonte: 'ccp' | 'fuzzwork' // ccp = ordini veri letti adesso; fuzzwork = riassunto, può avere mezz'ora
+  ora: number
+  esche: number // ordini-esca ignorati
+}
+
+interface OrdineEsi {
+  location_id: number
+  system_id: number
+  issued: string
+  is_buy_order: boolean
+  price: number
+  volume_remain: number
+  min_volume?: number
+  range: string
 }
 
 interface LatoFuzzwork {
@@ -69,7 +88,7 @@ export async function cercaOccasioni(
   if (!forza && c && Date.now() - c.quando < DIECI_MINUTI) return c.dati
 
   // 1. Tutti gli oggetti con ordini nella regione
-  avanza('1/4 · ' + t('Elenco degli oggetti in vendita a {hub}…', { hub: hub.nome }))
+  avanza('1/5 · ' + t('Elenco degli oggetti in vendita a {hub}…', { hub: hub.nome }))
   const tipi = await esiGetTutte<number>(`/markets/${hub.regione}/types`)
 
   // 2. Prezzi migliori in stazione (a blocchi di 1000)
@@ -84,7 +103,7 @@ export async function cercaOccasioni(
     if (!r.ok) throw new Error(t('Il servizio prezzi (Fuzzwork) ha risposto {stato}', { stato: r.status }))
     Object.assign(prezzi, await r.json())
     fatti++
-    avanza('2/4 · ' + t('Prezzi di {hub}: {fatti}/{totale} blocchi', { hub: hub.nome, fatti, totale: blocchi.length }))
+    avanza('2/5 · ' + t('Prezzi di {hub}: {fatti}/{totale} blocchi', { hub: hub.nome, fatti, totale: blocchi.length }))
   })
 
   // 3. Primo filtro: margine netto e budget
@@ -176,6 +195,7 @@ export async function cercaOccasioni(
             },
             profittoAtteso: 0,
             fattori: [],
+            prezzi: { fonte: 'fuzzwork', ora: Date.now(), esche: 0 },
             typeId: k.typeId,
             nome: '',
             prezzoAcquisto: k.acquisto,
@@ -196,11 +216,11 @@ export async function cercaOccasioni(
     }
     controllati++
     if (controllati % 10 === 0)
-      avanza('3/4 · ' + t('Vendite reali: {fatti}/{totale} oggetti controllati', { fatti: controllati, totale: candidati.length }))
+      avanza('3/5 · ' + t('Vendite reali: {fatti}/{totale} oggetti controllati', { fatti: controllati, totale: candidati.length }))
   })
 
   // 5. Solo prodotti normali del mercato: niente SKIN, oggetti da evento o legacy
-  avanza('4/4 · ' + t('Escludo oggetti da evento e legacy e cerco le trappole…'))
+  avanza('4/5 · ' + t('Escludo oggetti da evento e legacy e cerco le trappole…'))
   const migliori: Occasione[] = []
   // Prendo i migliori per profitto e, a parte, quelli con il margine più alto:
   // servono quando l'obiettivo è il rendimento sul capitale.
@@ -221,13 +241,53 @@ export async function cercaOccasioni(
   await scegli([...risultati].sort((a, b) => b.profittoGiornaliero - a.profittoGiornaliero), RICERCA.riserva)
   await scegli([...risultati].sort((a, b) => b.margine - a.margine), RICERCA.riservaMargine)
 
-  // 6. Guerra dei prezzi: quanti ordini in stazione sono stati cambiati nell'ultima ora
+  // 6. Prezzi in tempo reale e guerra dei prezzi, dagli ordini veri di CCP (aggiornati ogni 5 minuti).
+  //    Il riassunto di Fuzzwork può avere mezz'ora: per i finalisti ricalcolo tutto dagli ordini.
+  avanza('5/5 · ' + t('Prezzi in tempo reale da CCP…'))
   const unOraFa = new Date(Date.now() - 3_600_000).toISOString()
+  const scartati = new Set<Occasione>()
   await inParallelo(migliori, 6, async (o) => {
     try {
-      const ordini = await esiGetTutte<{ location_id: number; issued: string }>(
-        `/markets/${hub.regione}/orders?type_id=${o.typeId}&order_type=all`,
-      )
+      const ordini = await esiGetTutte<OrdineEsi>(`/markets/${hub.regione}/orders?type_id=${o.typeId}&order_type=all`)
+      const vivo = prezziVivi(ordini, hub, o.volumeGiornaliero)
+      if (vivo) {
+        const acquisto = prezzoSopra(vivo.migliorAcquisto)
+        const vendita = prezzoSotto(vivo.migliorVendita)
+        const guadagno = vendita * ricavoVendita - acquisto * costoAcquisto
+        const margine = guadagno / (acquisto * costoAcquisto)
+        const pezzi = Math.floor(Math.min(o.volumeGiornaliero * RICERCA.quotaMercato, budget / acquisto))
+        // Con i prezzi di adesso l'affare non c'è più: lo tolgo
+        if (vendita <= acquisto || margine < RICERCA.margineMinimo || margine > RICERCA.margineMassimo || pezzi < 1) {
+          scartati.add(o)
+          return
+        }
+        const a = analizza(o.storia, acquisto, vendita, o.volumeGiornaliero, vivo.merceInVendita, vivo.venditori)
+        Object.assign(o, {
+          prezzoAcquisto: acquisto,
+          prezzoVendita: vendita,
+          guadagnoUnitario: guadagno,
+          margine,
+          pezziAlGiorno: pezzi,
+          profittoGiornaliero: guadagno * pezzi,
+          investimento: acquisto * costoAcquisto * pezzi,
+          concorrentiAcquisto: vivo.compratori,
+          concorrentiVendita: vivo.venditori,
+          merceInVendita: vivo.merceInVendita,
+          media30: a.media30,
+          variazione7: a.variazione7,
+          segnali: a.segnali,
+          rischio: livelloRischio(a.segnali),
+          prezzi: { fonte: 'ccp', ora: Date.now(), esche: vivo.esche },
+        })
+        Object.assign(o.misure, {
+          profittoStimato: guadagno * pezzi,
+          pezziAlGiorno: pezzi,
+          investimento: acquisto * costoAcquisto * pezzi,
+          prezzoAcquisto: acquisto,
+          prezzoVendita: vendita,
+          giorniDiMerce: a.giorniDiMerce,
+        })
+      }
       const cambi = ordini.filter((x) => x.location_id === hub.stazione && x.issued >= unOraFa).length
       o.misure.cambiUltimaOra = cambi
       const s = segnaleGuerraPrezzi(cambi)
@@ -236,9 +296,10 @@ export async function cercaOccasioni(
         o.rischio = livelloRischio(o.segnali)
       }
     } catch {
-      /* controllo non riuscito: restano gli altri segnali */
+      /* lettura non riuscita: restano i prezzi di Fuzzwork e gli altri segnali */
     }
   })
+  for (let i = migliori.length - 1; i >= 0; i--) if (scartati.has(migliori[i])) migliori.splice(i, 1)
 
   // 7. Punteggio di base (stile equilibrato); la pagina lo ricalcola con stile e obiettivo scelti
   migliori.forEach((o) => {
@@ -259,6 +320,52 @@ export async function cercaOccasioni(
 
   cache.set(chiave, { quando: Date.now(), dati: migliori })
   return migliori
+}
+
+// ---------- prezzi in tempo reale ----------
+
+export interface PrezziVivi {
+  migliorAcquisto: number // il miglior ordine di acquisto che fa davvero concorrenza a te
+  migliorVendita: number
+  compratori: number
+  venditori: number
+  merceInVendita: number
+  esche: number
+}
+
+/**
+ * Dai veri ordini della regione: i prezzi da battere nella stazione dell'hub.
+ * - In vendita contano gli ordini nella stazione.
+ * - In acquisto contano anche gli ordini fuori stazione che arrivano fin lì (raggio «region»,
+ *   o un raggio più ampio della stazione nello stesso sistema): si prendono la stessa merce.
+ * - Gli ordini con pochissimi pezzi (ordini-esca) e quelli di acquisto con una quantità minima
+ *   (chi vende pochi pezzi non può usarli) non sono il prezzo vero da battere.
+ */
+export function prezziVivi(ordini: OrdineEsi[], hub: Hub, volumeGiornaliero: number): PrezziVivi | null {
+  const minimo = Math.max(1, Math.ceil(volumeGiornaliero * TEMPO_REALE.quotaEsca))
+  const vendite = ordini.filter((x) => !x.is_buy_order && x.location_id === hub.stazione)
+  const acquisti = ordini.filter(
+    (x) =>
+      x.is_buy_order &&
+      (x.location_id === hub.stazione ||
+        x.range === 'region' ||
+        (x.system_id === hub.sistema && x.range !== 'station')),
+  )
+  const veroVendita = vendite.filter((x) => x.volume_remain >= minimo)
+  const veroAcquisto = acquisti.filter((x) => x.volume_remain >= minimo && (x.min_volume ?? 1) <= minimo)
+  if (!veroVendita.length || !veroAcquisto.length) return null
+  const migliorVendita = Math.min(...veroVendita.map((x) => x.price))
+  const migliorAcquisto = Math.max(...veroAcquisto.map((x) => x.price))
+  const esche =
+    vendite.filter((x) => x.price < migliorVendita).length + acquisti.filter((x) => x.price > migliorAcquisto).length
+  return {
+    migliorAcquisto,
+    migliorVendita,
+    compratori: veroAcquisto.length,
+    venditori: veroVendita.length,
+    merceInVendita: vendite.reduce((s, x) => s + x.volume_remain, 0),
+    esche,
+  }
 }
 
 // ---------- gruppi di mercato ----------

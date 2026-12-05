@@ -12,6 +12,7 @@ export const AIUTO: Record<string, () => string[]> = {
     t('Cosa mostra: gli oggetti da comprare e rivendere nella stessa stazione, ordinati per profitto atteso, con le tue tasse già tolte.'),
     t('Come leggerla: il margine è il guadagno percentuale; il volume dice quanti pezzi si vendono al giorno; il rischio sale se il prezzo cambia tanto o se si vende poco.'),
     t('Cosa fare: scegli un oggetto, premi «Apri nel gioco», copia il prezzo e metti l’ordine di acquisto. Poi seguilo in «I miei ordini».'),
+    t('🟢 vuol dire prezzi letti adesso dagli ordini di CCP; 📒 ti dice com’è andata le volte che hai già trattato quell’oggetto: se ci hai perso scende in classifica, se ci hai guadagnato sale.'),
   ],
   'commercio/trasporto': () => [
     t('Cosa mostra: cosa comprare in un hub e portare in un altro per rivenderlo, tenendo conto del budget e della stiva della tua nave.'),

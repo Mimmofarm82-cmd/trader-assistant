@@ -4,7 +4,9 @@ import { salvaPrevisione } from './lib/previsioni'
 import { calcolaPunteggio, valorePerObiettivo, type Punteggio } from './lib/punteggio'
 import Divisione from './Divisione'
 import Grafico from './Grafico'
-import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
+import { formattaBreve, formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
+import { esperienzaPerOggetto, type Esperienza } from './lib/esperienza'
+import { transazioniSalvate } from './lib/profitti'
 import { locale, t, tx } from './lib/lingua'
 import { apriNelGioco } from './lib/mercato'
 import { cercaOccasioni, type Occasione } from './lib/occasioni'
@@ -62,18 +64,23 @@ export default function Occasioni({
   const rischioseEscluse = escludiRischiose
     ? (nonNascoste?.filter((o) => o.rischio === 'alto').length ?? 0)
     : 0
+  // I tuoi affari: rilette a ogni ricerca, così contano anche le vendite più recenti
+  const esperienze = useMemo(
+    () => (tasse && occasioni ? esperienzaPerOggetto(transazioniSalvate(), tasse) : new Map<number, Esperienza>()),
+    [tasse, occasioni],
+  )
   // Algoritmo di scelta: punteggio secondo lo stile, ordine secondo l'obiettivo.
   const valutate = useMemo(() => {
     const elenco = (nonNascoste ?? [])
       .filter((o) => !escludiRischiose || o.rischio !== 'alto')
-      .map((o) => ({ o, p: calcolaPunteggio(o.misure, imp.profilo) }))
+      .map((o) => ({ o, p: calcolaPunteggio(o.misure, imp.profilo, esperienze.get(o.typeId)) }))
     // Per il rendimento ignoro gli oggetti che renderebbero troppo poco in assoluto.
     const massimo = Math.max(0, ...elenco.map((x) => x.p.atteso))
     return elenco
       .filter((x) => imp.obiettivo !== 'rendimento' || x.p.atteso >= massimo * RICERCA.minimoPerRendimento)
       .sort((a, b) => valorePerObiettivo(b.p, imp.obiettivo) - valorePerObiettivo(a.p, imp.obiettivo))
       .slice(0, RICERCA.quanti)
-  }, [nonNascoste, escludiRischiose, imp.profilo, imp.obiettivo])
+  }, [nonNascoste, escludiRischiose, imp.profilo, imp.obiettivo, esperienze])
   const visibili = occasioni ? valutate : undefined
 
   useEffect(() => {
@@ -302,6 +309,7 @@ export default function Occasioni({
             p={p}
             obiettivo={imp.obiettivo}
             posizione={i + 1}
+            esperienza={esperienze.get(o.typeId)}
             onNascondi={() => nascondi(o.typeId)}
             onScelta={() =>
               salvaPrevisione(o, p, (HUB[hubIndice] ?? HUB[0]).stazione, imp.profilo, imp.obiettivo)
@@ -336,6 +344,7 @@ function Scheda({
   p,
   obiettivo,
   posizione,
+  esperienza,
   onNascondi,
   onScelta,
 }: {
@@ -343,6 +352,7 @@ function Scheda({
   p: Punteggio
   obiettivo: Obiettivo
   posizione: number
+  esperienza?: Esperienza
   onNascondi: () => void
   onScelta: () => void // hai copiato il prezzo d'acquisto: salvo la previsione
 }) {
@@ -413,11 +423,21 @@ function Scheda({
         </div>
         <details className="perche">
           <summary>
-            {t('Perché questo numero? Stimato {stima}, ne resta il {quota} dopo i rischi', {
-              stima: formattaIsk(o.profittoGiornaliero),
-              quota: percentuale(o.profittoGiornaliero > 0 ? p.atteso / o.profittoGiornaliero : 0),
-            })}
+            {p.atteso > o.profittoGiornaliero
+              ? t('Perché questo numero? Stimato {stima}, sale al {quota} grazie ai tuoi affari', {
+                  stima: formattaIsk(o.profittoGiornaliero),
+                  quota: percentuale(p.atteso / o.profittoGiornaliero),
+                })
+              : t('Perché questo numero? Stimato {stima}, ne resta il {quota} dopo i rischi', {
+                  stima: formattaIsk(o.profittoGiornaliero),
+                  quota: percentuale(o.profittoGiornaliero > 0 ? p.atteso / o.profittoGiornaliero : 0),
+                })}
           </summary>
+          {p.bonus && (
+            <p className="piccolo">
+              <b>{t('I tuoi affari')}</b> +{percentuale(p.bonus.valore - 1)} <span className="tenue">({p.bonus.spiegazione})</span>
+            </p>
+          )}
           {p.fattori.length === 0 ? (
             <p className="piccolo">{t('Nessun rischio rilevato: il profitto atteso coincide con la stima.')}</p>
           ) : (
@@ -450,6 +470,31 @@ function Scheda({
             })}
           </span>
         </div>
+        <p className="piccolo tenue fonte-prezzi">
+          {o.prezzi.fonte === 'ccp'
+            ? '🟢 ' +
+              t('Prezzi in tempo reale da CCP, letti alle {ora}.', {
+                ora: new Date(o.prezzi.ora).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }),
+              })
+            : '🟡 ' + t('Prezzi dal riassunto di Fuzzwork: possono avere fino a mezz’ora.')}
+          {o.prezzi.esche > 0 && ' ' + t('Ignorati {n} ordini-esca con pochissimi pezzi.', { n: o.prezzi.esche })}
+        </p>
+        {esperienza && esperienza.vendite > 0 && (
+          <p className={`piccolo tuoi-affari ${esperienza.netto < 0 ? 'negativo' : 'positivo'}`}>
+            📒{' '}
+            {esperienza.netto < 0
+              ? t('L’hai già trattato: ci hai perso {isk} ISK in {n} vendite (margine reale {pct}).', {
+                  isk: formattaBreve(-esperienza.netto),
+                  n: esperienza.vendite,
+                  pct: percentuale(esperienza.margine),
+                })
+              : t('L’hai già trattato: +{isk} ISK in {n} vendite (margine reale {pct}).', {
+                  isk: formattaBreve(esperienza.netto),
+                  n: esperienza.vendite,
+                  pct: percentuale(esperienza.margine),
+                })}
+          </p>
+        )}
         <Grafico
           storia={o.storia}
           acquisto={o.prezzoAcquisto}

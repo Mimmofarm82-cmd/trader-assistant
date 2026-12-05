@@ -97,6 +97,20 @@ export const RICERCA = {
   aggiornaOgniMinuti: 10,
 }
 
+// Prezzi in tempo reale (PROVVISORI): per le occasioni finaliste leggo gli ordini veri da CCP.
+export const TEMPO_REALE = {
+  // Un ordine con meno pezzi di questa parte del volume giornaliero è un «ordine-esca»:
+  // sparisce subito o serve solo a spingere gli altri a cambiare prezzo. Lo ignoro.
+  quotaEsca: 0.01,
+}
+
+// «Impara dai tuoi affari» (PROVVISORI): le tue compravendite salvate spostano la classifica.
+export const ESPERIENZA = {
+  venditeMinime: 3, // servono almeno 3 vendite per fidarsi del risultato
+  perditaFattore: 0.5, // ci hai perso: il profitto atteso si dimezza
+  bonus: 0.15, // ci hai guadagnato: +15%
+}
+
 // Algoritmo di scelta: pesi PROVVISORI. Ogni fattore va da «minimo» a 1 e moltiplica
 // il profitto stimato; il risultato è il «profitto atteso» corretto per il rischio.
 export const PUNTEGGIO = {
@@ -130,6 +144,7 @@ export type ChiaveFattore =
   | 'venditaCara'
   | 'acquistoLento'
   | 'stimaIncerta'
+  | 'esperienza'
 
 export type NomeProfilo = 'prudente' | 'equilibrato' | 'aggressivo'
 
@@ -137,17 +152,17 @@ export const PROFILI: Record<NomeProfilo, { etichetta: string; descrizione: stri
   prudente: {
     etichetta: '🛡️ ' + t('Prudente'),
     descrizione: t('Rischio basso, prezzi stabili, vendite veloci.'),
-    pesi: { concorrenza: 1.3, merce: 1.5, calo: 1.6, bolla: 1.5, instabilita: 1.8, venditaCara: 1.5, acquistoLento: 1.2, stimaIncerta: 1.5 },
+    pesi: { concorrenza: 1.3, merce: 1.5, calo: 1.6, bolla: 1.5, instabilita: 1.8, venditaCara: 1.5, acquistoLento: 1.2, stimaIncerta: 1.5, esperienza: 1.3 },
   },
   equilibrato: {
     etichetta: '⚖️ ' + t('Equilibrato'),
     descrizione: t('Un giusto mezzo tra guadagno e rischio.'),
-    pesi: { concorrenza: 1, merce: 1, calo: 1, bolla: 1, instabilita: 1, venditaCara: 1, acquistoLento: 1, stimaIncerta: 1 },
+    pesi: { concorrenza: 1, merce: 1, calo: 1, bolla: 1, instabilita: 1, venditaCara: 1, acquistoLento: 1, stimaIncerta: 1, esperienza: 1 },
   },
   aggressivo: {
     etichetta: '🔥 ' + t('Aggressivo'),
     descrizione: t('Margini alti, accetti instabilità e concorrenza.'),
-    pesi: { concorrenza: 0.8, merce: 0.6, calo: 0.6, bolla: 0.4, instabilita: 0.4, venditaCara: 0.6, acquistoLento: 0.6, stimaIncerta: 0.5 },
+    pesi: { concorrenza: 0.8, merce: 0.6, calo: 0.6, bolla: 0.4, instabilita: 0.4, venditaCara: 0.6, acquistoLento: 0.6, stimaIncerta: 0.5, esperienza: 0.7 },
   },
 }
 

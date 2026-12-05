@@ -6,6 +6,7 @@
 // tenendo conto di tutto». Lo stile di trading (profilo) decide quanto pesa ogni rischio;
 // l'obiettivo decide come ordinare: per profitto, per rendimento sul capitale o per poco lavoro.
 import {
+  ESPERIENZA,
   INTERVENTI,
   PROFILI,
   PUNTEGGIO as P,
@@ -14,6 +15,8 @@ import {
   type NomeProfilo,
   type Obiettivo,
 } from '../config'
+import { formattaBreve } from './esi'
+import type { Esperienza } from './esperienza'
 import { t } from './lingua'
 
 export interface Misure {
@@ -44,12 +47,17 @@ export interface Punteggio {
   interventi: number // cambi di prezzo stimati al giorno
   perIntervento: number // ISK per intervento
   fattori: Fattore[] // solo quelli che tolgono qualcosa, dal più pesante
+  bonus: { valore: number; spiegazione: string } | null // ci hai già guadagnato: sale in classifica
 }
 
 const limita = (x: number, min: number) => Math.max(min, Math.min(1, x))
 const pct = (n: number) => `${Math.round(Math.abs(n) * 100)}%`
 
-export function calcolaPunteggio(m: Misure, profilo: NomeProfilo = 'equilibrato'): Punteggio {
+export function calcolaPunteggio(
+  m: Misure,
+  profilo: NomeProfilo = 'equilibrato',
+  esperienza?: Esperienza, // com'è andata con le tue compravendite di questo oggetto
+): Punteggio {
   const pesi = PROFILI[profilo].pesi
   const fattori: Fattore[] = []
   const aggiungi = (chiave: ChiaveFattore, nome: string, base: number, spiegazione: string) => {
@@ -113,7 +121,24 @@ export function calcolaPunteggio(m: Misure, profilo: NomeProfilo = 'equilibrato'
     t('solo {n} pezzi al giorno', { n: m.pezziAlGiorno }),
   )
 
-  const atteso = m.profittoStimato * fattori.reduce((s, f) => s * f.valore, 1)
+  // I tuoi affari: con abbastanza vendite, se ci hai perso scende, se ci hai guadagnato sale
+  let bonus: Punteggio['bonus'] = null
+  if (esperienza && esperienza.vendite >= ESPERIENZA.venditeMinime) {
+    if (esperienza.netto < 0)
+      aggiungi(
+        'esperienza',
+        t('I tuoi affari'),
+        ESPERIENZA.perditaFattore,
+        t('ci hai perso {isk} ISK in {n} vendite', { isk: formattaBreve(-esperienza.netto), n: esperienza.vendite }),
+      )
+    else if (esperienza.netto > 0)
+      bonus = {
+        valore: 1 + ESPERIENZA.bonus,
+        spiegazione: t('ci hai guadagnato {isk} ISK in {n} vendite', { isk: formattaBreve(esperienza.netto), n: esperienza.vendite }),
+      }
+  }
+
+  const atteso = m.profittoStimato * fattori.reduce((s, f) => s * f.valore, 1) * (bonus?.valore ?? 1)
   const interventi = INTERVENTI.base + INTERVENTI.perCambioUltimaOra * m.cambiUltimaOra
   return {
     atteso,
@@ -121,6 +146,7 @@ export function calcolaPunteggio(m: Misure, profilo: NomeProfilo = 'equilibrato'
     interventi,
     perIntervento: atteso / interventi,
     fattori: fattori.sort((a, b) => a.valore - b.valore),
+    bonus,
   }
 }
 
