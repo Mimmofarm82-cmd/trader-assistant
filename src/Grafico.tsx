@@ -12,11 +12,13 @@ export default function Grafico({
   acquisto,
   vendita,
   variazione7,
+  grande = false,
 }: {
   storia: GiornoStorico[]
   acquisto: number
   vendita: number
   variazione7: number
+  grande?: boolean
 }) {
   if (storia.length < 2) return null
 
@@ -40,7 +42,7 @@ export default function Grafico({
   })
 
   return (
-    <figure className="grafico">
+    <figure className={grande ? 'grafico grande' : 'grafico'}>
       <svg viewBox={`0 0 ${L} ${A}`} role="img" aria-label={descrizione} preserveAspectRatio="none">
         {storia.map((g, i) => {
           const h = ((A - 2 * MARGINE) * 0.35 * g.volume) / vMax
