@@ -1,5 +1,6 @@
 // I tuoi ordini e il confronto con i concorrenti nella stessa stazione.
 import { esiGet, esiGetTutte, esiPost } from './esi'
+import { haPermesso } from './eveAuth'
 import { t } from './lingua'
 import type { Modifica } from './modifiche'
 import { prezzoSopra, prezzoSotto } from './prezzi'
@@ -205,10 +206,34 @@ export async function caricaOrdini(
 
 const ordineStato: Record<StatoOrdine, number> = { superato: 0, sconosciuto: 1, migliore: 2, solo: 3 }
 
-/** Apre nel client di EVE la finestra di mercato dell'oggetto (permesso esi-ui). */
+export const PERMESSO_FINESTRE = 'esi-ui.open_window.v1'
+
+/**
+ * Chiede al client di EVE di aprire la finestra di mercato dell'oggetto (permesso esi-ui).
+ * Attenzione: CCP risponde «ricevuto» anche se il gioco non è acceso con questo personaggio,
+ * quindi il messaggio di riuscita dice che la richiesta è partita, non che la finestra è aperta.
+ * Se va male, l'errore ha già un messaggio chiaro da mostrare.
+ */
 export async function apriNelGioco(typeId: number): Promise<void> {
-  await esiPost(`/ui/openwindow/marketdetails?type_id=${typeId}`, undefined, true)
+  if (!haPermesso(PERMESSO_FINESTRE))
+    throw new Error(t('Al tuo accesso manca il permesso per aprire le finestre nel gioco: premi «Esci» in alto e rientra.'))
+  try {
+    await esiPost(`/ui/openwindow/marketdetails?type_id=${typeId}`, undefined, true)
+  } catch (e) {
+    const stato = (e as { stato?: number }).stato
+    if (stato === 401 || stato === 403)
+      throw new Error(t('CCP non accetta il tuo accesso per aprire le finestre: premi «Esci» in alto e rientra.'))
+    if (stato === 420 || stato === 429)
+      throw new Error(t('Troppe richieste a CCP: aspetta un minuto e riprova.'))
+    if (stato === undefined)
+      throw new Error(t('Non riesco a contattare CCP: controlla la connessione e riprova.'))
+    throw new Error(t('CCP non risponde in questo momento ({stato}): riprova tra poco.', { stato }))
+  }
 }
+
+/** Messaggio da mostrare quando la richiesta è partita. */
+export const testoFinestraInviata = () =>
+  t('Richiesta mandata al gioco: la finestra si apre se EVE è acceso con questo stesso personaggio.')
 
 export const PERMESSO_ROTTA = 'esi-ui.write_waypoint.v1'
 

@@ -15,7 +15,11 @@ async function intestazioni(conLogin: boolean): Promise<Record<string, string>> 
 }
 
 async function controlla(r: Response, percorso: string) {
-  if (!r.ok) throw new Error(t('ESI ha risposto {stato} per {percorso}', { stato: r.status, percorso }))
+  if (!r.ok) {
+    const e = new Error(t('ESI ha risposto {stato} per {percorso}', { stato: r.status, percorso })) as Error & { stato?: number }
+    e.stato = r.status
+    throw e
+  }
 }
 
 export async function esiGet<T>(percorso: string, conLogin = false): Promise<T> {

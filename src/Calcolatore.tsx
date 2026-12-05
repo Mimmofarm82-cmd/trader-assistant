@@ -4,7 +4,7 @@ import Grafico from './Grafico'
 import { formattaBreve as breve, formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { lingua, locale, t } from './lib/lingua'
-import { apriNelGioco } from './lib/mercato'
+import { apriNelGioco, testoFinestraInviata } from './lib/mercato'
 import { aggiungiPreferito, cercaOggetto, usePreferiti } from './lib/preferiti'
 import { prezzoSopra, prezzoSotto } from './lib/prezzi'
 import { caricaStorico, conto, GIORNI_STORICO, type Modo, type Storico } from './lib/storico'
@@ -266,8 +266,8 @@ export default function Calcolatore({ characterId }: { characterId: number }) {
             <button
               onClick={() =>
                 apriNelGioco(oggetto.id)
-                  .then(() => setMessaggio(t('Finestra aperta nel gioco')))
-                  .catch(() => setMessaggio(t('Non riesco ad aprirla: il gioco è acceso con questo personaggio?')))
+                  .then(() => setMessaggio(testoFinestraInviata()))
+                  .catch((e: Error) => setMessaggio(e.message))
               }
             >
               {t('Apri nel gioco')}

@@ -3,7 +3,7 @@ import { notifica, suonaAvviso } from './lib/avvisi'
 import { leggiImpostazioni } from './lib/impostazioni'
 import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { locale, t, tx } from './lib/lingua'
-import { apriNelGioco, caricaOrdini, type OrdineAnalizzato, type StatoOrdine } from './lib/mercato'
+import { apriNelGioco, testoFinestraInviata, caricaOrdini, type OrdineAnalizzato, type StatoOrdine } from './lib/mercato'
 import { attesaRimasta, leggiModifiche, registraModifica } from './lib/modifiche'
 import { pubblica } from './lib/daFare'
 import { controllaAcquisti, leggiDaRivendere, segnaRivenduto, type DaRivendere } from './lib/rivendere'
@@ -301,17 +301,14 @@ function ProssimaAzione({
   const apriECopia = useCallback(async () => {
     if (!o || o.prezzoConsigliato === null) return
     const copiato = await copiaPrezzo(o.prezzoConsigliato)
-    let aperto = true
+    let finestra = testoFinestraInviata()
     try {
       await apriNelGioco(o.typeId)
-    } catch {
-      aperto = false
+    } catch (e) {
+      finestra = (e as Error).message
     }
     setMessaggio(
-      [
-        copiato ? t('Prezzo copiato') : t('Non riesco a copiare il prezzo'),
-        aperto ? t('finestra aperta nel gioco') : t('non riesco ad aprire la finestra (gioco acceso?)'),
-      ].join(' · ') +
+      [copiato ? t('Prezzo copiato') : t('Non riesco a copiare il prezzo'), finestra].join(' · ') +
         '. ' +
         t('Nel gioco: Modifica ordine → Ctrl+V → Invio, poi «Fatto».'),
     )
@@ -400,7 +397,7 @@ function Ordine({
 
   const avvisa = (testo: string) => {
     setMessaggio(testo)
-    setTimeout(() => setMessaggio(null), 3000)
+    setTimeout(() => setMessaggio(null), 6000)
   }
 
   const copia = async () => {
@@ -415,9 +412,9 @@ function Ordine({
   const apri = async () => {
     try {
       await apriNelGioco(o.typeId)
-      avvisa(t('Finestra aperta nel gioco'))
-    } catch {
-      avvisa(t('Non riesco ad aprirla: il gioco è acceso con questo personaggio?'))
+      avvisa(testoFinestraInviata())
+    } catch (e) {
+      avvisa((e as Error).message)
     }
   }
 

@@ -4,7 +4,7 @@ import { notifica, suonaAvviso } from './lib/avvisi'
 import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { locale, t } from './lib/lingua'
-import { apriNelGioco } from './lib/mercato'
+import { apriNelGioco, testoFinestraInviata } from './lib/mercato'
 import { cambiaPreferiti, aggiungiPreferito, cercaOggetto, quotazioni, togliPreferito, usePreferiti, type Quotazione } from './lib/preferiti'
 import { tasseDelPersonaggio } from './lib/tasse'
 
@@ -102,9 +102,9 @@ export default function Preferiti({ characterId, attiva }: { characterId: number
   const apri = async (id: number) => {
     try {
       await apriNelGioco(id)
-      setMessaggio(t('Finestra aperta nel gioco'))
-    } catch {
-      setMessaggio(t('Non riesco ad aprirla: il gioco è acceso con questo personaggio?'))
+      setMessaggio(testoFinestraInviata())
+    } catch (e) {
+      setMessaggio((e as Error).message)
     }
   }
 

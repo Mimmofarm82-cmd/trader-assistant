@@ -19,7 +19,7 @@ import {
   type Proposta,
 } from './lib/industria'
 import { locale, t, tx } from './lib/lingua'
-import { apriNelGioco } from './lib/mercato'
+import { apriNelGioco, testoFinestraInviata } from './lib/mercato'
 import { testoPerIlGioco } from './lib/prezzi'
 import { caricaSkill, type Skill } from './lib/skill'
 import { tasseDelPersonaggio, type Tasse } from './lib/tasse'
@@ -457,11 +457,11 @@ function BottoneGioco({ typeId }: { typeId: number }) {
         onClick={async () => {
           try {
             await apriNelGioco(typeId)
-            setMessaggio(t('Finestra aperta nel gioco'))
-          } catch {
-            setMessaggio(t('Non riesco ad aprirla: il gioco è acceso con questo personaggio?'))
+            setMessaggio(testoFinestraInviata())
+          } catch (e) {
+            setMessaggio((e as Error).message)
           }
-          setTimeout(() => setMessaggio(null), 3000)
+          setTimeout(() => setMessaggio(null), 6000)
         }}
       >
         {t('Apri nel gioco')}

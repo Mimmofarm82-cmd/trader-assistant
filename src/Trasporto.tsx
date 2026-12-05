@@ -3,7 +3,7 @@ import { HUB, TRASPORTO } from './config'
 import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { locale, t, tx } from './lib/lingua'
-import { apriNelGioco } from './lib/mercato'
+import { apriNelGioco, testoFinestraInviata } from './lib/mercato'
 import Rotta from './Rotta'
 import { testoPerIlGioco } from './lib/prezzi'
 import { tasseDelPersonaggio, type Tasse } from './lib/tasse'
@@ -344,7 +344,7 @@ function SchedaViaggio({ v, posizione, salti }: { v: Viaggio; posizione: number;
   const [messaggio, setMessaggio] = useState<string | null>(null)
   const avvisa = (testo: string) => {
     setMessaggio(testo)
-    setTimeout(() => setMessaggio(null), 3000)
+    setTimeout(() => setMessaggio(null), 6000)
   }
   const copia = async (testo: string, fatto: string) => {
     try {
@@ -357,9 +357,9 @@ function SchedaViaggio({ v, posizione, salti }: { v: Viaggio; posizione: number;
   const apri = async () => {
     try {
       await apriNelGioco(v.typeId)
-      avvisa(t('Finestra aperta nel gioco'))
-    } catch {
-      avvisa(t('Non riesco ad aprirla: il gioco è acceso con questo personaggio?'))
+      avvisa(testoFinestraInviata())
+    } catch (e) {
+      avvisa((e as Error).message)
     }
   }
 

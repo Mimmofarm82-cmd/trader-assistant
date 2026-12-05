@@ -5,7 +5,7 @@ import { scaricaCsv } from './lib/esporta'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { t } from './lib/lingua'
 import { caricaMagazzino, type Magazzino as Dati } from './lib/magazzino'
-import { apriNelGioco } from './lib/mercato'
+import { apriNelGioco, testoFinestraInviata } from './lib/mercato'
 import Rotta from './Rotta'
 
 export default function Magazzino({ characterId }: { characterId: number }) {
@@ -35,9 +35,9 @@ export default function Magazzino({ characterId }: { characterId: number }) {
   const apri = async (id: number) => {
     try {
       await apriNelGioco(id)
-      setMessaggio(t('Finestra aperta nel gioco'))
-    } catch {
-      setMessaggio(t('Non riesco ad aprirla: il gioco è acceso con questo personaggio?'))
+      setMessaggio(testoFinestraInviata())
+    } catch (e) {
+      setMessaggio((e as Error).message)
     }
   }
 

@@ -10,7 +10,7 @@ import { formattaBreve, formattaIsk, formattaNumero, iconaOggetto } from './lib/
 import { esperienzaPerOggetto, type Esperienza } from './lib/esperienza'
 import { transazioniSalvate } from './lib/profitti'
 import { locale, t, tx } from './lib/lingua'
-import { apriNelGioco } from './lib/mercato'
+import { apriNelGioco, testoFinestraInviata } from './lib/mercato'
 import { cercaOccasioni, type Occasione } from './lib/occasioni'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { leggiNascosti, salvaNascosti } from './lib/nascosti'
@@ -475,7 +475,7 @@ function Scheda({
   const [messaggio, setMessaggio] = useState<string | null>(null)
   const avvisa = (testo: string) => {
     setMessaggio(testo)
-    setTimeout(() => setMessaggio(null), 3000)
+    setTimeout(() => setMessaggio(null), 6000)
   }
   const copiaQuantita = async () => {
     try {
@@ -500,9 +500,9 @@ function Scheda({
   const apri = async () => {
     try {
       await apriNelGioco(o.typeId)
-      avvisa(t('Finestra aperta nel gioco'))
-    } catch {
-      avvisa(t('Non riesco ad aprirla: il gioco è acceso con questo personaggio?'))
+      avvisa(testoFinestraInviata())
+    } catch (e) {
+      avvisa((e as Error).message)
     }
   }
   const migliore = posizione === 1

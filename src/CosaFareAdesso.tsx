@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useCoseDaFare, type Cosa } from './lib/daFare'
 import { cambiaImpostazioni } from './lib/impostazioni'
 import { t } from './lib/lingua'
-import { apriNelGioco } from './lib/mercato'
+import { apriNelGioco, testoFinestraInviata } from './lib/mercato'
 import { testoPerIlGioco } from './lib/prezzi'
 
 const PRIORITA: Record<Cosa['priorita'], () => string> = {
@@ -19,16 +19,13 @@ async function apriECopia(typeId: number, prezzo: number): Promise<string> {
   } catch {
     copiato = false
   }
+  let finestra = testoFinestraInviata()
   try {
     await apriNelGioco(typeId)
-    return copiato
-      ? t('Finestra aperta nel gioco e prezzo copiato: incollalo con Ctrl+V.')
-      : t('Finestra aperta nel gioco. Non riesco a copiare: scrivi il prezzo a mano.')
-  } catch {
-    return copiato
-      ? t('Prezzo copiato. Non riesco ad aprire la finestra: il gioco è acceso con questo personaggio?')
-      : t('Non riesco né a copiare né ad aprire la finestra: scrivi il prezzo a mano.')
+  } catch (e) {
+    finestra = (e as Error).message
   }
+  return `${copiato ? t('Prezzo copiato: incollalo con Ctrl+V.') : t('Non riesco a copiare: scrivi il prezzo a mano.')} ${finestra}`
 }
 
 async function copiaQuantita(n: number): Promise<string> {
@@ -72,7 +69,7 @@ function Voce({ c }: { c: Cosa }) {
   const [messaggio, setMessaggio] = useState<string | null>(null)
   const avvisa = (testo: string) => {
     setMessaggio(testo)
-    setTimeout(() => setMessaggio(null), 4000)
+    setTimeout(() => setMessaggio(null), 7000)
   }
   return (
     <li className={`cosa priorita-${c.priorita}`}>
