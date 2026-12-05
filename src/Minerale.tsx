@@ -1,9 +1,21 @@
 import { useEffect, useMemo, useState } from 'react'
-import { HUB, RAFFINAZIONE, type Hub } from './config'
-import { formattaNumero } from './lib/esi'
+import { HUB, MINING, RAFFINAZIONE, type Hub } from './config'
+import { formattaBreve, formattaNumero } from './lib/esi'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { locale, t } from './lib/lingua'
-import { affidabile, caricaMinerale, confronta, prezziMinerale, resa, type DatiMinerale, type Lato } from './lib/minerale'
+import {
+  affidabile,
+  caricaMinerale,
+  confronta,
+  miglioreM3,
+  nomeZona,
+  prezziMinerale,
+  resa,
+  zonaDi,
+  type DatiMinerale,
+  type Lato,
+  type Zona,
+} from './lib/minerale'
 import { livello, type Skill } from './lib/skill'
 
 const percentuale = (n: number) => new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(n)
@@ -23,10 +35,15 @@ export default function Minerale({ skill }: { skill: Skill | null }) {
   const [varieta, setVarieta] = useState(false)
   const [tassa, setTassa] = useState(String(RAFFINAZIONE.tassaPredefinita * 100))
   const [base, setBase] = useState(String(RAFFINAZIONE.resaBaseStazione * 100))
+  const [zona, setZona] = useState<Zona | ''>('')
+  const [m3Ora, setM3Ora] = useState(String(MINING.m3OraPredefiniti))
+  const [ordine, setOrdine] = useState<'valore' | 'nome'>('valore')
 
   const numero = (s: string) => Number(s.replace(',', '.'))
   const tassaOk = tassa.trim() !== '' && numero(tassa) >= 0 && numero(tassa) <= 100
   const baseOk = base.trim() !== '' && numero(base) > 0 && numero(base) <= 100
+  const m3 = Number(m3Ora.replace(/[.\s]/g, '').replace(',', '.'))
+  const m3Ok = m3Ora.trim() !== '' && Number.isFinite(m3) && m3 > 0 && m3 <= 1_000_000
 
   useEffect(() => {
     let vivo = true
@@ -56,19 +73,23 @@ export default function Minerale({ skill }: { skill: Skill | null }) {
     const scelte = dati.rocce.filter(
       (r) =>
         (!gruppo || r.gruppo === gruppo) &&
+        (!zona || zonaDi(r) === zona) &&
         (compresse || !r.compressa) &&
         (varieta || !/-Grade$/.test(r.nome)) &&
         (!testo || r.nome.toLowerCase().includes(testo)),
     )
-    return confronta(scelte, skill, prezzi, tassaOk ? numero(tassa) / 100 : 0, baseOk ? numero(base) / 100 : undefined)
-  }, [dati, prezzi, gruppo, cerca, compresse, varieta, skill, tassa, tassaOk, base, baseOk])
+    const c = confronta(scelte, skill, prezzi, tassaOk ? numero(tassa) / 100 : 0, baseOk ? numero(base) / 100 : undefined)
+    return ordine === 'valore' ? c.sort((a, b) => (miglioreM3(b) ?? -1) - (miglioreM3(a) ?? -1)) : c
+  }, [dati, prezzi, gruppo, zona, cerca, compresse, varieta, skill, tassa, tassaOk, base, baseOk, ordine])
+
+  const daMinare = righe?.filter((r) => !r.roccia.compressa && miglioreM3(r) !== null).sort((a, b) => miglioreM3(b)! - miglioreM3(a)!).slice(0, 3)
 
   const conviene = righe?.filter((r) => r.differenza !== null && affidabile(r.differenza))
   const daRaffinare = conviene?.filter((r) => r.differenza! > UGUALE).length ?? 0
 
   return (
     <div className="minerale">
-      <h2>{t('Minerale: grezzo o raffinato?')}</h2>
+      <h2>{t('Minerale: cosa minare e se raffinarlo')}</h2>
       <p className="tenue piccolo">
         {t(
           'Per ogni roccia confronto quanto incassi per m³ vendendola così com’è e raffinandola per vendere i materiali. La resa viene dalle tue skill; la stiva si misura in m³, per questo i valori sono per m³.',
@@ -93,6 +114,30 @@ export default function Minerale({ skill }: { skill: Skill | null }) {
           <select value={lato} onChange={(e) => setLato(e.target.value as Lato)}>
             <option value="subito">{t('Subito, agli ordini di acquisto')}</option>
             <option value="ordine">{t('Con un ordine di vendita')}</option>
+          </select>
+        </label>
+        <label>
+          <span className="etichetta">{t('Dove mini')}</span>
+          <select value={zona} onChange={(e) => setZona(e.target.value as Zona | '')}>
+            <option value="">{t('Ovunque')}</option>
+            {(['alta', 'bassa', 'nulla', 'pochven', 'lune', 'ghiaccio', 'altro'] as Zona[]).map((z) => (
+              <option key={z} value={z}>
+                {nomeZona(z)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span className={`etichetta ${m3Ok ? '' : 'da-correggere'}`}>
+            {t('m³ che estrai in un’ora')} {!m3Ok && <em>{t('da correggere')}</em>}
+          </span>
+          <input inputMode="numeric" value={m3Ora} aria-invalid={!m3Ok || undefined} onChange={(e) => setM3Ora(e.target.value)} />
+        </label>
+        <label>
+          <span className="etichetta">{t('Ordina per')}</span>
+          <select value={ordine} onChange={(e) => setOrdine(e.target.value as 'valore' | 'nome')}>
+            <option value="valore">{t('Quanto rende')}</option>
+            <option value="nome">{t('Nome')}</option>
           </select>
         </label>
         <label>
@@ -146,6 +191,31 @@ export default function Minerale({ skill }: { skill: Skill | null }) {
 
       {righe && (
         <>
+          {daMinare && daMinare.length > 0 && (
+            <div className="pannello blocco">
+              <h3>⛏ {t('Da minare adesso')}</h3>
+              <ol className="orari-migliori">
+                {daMinare.map((r) => (
+                  <li key={r.roccia.id}>
+                    <b>{r.roccia.nome}</b>{' '}
+                    <span className="tenue">
+                      {t('{isk} ISK/m³', { isk: isk(miglioreM3(r)) })}
+                      {m3Ok && ' · ' + t('circa {isk} ISK all’ora', { isk: formattaBreve(miglioreM3(r)! * m3) })}
+                      {' · '}
+                      {r.raffinatoM3 !== null && r.grezzoM3 !== null && r.raffinatoM3 > r.grezzoM3 * (1 + UGUALE)
+                        ? t('raffinato')
+                        : t('venduto grezzo')}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+              <p className="tenue piccolo">
+                {t(
+                  'Ai prezzi di adesso, con i filtri scelti. Le zone sono indicative; gli ISK all’ora dipendono dalla tua nave: cambia i m³ con quelli che estrai davvero.',
+                )}
+              </p>
+            </div>
+          )}
           {conviene && conviene.length > 0 && (
             <p>
               {t('Su {n} rocce con i prezzi, conviene raffinarne {r}.', { n: conviene.length, r: daRaffinare })}
@@ -160,6 +230,7 @@ export default function Minerale({ skill }: { skill: Skill | null }) {
                   <th scope="col">{t('Grezzo (ISK/m³)')}</th>
                   <th scope="col">{t('Raffinato (ISK/m³)')}</th>
                   <th scope="col">{t('Conviene')}</th>
+                  <th scope="col">{t('ISK all’ora')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -185,6 +256,7 @@ export default function Minerale({ skill }: { skill: Skill | null }) {
                         <span className="tenue">= {t('Più o meno uguale')}</span>
                       )}
                     </td>
+                    <td>{m3Ok ? isk(miglioreM3(r) === null ? null : miglioreM3(r)! * m3) : '—'}</td>
                   </tr>
                 ))}
               </tbody>

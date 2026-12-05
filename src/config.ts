@@ -237,6 +237,22 @@ export const RAFFINAZIONE = {
   reprocessingEfficiency: 3389,
 }
 
+// «Cosa minare». PROVVISORI: m³ all'ora sono un valore di partenza (ogni nave e ogni pilota
+// estrae in modo diverso, il giocatore lo cambia); le zone sono indicative e seguono il
+// gruppo della roccia: le varietà più ricche si trovano di solito dove la sicurezza è più bassa.
+export const MINING = {
+  m3OraPredefiniti: 20_000,
+  zone: {
+    alta: ['Veldspar', 'Scordite', 'Pyroxeres', 'Plagioclase', 'Omber', 'Kernite'],
+    bassa: ['Jaspet', 'Hemorphite', 'Hedbergite'],
+    nulla: [
+      'Dark Ochre', 'Gneiss', 'Crokite', 'Bistot', 'Arkonor', 'Spodumain', 'Mercoxit',
+      'Mordunium', 'Ytirium', 'Griemeer', 'Kylixium', 'Nocxite', 'Ueganite', 'Hezorime', 'Eifyrium', 'Ducinium',
+    ],
+    pochven: ['Bezdnacine', 'Rakovene', 'Talassonite'],
+  } as Record<string, string[]>,
+}
+
 // Omega pagato con il PLEX (negozio del gioco): PLEX per ogni pacchetto. PROVVISORI, da
 // ricontrollare nel negozio del gioco se CCP cambia i prezzi.
 export const OMEGA = {

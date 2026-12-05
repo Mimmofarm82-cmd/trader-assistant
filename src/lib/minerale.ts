@@ -1,7 +1,7 @@
 // Minerale: conviene venderlo così com'è o raffinarlo e vendere i materiali?
 // Le rocce e i materiali vengono dai dati statici di CCP (scripts/aggiorna-minerale.ts),
 // la resa dalle tue skill, i prezzi da Fuzzwork Market.
-import { RAFFINAZIONE, type Hub } from '../config'
+import { MINING, RAFFINAZIONE, type Hub } from '../config'
 import { t } from './lingua'
 import { livello, type Skill } from './skill'
 
@@ -117,4 +117,40 @@ export function confronta(rocce: Roccia[], skill: Skill | null, prezzi: Map<numb
     const differenza = grezzoM3 && raffinatoM3 !== null ? raffinatoM3 / grezzoM3 - 1 : null
     return { roccia: r, resa: q, grezzoM3, raffinatoM3, differenza }
   })
+}
+
+export type Zona = 'alta' | 'bassa' | 'nulla' | 'pochven' | 'lune' | 'ghiaccio' | 'altro'
+
+/** Dove si trova di solito la roccia (indicativo, vedi MINING in config.ts). */
+export function zonaDi(r: Roccia): Zona {
+  if (r.gruppo.includes('Moon')) return 'lune'
+  if (r.gruppo === 'Ice') return 'ghiaccio'
+  for (const [zona, gruppi] of Object.entries(MINING.zone)) if (gruppi.includes(r.gruppo)) return zona as Zona
+  return 'altro'
+}
+
+export function nomeZona(z: Zona): string {
+  switch (z) {
+    case 'alta':
+      return t('Alta sicurezza (1,0–0,5)')
+    case 'bassa':
+      return t('Bassa sicurezza (0,4–0,1)')
+    case 'nulla':
+      return t('Spazio nullo')
+    case 'pochven':
+      return t('Pochven')
+    case 'lune':
+      return t('Lune (estrazione delle corporazioni)')
+    case 'ghiaccio':
+      return t('Ghiaccio')
+    default:
+      return t('Altre zone')
+  }
+}
+
+/** Il meglio tra vendere grezzo e raffinato, in ISK per m³; null se i prezzi mancano o sono poco affidabili. */
+export function miglioreM3(c: Confronto): number | null {
+  if (c.differenza !== null && !affidabile(c.differenza)) return null
+  const v = [c.grezzoM3, c.raffinatoM3].filter((x): x is number => x !== null)
+  return v.length ? Math.max(...v) : null
 }
