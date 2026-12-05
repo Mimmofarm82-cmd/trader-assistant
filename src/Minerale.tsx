@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import CampiRaffinazione from './CampiRaffinazione'
 import { HUB, MINING, RAFFINAZIONE, type Hub } from './config'
 import { formattaBreve, formattaNumero } from './lib/esi'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
@@ -33,15 +34,10 @@ export default function Minerale({ skill }: { skill: Skill | null }) {
   const [cerca, setCerca] = useState('')
   const [compresse, setCompresse] = useState(false)
   const [varieta, setVarieta] = useState(false)
-  const [tassa, setTassa] = useState(String(RAFFINAZIONE.tassaPredefinita * 100))
-  const [base, setBase] = useState(String(RAFFINAZIONE.resaBaseStazione * 100))
   const [zona, setZona] = useState<Zona | ''>('')
   const [m3Ora, setM3Ora] = useState(String(MINING.m3OraPredefiniti))
   const [ordine, setOrdine] = useState<'valore' | 'nome'>('valore')
 
-  const numero = (s: string) => Number(s.replace(',', '.'))
-  const tassaOk = tassa.trim() !== '' && numero(tassa) >= 0 && numero(tassa) <= 100
-  const baseOk = base.trim() !== '' && numero(base) > 0 && numero(base) <= 100
   const m3 = Number(m3Ora.replace(/[.\s]/g, '').replace(',', '.'))
   const m3Ok = m3Ora.trim() !== '' && Number.isFinite(m3) && m3 > 0 && m3 <= 1_000_000
 
@@ -78,9 +74,9 @@ export default function Minerale({ skill }: { skill: Skill | null }) {
         (varieta || !/-Grade$/.test(r.nome)) &&
         (!testo || r.nome.toLowerCase().includes(testo)),
     )
-    const c = confronta(scelte, skill, prezzi, tassaOk ? numero(tassa) / 100 : 0, baseOk ? numero(base) / 100 : undefined)
+    const c = confronta(scelte, skill, prezzi, imp.tassaRaffinazione, imp.resaBaseRaffinazione)
     return ordine === 'valore' ? c.sort((a, b) => (miglioreM3(b) ?? -1) - (miglioreM3(a) ?? -1)) : c
-  }, [dati, prezzi, gruppo, zona, cerca, compresse, varieta, skill, tassa, tassaOk, base, baseOk, ordine])
+  }, [dati, prezzi, gruppo, zona, cerca, compresse, varieta, skill, imp.tassaRaffinazione, imp.resaBaseRaffinazione, ordine])
 
   const daMinare = righe?.filter((r) => !r.roccia.compressa && miglioreM3(r) !== null).sort((a, b) => miglioreM3(b)! - miglioreM3(a)!).slice(0, 3)
 
@@ -96,7 +92,7 @@ export default function Minerale({ skill }: { skill: Skill | null }) {
         )}
       </p>
 
-      <ResaSkill skill={skill} base={baseOk ? numero(base) / 100 : RAFFINAZIONE.resaBaseStazione} />
+      <ResaSkill skill={skill} base={imp.resaBaseRaffinazione} />
 
       <div className="filtri">
         <label>
@@ -155,18 +151,7 @@ export default function Minerale({ skill }: { skill: Skill | null }) {
           <span className="etichetta">{t('Cerca')}</span>
           <input value={cerca} placeholder="Veldspar" onChange={(e) => setCerca(e.target.value)} />
         </label>
-        <label>
-          <span className={`etichetta ${baseOk ? '' : 'da-correggere'}`}>
-            {t('Resa base della struttura (%)')} {!baseOk && <em>{t('da correggere')}</em>}
-          </span>
-          <input inputMode="decimal" value={base} aria-invalid={!baseOk || undefined} onChange={(e) => setBase(e.target.value)} />
-        </label>
-        <label>
-          <span className={`etichetta ${tassaOk ? '' : 'da-correggere'}`}>
-            {t('Tassa di raffinazione (%)')} {!tassaOk && <em>{t('da correggere')}</em>}
-          </span>
-          <input inputMode="decimal" value={tassa} aria-invalid={!tassaOk || undefined} onChange={(e) => setTassa(e.target.value)} />
-        </label>
+        <CampiRaffinazione />
       </div>
       <label className="interruttore">
         <input type="checkbox" checked={compresse} onChange={(e) => setCompresse(e.target.checked)} />

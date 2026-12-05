@@ -1,6 +1,6 @@
 // Preferenze personali, salvate solo in questo browser.
 import { useEffect, useState } from 'react'
-import { INDUSTRIA, TRASPORTO, type NomeProfilo, type Obiettivo } from '../config'
+import { INDUSTRIA, RAFFINAZIONE, TRASPORTO, type NomeProfilo, type Obiettivo } from '../config'
 import { esiGet, esiPost } from './esi'
 import type { Lingua } from './lingua'
 import { t } from './lingua'
@@ -27,10 +27,13 @@ export interface Impostazioni {
   gruppo: Gruppo
   schedaAffari: 'stazione' | 'trasporto' | 'preferiti' | 'calcolatore' | 'contratti' | 'guida'
   schedaRisultati: 'profitti' | 'statistiche' | 'traguardi'
-  schedaIndustria: 'classifica' | 'calcolatore' | 'minerale' | 'mining' | 'lavori'
+  schedaIndustria: 'classifica' | 'calcolatore' | 'minerale' | 'mining' | 'cosafarne' | 'lavori'
   schedaPersonaggio: 'base' | 'piano' | 'magazzino'
   attivitaSkill: Attivita // «Piano skill»: cosa vuoi fare nel gioco
   promemoriaOrari: boolean // avviso all'inizio delle ore in cui vendi di più
+  // Dove raffini: resa base della stazione o struttura e tassa di raffinazione, in frazione
+  resaBaseRaffinazione: number
+  tassaRaffinazione: number
   // Scheda «Industria»
   me: number
   te: number
@@ -62,6 +65,8 @@ const PREDEFINITE: Impostazioni = {
   schedaPersonaggio: 'base',
   attivitaSkill: 'trading',
   promemoriaOrari: false,
+  resaBaseRaffinazione: RAFFINAZIONE.resaBaseStazione,
+  tassaRaffinazione: RAFFINAZIONE.tassaPredefinita,
   me: INDUSTRIA.mePredefinito,
   te: INDUSTRIA.tePredefinito,
   venditaIndustria: 'ordine',

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import CampiRaffinazione from './CampiRaffinazione'
 import { HUB } from './config'
 import { formattaBreve as breve, formattaNumero, iconaOggetto } from './lib/esi'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
@@ -21,14 +22,14 @@ export default function Mining({ characterId }: { characterId: number }) {
     setCaricamento(true)
     try {
       const skill = await caricaSkill(characterId).catch(() => null)
-      setDati(await caricaMining(characterId, hub, skill, lato))
+      setDati(await caricaMining(characterId, hub, skill, lato, imp.resaBaseRaffinazione, imp.tassaRaffinazione))
       setErrore(null)
     } catch (e) {
       setErrore((e as Error).message)
     } finally {
       setCaricamento(false)
     }
-  }, [characterId, hub, lato])
+  }, [characterId, hub, lato, imp.resaBaseRaffinazione, imp.tassaRaffinazione])
 
   useEffect(() => {
     carica()
@@ -66,6 +67,7 @@ export default function Mining({ characterId }: { characterId: number }) {
             <option value="ordine">{t('Con un ordine di vendita')}</option>
           </select>
         </label>
+        <CampiRaffinazione />
       </div>
 
       {errore && (
@@ -178,7 +180,7 @@ export default function Mining({ characterId }: { characterId: number }) {
             </div>
           )}
           <p className="tenue piccolo">
-            {t('Prezzi di {hub} da Fuzzwork Market, con la resa di raffinazione delle tue skill in una stazione NPC (50% di base). CCP aggiorna il registro minerario qualche volta al giorno.', {
+            {t('Prezzi di {hub} da Fuzzwork Market. Il valore raffinato usa le tue skill (Reprocessing, Reprocessing Efficiency e la skill di ogni roccia) con la resa base e la tassa scritte qui sopra; gli impianti non sono contati. CCP aggiorna il registro minerario qualche volta al giorno.', {
               hub: hub.nome,
             })}
           </p>

@@ -35,7 +35,14 @@ export interface Mining {
   migliore: number // per ogni roccia la strada migliore, grezzo o raffinato
 }
 
-export async function caricaMining(characterId: number, hub: Hub, skill: Skill | null, lato: Lato): Promise<Mining | null> {
+export async function caricaMining(
+  characterId: number,
+  hub: Hub,
+  skill: Skill | null,
+  lato: Lato,
+  base: number,
+  tassa: number,
+): Promise<Mining | null> {
   if (!haPermesso(PERMESSO_MINING)) return null
   const da = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10)
   const [voci, dati] = await Promise.all([
@@ -64,7 +71,7 @@ export async function caricaMining(characterId: number, hub: Hub, skill: Skill |
 
   const righe: RigaMining[] = [...perTipo.entries()].map(([id, pezzi]) => {
     const r = rocce.get(id)
-    const c = r ? confronta([r], skill, prezzi, 0)[0] : null
+    const c = r ? confronta([r], skill, prezzi, tassa, base)[0] : null
     const m3 = pezzi * volume(id)
     return {
       typeId: id,
