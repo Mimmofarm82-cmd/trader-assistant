@@ -7,8 +7,8 @@ import { t } from './lingua'
 import type { Attivita } from './pianoSkill'
 import type { ModoVendita } from './trasporto'
 
-export type Gruppo = 'inizio' | 'commercio' | 'ordini' | 'industria' | 'mining' | 'risultati' | 'personaggio'
-export const GRUPPI_VALIDI: Gruppo[] = ['inizio', 'commercio', 'ordini', 'industria', 'mining', 'risultati', 'personaggio']
+export type Gruppo = 'inizio' | 'commercio' | 'mercato' | 'ordini' | 'industria' | 'mining' | 'risultati' | 'personaggio'
+export const GRUPPI_VALIDI: Gruppo[] = ['inizio', 'commercio', 'mercato', 'ordini', 'industria', 'mining', 'risultati', 'personaggio']
 
 export interface Impostazioni {
   base: { sistemaId: number; nome: string; regioneId: number; regioneNome: string } | null

@@ -97,30 +97,17 @@ export default function Occasioni({
     [tasse, occasioni],
   )
   // Algoritmo di scelta: punteggio secondo lo stile, ordine secondo l'obiettivo.
-  const punteggi = useMemo(
-    () =>
-      (nonNascoste ?? [])
-        .filter((o) => !escludiRischiose || o.rischio !== 'alto')
-        .map((o) => ({ o, p: calcolaPunteggio(o.misure, imp.profilo, esperienze.get(o.typeId)) })),
-    [nonNascoste, escludiRischiose, imp.profilo, esperienze],
-  )
   const valutate = useMemo(() => {
+    const elenco = (nonNascoste ?? [])
+      .filter((o) => !escludiRischiose || o.rischio !== 'alto')
+      .map((o) => ({ o, p: calcolaPunteggio(o.misure, imp.profilo, esperienze.get(o.typeId)) }))
     // Per il rendimento ignoro gli oggetti che renderebbero troppo poco in assoluto.
-    const massimo = Math.max(0, ...punteggi.map((x) => x.p.atteso))
-    return punteggi
+    const massimo = Math.max(0, ...elenco.map((x) => x.p.atteso))
+    return elenco
       .filter((x) => imp.obiettivo !== 'rendimento' || x.p.atteso >= massimo * RICERCA.minimoPerRendimento)
       .sort((a, b) => valorePerObiettivo(b.p, imp.obiettivo) - valorePerObiettivo(a.p, imp.obiettivo))
       .slice(0, RICERCA.quanti)
-  }, [punteggi, imp.obiettivo])
-  // Secondo elenco: gli oggetti che si vendono di più (pezzi al giorno), sempre con guadagno.
-  const piuVendute = useMemo(
-    () =>
-      punteggi
-        .filter((x) => x.p.atteso > 0)
-        .sort((a, b) => b.o.volumeGiornaliero - a.o.volumeGiornaliero)
-        .slice(0, RICERCA.quanti),
-    [punteggi],
-  )
+  }, [nonNascoste, escludiRischiose, imp.profilo, imp.obiettivo, esperienze])
   const visibili = occasioni ? valutate : undefined
 
   // Le ultime occasioni servono anche a «Cosa fare adesso» (reinvestire gli ISK liberi)
@@ -386,13 +373,7 @@ export default function Occasioni({
         <p className="tenue">{t('Nessuna occasione con questi filtri. Prova ad alzare il budget.')}</p>
       )}
 
-      {visibili && visibili.length > 0 && (
-        <>
-          <h3 className="titolo-elenco">💰 {t('Migliori da vendere')}</h3>
-          <p className="tenue piccolo">{t('Gli oggetti con il guadagno più alto, secondo stile e obiettivo scelti qui sopra.')}</p>
-          <Divisione characterId={characterId} saldo={saldo} occasioni={visibili} />
-        </>
-      )}
+      {visibili && visibili.length > 0 && <Divisione characterId={characterId} saldo={saldo} occasioni={visibili} />}
 
       <ol className="elenco">
         {visibili?.map(({ o, p }, i) => (
@@ -412,36 +393,6 @@ export default function Occasioni({
           />
         ))}
       </ol>
-
-      {visibili && piuVendute.length > 0 && (
-        <>
-          <h3 className="titolo-elenco">🔥 {t('I più venduti')}</h3>
-          <p className="tenue piccolo">
-            {t('Gli oggetti che a {hub} si vendono di più ogni giorno (media prudente degli ultimi 7 e 30 giorni). Si vendono in fretta, ma di solito il margine è più basso e la concorrenza più forte.', {
-              hub: (HUB[hubIndice] ?? HUB[0]).nome,
-            })}
-          </p>
-          <ol className="elenco">
-            {piuVendute.map(({ o, p }, i) => (
-              <Scheda
-                key={o.typeId}
-                o={o}
-                p={p}
-                obiettivo={imp.obiettivo}
-                posizione={i + 1}
-                perVolume
-                esperienza={esperienze.get(o.typeId)}
-                hub={HUB[hubIndice] ?? HUB[0]}
-                tasse={tasse}
-                onNascondi={() => nascondi(o.typeId)}
-                onScelta={() =>
-                  salvaPrevisione(o, p, (HUB[hubIndice] ?? HUB[0]).stazione, imp.profilo, imp.obiettivo)
-                }
-              />
-            ))}
-          </ol>
-        </>
-      )}
 
       {nascosti.length > 0 && (
         <p className="tenue piccolo">
@@ -512,7 +463,6 @@ function Scheda({
   p,
   obiettivo,
   posizione,
-  perVolume = false,
   esperienza,
   hub,
   tasse,
@@ -523,7 +473,6 @@ function Scheda({
   p: Punteggio
   obiettivo: Obiettivo
   posizione: number
-  perVolume?: boolean // scheda dell'elenco «I più venduti»
   esperienza?: Esperienza
   hub: Hub
   tasse: Tasse | null
@@ -575,24 +524,17 @@ function Scheda({
       <img src={iconaOggetto(o.typeId)} alt="" width={48} height={48} />
       <div className="ordine-corpo">
         <div className="ordine-riga">
-          {migliore && (
-            <div className="bollino">{perVolume ? '🔥 ' + t('Il più venduto') : '★ ' + t('Migliore occasione')}</div>
-          )}
+          {migliore && <div className="bollino">★ {t('Migliore occasione')}</div>}
           <span className={`rischio rischio-${o.rischio}`}>{ETICHETTA_RISCHIO[o.rischio]()}</span>
         </div>
         <strong className="nome">{o.nome}</strong>
-        {perVolume && (
-          <div className="metrica">
-            {t('{n} pezzi venduti al giorno', { n: formattaNumero(Math.round(o.volumeGiornaliero)) })}
-          </div>
-        )}
-        {!perVolume && obiettivo === 'rendimento' && (
+        {obiettivo === 'rendimento' && (
           <div className="metrica">
             {percentuale(p.rendimento)}{' '}
             <span className="tenue piccolo">{t('al giorno sul capitale investito')}</span>
           </div>
         )}
-        {!perVolume && obiettivo === 'pocoLavoro' && (
+        {obiettivo === 'pocoLavoro' && (
           <div className="metrica">
             {formattaIsk(p.perIntervento)}{' '}
             <span className="tenue piccolo">

@@ -92,10 +92,6 @@ export const RICERCA = {
   quanti: 10,
   riserva: 40,
   riservaMargine: 15, // in più, i migliori per margine (per l'obiettivo «rendimento»)
-  // Elenco «I più venduti»: oltre ai candidati per guadagno controllo anche quelli con più
-  // ordini al mercato (i più scambiati), e ne tengo da parte i più venduti al giorno.
-  candidatiPerVolume: 100,
-  riservaVolume: 15,
   // Con l'obiettivo «rendimento» scarto chi farebbe meno del 25% del profitto atteso migliore
   minimoPerRendimento: 0.25, // ne preparo di più, così se ne nascondi uno sale il successivo
 
@@ -108,6 +104,15 @@ export const RICERCA = {
   // Ogni quanto rifare la ricerca da sola. I prezzi di CCP cambiano ogni 5 minuti,
   // il riassunto di Fuzzwork più lentamente: 10 minuti è un buon compromesso.
   aggiornaOgniMinuti: 10,
+}
+
+// Statistiche mercato (PROVVISORI): quanti oggetti controllare con lo storico vendite di CCP.
+// Prima scelgo i candidati dal riassunto di Fuzzwork (gratis), poi leggo lo storico solo per quelli.
+export const STATISTICHE_MERCATO = {
+  candidatiPerOrdini: 150, // i più scambiati: più ordini aperti in stazione
+  candidatiPerValore: 100, // i più «ricchi»: ordini × prezzo, per trovare navi e moduli costosi
+  inClassifica: 25, // quanti oggetti mostrare
+  validitaMinuti: 30, // CCP aggiorna lo storico una volta al giorno: rileggerlo spesso non serve
 }
 
 // Prezzi in tempo reale (PROVVISORI): per le occasioni finaliste leggo gli ordini veri da CCP.

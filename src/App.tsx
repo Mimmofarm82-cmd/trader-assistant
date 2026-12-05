@@ -15,6 +15,7 @@ import { cambiaLingua, lingua, LINGUE, locale, t, tx, type Lingua } from './lib/
 import Bentornato from './Bentornato'
 import Occasioni from './Occasioni'
 import Ordini from './Ordini'
+import StatisticheMercato from './StatisticheMercato'
 import Profilo from './Profilo'
 import Magazzino from './Magazzino'
 import PianoSkill from './PianoSkill'
@@ -390,6 +391,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
       {aiutoAperto && <AiutoPannello chiave={chiaveAiuto} />}
 
       {gruppo === 'inizio' && <Inizio daFare={daFare} />}
+      {gruppo === 'mercato' && <StatisticheMercato />}
 
       {/* Le schede restano montate: gli ordini continuano il controllo ogni 5 minuti */}
       <div hidden={!(gruppo === 'commercio' && imp.schedaCommercio === 'stazione')}>

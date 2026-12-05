@@ -30,6 +30,11 @@ export const AIUTO: Record<string, () => string[]> = {
     t('Come leggerla: scegli come compri e come vendi (con un ordine o subito): il conto cambia perché cambiano le commissioni.'),
     t('Cosa fare: usalo per controllare un’occasione prima di comprare, o per capire a che prezzo rivendere senza perdere.'),
   ],
+  mercato: () => [
+    t('Cosa mostra: i prodotti che si vendono di più nella regione dell’hub scelto, negli ultimi 30 giorni, con i dati di vendita veri di CCP.'),
+    t('Come leggerla: «Pezzi venduti» mette in cima quello che si vende in grandi quantità; «ISK scambiati» quello che muove più soldi. La freccia dice se questa settimana si vende più o meno del solito.'),
+    t('Cosa fare: scegli una categoria per vedere solo quella e premi «Grafico 30 giorni» per vedere vendite e prezzo giorno per giorno. Per decidere cosa comprare e rivendere usa Commercio → Stazione.'),
+  ],
   'ordini/ordini': () => [
     t('Cosa mostra: i tuoi ordini aperti e se qualcuno ti ha superato. Controllo ogni 5 minuti.'),
     t('Gli acquisti (in azzurro) e le vendite (in verde) sono in due sezioni separate; con i pulsanti Tutti, Acquisto e Vendita ne vedi solo una. La barra di ogni ordine dice quanti pezzi sono già stati comprati o venduti.'),

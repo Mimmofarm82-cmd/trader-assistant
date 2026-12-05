@@ -25,6 +25,12 @@ export const GRUPPI: VoceMenu[] = [
     descrizione: () => t('Trova cosa comprare e rivendere: nella stessa stazione o portandolo da un hub all’altro.'),
   },
   {
+    id: 'mercato',
+    icona: '📊',
+    etichetta: 'Statistiche mercato',
+    descrizione: () => t('I prodotti che si vendono di più in ogni hub: per pezzi, per ISK e per categoria, con il grafico degli ultimi 30 giorni.'),
+  },
+  {
     id: 'ordini',
     icona: '📋',
     etichetta: 'I miei ordini',

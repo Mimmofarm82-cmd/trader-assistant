@@ -2343,10 +2343,115 @@ dd.modulo-totale {
   width: 100%;
 }
 
-/* ---------- Occasioni: due elenchi («Migliori da vendere» e «I più venduti») ---------- */
-.occasioni .titolo-elenco {
-  margin: 1.5rem 0 0.25rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--bordo, #2a3442);
-  font-size: 1.15rem;
+/* ---------- statistiche mercato ---------- */
+.statistiche-mercato h2 {
+  margin: 16px 0 4px;
+}
+
+.statistiche-mercato .segmenti {
+  margin-top: 12px;
+}
+
+.riga-mercato {
+  display: grid;
+  grid-template-columns: 32px 40px 1fr;
+  gap: 12px;
+  align-items: start;
+  padding: 12px;
+  border: 1px solid var(--bordo);
+  border-radius: 10px;
+  background: var(--pannello);
+  list-style: none;
+  margin-bottom: 10px;
+}
+
+.riga-mercato .posizione {
+  font-weight: 700;
+  color: var(--tenue);
+  text-align: center;
+  padding-top: 8px;
+}
+
+.riga-mercato-testa {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.mini-volumi {
+  flex: none;
+}
+
+.mini-volumi rect {
+  fill: var(--accento);
+  opacity: 0.7;
+}
+
+.metrica-mercato {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--accento);
+}
+
+.grafici-vendite {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.grafici-vendite figure {
+  margin: 0;
+}
+
+.grafici-vendite svg {
+  display: block;
+  width: 100%;
+  height: 110px;
+  background: var(--fondo);
+  border-radius: 6px;
+  margin-top: 4px;
+}
+
+.grafici-vendite p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.gv-barra {
+  fill: var(--accento);
+}
+
+.gv-barra:hover {
+  fill: var(--testo);
+}
+
+.gv-linea {
+  fill: none;
+  stroke: var(--isk);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.gv-zona {
+  fill: transparent;
+}
+
+.gv-zona:hover {
+  fill: rgba(255, 255, 255, 0.06);
+}
+
+@media (max-width: 600px) {
+  .grafici-vendite {
+    grid-template-columns: 1fr;
+  }
+  .riga-mercato {
+    grid-template-columns: 24px 32px 1fr;
+    gap: 8px;
+  }
+  .riga-mercato img {
+    width: 32px;
+    height: 32px;
+  }
 }
