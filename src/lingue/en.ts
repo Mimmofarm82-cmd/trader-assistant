@@ -1505,4 +1505,9 @@ export const INGLESE: Record<string, string> = {
   "Venduti {fatti} pezzi su {totali}": "Sold {fatti} units of {totali}",
   "Aggiornati alle {ora}. Premi un riquadro per vedere gli ordini.": "Updated at {ora}. Press a box to see the orders.",
   "Gli acquisti (in azzurro) e le vendite (in verde) sono in due sezioni separate; con i pulsanti Tutti, Acquisto e Vendita ne vedi solo una. La barra di ogni ordine dice quanti pezzi sono già stati comprati o venduti.": "Buy orders (blue) and sell orders (green) are in two separate sections; with the All, Buy and Sell buttons you see just one. Each order’s bar shows how many units have already been bought or sold.",
+  'da {luogo}': 'from {luogo}',
+  'Davanti a te: {pezzi} pezzi che vengono comprati prima dei tuoi': 'Ahead of you: {pezzi} units that get bought before yours',
+  'Davanti a te: {pezzi} pezzi che vengono venduti prima dei tuoi': 'Ahead of you: {pezzi} units that get sold before yours',
+  '{pezzi} pezzi davanti a te': '{pezzi} units ahead of you',
+  'una struttura a {sistema}': 'a structure in {sistema}',
 }

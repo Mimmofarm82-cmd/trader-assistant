@@ -448,6 +448,8 @@ function ProssimaAzione({
           {o.prezzoConcorrente !== null && (
             <div className="tenue piccolo">
               {t('concorrente a {prezzo}', { prezzo: formattaIsk(o.prezzoConcorrente) })}
+              {o.luogoConcorrente && <> · {t('da {luogo}', { luogo: o.luogoConcorrente })}</>}
+              {o.davanti > 0 && <> · {t('{pezzi} pezzi davanti a te', { pezzi: formattaNumero(o.davanti) })}</>}
             </div>
           )}
         </div>
@@ -528,11 +530,21 @@ function Ordine({
 
         <Riempimento o={o} />
 
+        {o.davanti > 0 && (
+          <div className="piccolo negativo">
+            ⚠{' '}
+            {o.acquisto
+              ? tx('Davanti a te: {pezzi} pezzi che vengono comprati prima dei tuoi', { pezzi: <b>{formattaNumero(o.davanti)}</b> })
+              : tx('Davanti a te: {pezzi} pezzi che vengono venduti prima dei tuoi', { pezzi: <b>{formattaNumero(o.davanti)}</b> })}
+          </div>
+        )}
+
         <div className="ordine-riga">
           <span className={`stato stato-${o.stato}`}>{etichette[o.stato]}</span>
           {o.stato === 'superato' && o.prezzoConcorrente !== null && (
             <span className="piccolo">
               {tx('concorrente a {prezzo}', { prezzo: <b>{formattaIsk(o.prezzoConcorrente)}</b> })}
+              {o.luogoConcorrente && <> · {t('da {luogo}', { luogo: o.luogoConcorrente })}</>}
             </span>
           )}
           {attesa > 0 && (

@@ -1,5 +1,6 @@
 // I tuoi ordini e il confronto con i concorrenti nella stessa stazione.
 import { esiGet, esiGetTutte, esiPost } from './esi'
+import { salti } from './impostazioni'
 import { haPermesso } from './eveAuth'
 import { t } from './lingua'
 import type { Modifica } from './modifiche'
@@ -26,6 +27,8 @@ interface OrdineMercato {
   is_buy_order: boolean
   volume_remain: number
   issued?: string
+  system_id?: number
+  range?: string // per gli ordini di acquisto: station, solarsystem, region o numero di salti
 }
 
 // Il mercato di CCP si aggiorna ogni 5 minuti: per così tanto, dopo che hai premuto «Fatto»,
@@ -49,6 +52,8 @@ export interface OrdineAnalizzato {
   stato: StatoOrdine
   prezzoConcorrente: number | null
   prezzoConsigliato: number | null
+  davanti: number // pezzi degli altri che vengono serviti prima di te
+  luogoConcorrente: string | null // dove sta il concorrente migliore, se non è nella tua stazione
   ultimaModifica: number // millisecondi epoch: da CCP o dalla tua ultima modifica registrata
 }
 
@@ -93,9 +98,15 @@ export async function migliorVenditaAltrui(
   return prezzi.length ? Math.min(...prezzi) : null
 }
 
+interface Mercato {
+  luoghi: Map<string, OrdineMercato[]> // «luogo:oggetto»
+  regioni: Map<string, OrdineMercato[]> // «regione:oggetto», tutti gli ordini della regione
+}
+
 /** Ordini di mercato visibili dove hai i tuoi ordini, raggruppati per luogo e oggetto. */
-async function concorrenti(miei: OrdineMio[]): Promise<Map<string, OrdineMercato[]> | null> {
+async function concorrenti(miei: OrdineMio[]): Promise<Mercato> {
   const mappa = new Map<string, OrdineMercato[]>()
+  const perRegione = new Map<string, OrdineMercato[]>()
   const chiave = (luogo: number, tipo: number) => `${luogo}:${tipo}`
   const aggiungi = (o: OrdineMercato) => {
     const k = chiave(o.location_id, o.type_id)
@@ -115,6 +126,7 @@ async function concorrenti(miei: OrdineMio[]): Promise<Map<string, OrdineMercato
     const ordini = await esiGetTutte<OrdineMercato>(
       `/markets/${regione}/orders?type_id=${tipo}&order_type=all`,
     )
+    perRegione.set(`${regione}:${tipo}`, ordini)
     ordini.filter((o) => cercati.has(chiave(o.location_id, o.type_id))).forEach(aggiungi)
   })
 
@@ -131,7 +143,26 @@ async function concorrenti(miei: OrdineMio[]): Promise<Map<string, OrdineMercato
       /* nessun accesso al mercato di questa struttura */
     }
   })
-  return mappa
+  return { luoghi: mappa, regioni: perRegione }
+}
+
+/**
+ * Un ordine di acquisto compra anche dalle stazioni vicine, fino al suo raggio:
+ * dice se arriva fino alla tua stazione.
+ */
+async function arrivaFinoA(x: OrdineMercato, luogo: number, sistema: number | undefined): Promise<boolean> {
+  if (x.location_id === luogo) return true
+  const raggio = x.range ?? 'station'
+  if (raggio === 'region') return true
+  if (raggio === 'station' || sistema === undefined || x.system_id === undefined) return false
+  if (x.system_id === sistema) return true
+  const n = Number(raggio)
+  if (raggio === 'solarsystem' || !Number.isFinite(n)) return false
+  try {
+    return (await salti(x.system_id, sistema)) <= n
+  } catch {
+    return false
+  }
 }
 
 export async function inParallelo<T>(voci: T[], quanti: number, lavoro: (v: T) => Promise<void>) {
@@ -155,10 +186,10 @@ export async function caricaOrdini(
     nomi([...miei.map((o) => o.type_id), ...miei.map((o) => o.location_id)]),
   ])
 
-  return miei
-    .map((o): OrdineAnalizzato => {
+  const analizzati = await Promise.all(
+    miei.map(async (o) => {
       const acquisto = !!o.is_buy_order
-      const delLuogo = mercato?.get(`${o.location_id}:${o.type_id}`) ?? []
+      const delLuogo = mercato.luoghi.get(`${o.location_id}:${o.type_id}`) ?? []
       // Il mercato (aggiornato ogni 5 minuti) è più fresco dei tuoi ordini (ogni 20): se c'è, vale lui.
       const sulMercato = delLuogo.find((x) => x.order_id === o.order_id)
       const prezzoCcp = sulMercato?.price ?? o.price
@@ -176,17 +207,41 @@ export async function caricaOrdini(
       const prezzo = usaLocale ? locale.prezzo : prezzoCcp
       const ultimaModifica = Math.max(emesso, usaLocale || locale?.prezzo === prezzoCcp ? (locale?.quando ?? 0) : 0)
       const rimanenti = sulMercato?.volume_remain ?? o.volume_remain
-      const altri = delLuogo.filter((x) => x.is_buy_order === acquisto && !mieiId.has(x.order_id))
-      const visto = mercato?.has(`${o.location_id}:${o.type_id}`) ?? false
+      const visto = mercato.luoghi.has(`${o.location_id}:${o.type_id}`)
+
+      // Concorrenti: chi vende nella tua stazione; per gli acquisti anche chi compra
+      // da un'altra stazione con un raggio che arriva fino alla tua.
+      let altri = delLuogo.filter((x) => x.is_buy_order === acquisto && !mieiId.has(x.order_id))
+      const regione = mercato.regioni.get(`${o.region_id}:${o.type_id}`)
+      if (acquisto && regione) {
+        const sistema = sulMercato?.system_id ?? delLuogo.find((x) => x.system_id)?.system_id
+        const lontani = regione.filter(
+          (x) => x.is_buy_order && x.location_id !== o.location_id && !mieiId.has(x.order_id) && x.price >= prezzo,
+        )
+        const arrivano = await Promise.all(lontani.map((x) => arrivaFinoA(x, o.location_id, sistema)))
+        altri = [...altri, ...lontani.filter((_, i) => arrivano[i])]
+      }
+
+      // Chi viene servito prima di te: prezzo migliore, oppure stesso prezzo ma ordine più vecchio.
+      const primaDiMe = altri.filter((x) =>
+        x.price === prezzo
+          ? !!x.issued && new Date(x.issued).getTime() < emesso
+          : acquisto
+            ? x.price > prezzo
+            : x.price < prezzo,
+      )
+      const davanti = primaDiMe.reduce((s, x) => s + x.volume_remain, 0)
 
       let stato: StatoOrdine = 'sconosciuto'
       let migliore: number | null = null
+      let doveMigliore: number | null = null
+      let sistemaMigliore: number | null = null
       if (altri.length > 0) {
-        migliore = acquisto
-          ? Math.max(...altri.map((x) => x.price))
-          : Math.min(...altri.map((x) => x.price))
-        const battuto = acquisto ? migliore >= prezzo : migliore <= prezzo
-        stato = battuto ? 'superato' : 'migliore'
+        const primo = altri.reduce((m, x) => ((acquisto ? x.price > m.price : x.price < m.price) ? x : m))
+        migliore = primo.price
+        doveMigliore = primo.location_id
+        sistemaMigliore = primo.system_id ?? null
+        stato = primaDiMe.length > 0 ? 'superato' : 'migliore'
       } else if (visto || !eStruttura(o.location_id)) {
         stato = 'solo'
       }
@@ -198,7 +253,25 @@ export async function caricaOrdini(
             : prezzoSotto(migliore)
           : null
 
-      const scadenza = new Date(emesso + o.duration * 86_400_000)
+      return { o, acquisto, prezzo, rimanenti, emesso, ultimaModifica, stato, migliore, doveMigliore, sistemaMigliore, consigliato, davanti }
+    }),
+  )
+
+  // Nomi delle stazioni dei concorrenti che stanno altrove
+  const altrove = analizzati.filter((a) => a.doveMigliore !== null && a.doveMigliore !== a.o.location_id)
+  if (altrove.length)
+    await nomi(altrove.flatMap((a) => [a.doveMigliore!, ...(a.sistemaMigliore ? [a.sistemaMigliore] : [])])).catch(() => {})
+  // Una struttura senza permesso di lettura: si dice almeno in che sistema sta.
+  const nomeLuogo = (luogo: number, sistema: number | null) => {
+    const n = nomiCache.get(luogo)
+    if (n && !(eStruttura(luogo) && n === t('Struttura {id}', { id: luogo }))) return n
+    const s = sistema ? nomiCache.get(sistema) : undefined
+    return s ? t('una struttura a {sistema}', { sistema: s }) : (n ?? null)
+  }
+
+  return analizzati
+    .map((a): OrdineAnalizzato => {
+      const { o } = a
       return {
         id: o.order_id,
         typeId: o.type_id,
@@ -206,15 +279,18 @@ export async function caricaOrdini(
         luogo: nomiCache.get(o.location_id) ?? t('Luogo {id}', { id: o.location_id }),
         luogoId: o.location_id,
         regioneId: o.region_id,
-        acquisto,
-        prezzo,
-        rimanenti,
+        acquisto: a.acquisto,
+        prezzo: a.prezzo,
+        rimanenti: a.rimanenti,
         totali: o.volume_total,
-        scadenza,
-        stato,
-        prezzoConcorrente: migliore,
-        prezzoConsigliato: consigliato,
-        ultimaModifica,
+        scadenza: new Date(a.emesso + o.duration * 86_400_000),
+        stato: a.stato,
+        prezzoConcorrente: a.migliore,
+        prezzoConsigliato: a.consigliato,
+        davanti: a.davanti,
+        luogoConcorrente:
+          a.doveMigliore !== null && a.doveMigliore !== o.location_id ? nomeLuogo(a.doveMigliore, a.sistemaMigliore) : null,
+        ultimaModifica: a.ultimaModifica,
       }
     })
     .sort((a, b) => ordineStato[a.stato] - ordineStato[b.stato] || a.nome.localeCompare(b.nome))
