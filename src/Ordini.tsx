@@ -51,7 +51,9 @@ export default function Ordini({
   const giaSegnalati = useRef<Set<number> | null>(null)
   const [daRivendere, setDaRivendere] = useState<DaRivendere[]>(leggiDaRivendere)
 
+  const ultimoControllo = useRef(0)
   const aggiorna = useCallback(async () => {
+    ultimoControllo.current = Date.now()
     setCaricamento(true)
     try {
       const nuovi = await caricaOrdini(characterId, leggiModifiche())
@@ -96,10 +98,20 @@ export default function Ordini({
     }
   }, [characterId])
 
+  // Controllo ogni 5 minuti; se il browser ha rallentato la pagina in secondo piano,
+  // appena torni a guardarla ricontrolla subito.
   useEffect(() => {
+    const seScaduto = () => {
+      if (Date.now() - ultimoControllo.current >= OGNI_MINUTI * 60_000) aggiorna()
+    }
     aggiorna()
-    const timer = setInterval(aggiorna, OGNI_MINUTI * 60_000)
-    return () => clearInterval(timer)
+    const timer = setInterval(seScaduto, 15_000)
+    const visibile = () => document.visibilityState === 'visible' && seScaduto()
+    document.addEventListener('visibilitychange', visibile)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', visibile)
+    }
   }, [aggiorna])
 
   // Coda: ordini superati e già modificabili, prima quelli che valgono di più.

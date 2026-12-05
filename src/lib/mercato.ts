@@ -25,7 +25,12 @@ interface OrdineMercato {
   price: number
   is_buy_order: boolean
   volume_remain: number
+  issued?: string
 }
+
+// Il mercato di CCP si aggiorna ogni 5 minuti: per così tanto, dopo che hai premuto «Fatto»,
+// vale il prezzo che hai registrato tu; dopo, vale quello che CCP vede davvero.
+const ATTESA_MERCATO = 6 * 60_000
 
 export type StatoOrdine = 'migliore' | 'superato' | 'solo' | 'sconosciuto'
 
@@ -153,14 +158,25 @@ export async function caricaOrdini(
   return miei
     .map((o): OrdineAnalizzato => {
       const acquisto = !!o.is_buy_order
-      // Se hai modificato l'ordine dopo l'ultimo dato di CCP, vale il tuo nuovo prezzo.
-      const emesso = new Date(o.issued).getTime()
-      const locale = modifiche[o.order_id]
-      const prezzo = locale && locale.quando > emesso ? locale.prezzo : o.price
-      const ultimaModifica = Math.max(emesso, locale?.quando ?? 0)
-      const altri = (mercato?.get(`${o.location_id}:${o.type_id}`) ?? []).filter(
-        (x) => x.is_buy_order === acquisto && !mieiId.has(x.order_id),
+      const delLuogo = mercato?.get(`${o.location_id}:${o.type_id}`) ?? []
+      // Il mercato (aggiornato ogni 5 minuti) è più fresco dei tuoi ordini (ogni 20): se c'è, vale lui.
+      const sulMercato = delLuogo.find((x) => x.order_id === o.order_id)
+      const prezzoCcp = sulMercato?.price ?? o.price
+      const emesso = Math.max(
+        new Date(o.issued).getTime(),
+        sulMercato?.issued ? new Date(sulMercato.issued).getTime() : 0,
       )
+      // Il prezzo che hai registrato con «Fatto» vale solo finché CCP non ha avuto il tempo di vederlo.
+      const locale = modifiche[o.order_id]
+      const usaLocale =
+        !!locale &&
+        locale.quando > emesso &&
+        locale.prezzo !== prezzoCcp &&
+        (!sulMercato || Date.now() - locale.quando < ATTESA_MERCATO)
+      const prezzo = usaLocale ? locale.prezzo : prezzoCcp
+      const ultimaModifica = Math.max(emesso, usaLocale || locale?.prezzo === prezzoCcp ? (locale?.quando ?? 0) : 0)
+      const rimanenti = sulMercato?.volume_remain ?? o.volume_remain
+      const altri = delLuogo.filter((x) => x.is_buy_order === acquisto && !mieiId.has(x.order_id))
       const visto = mercato?.has(`${o.location_id}:${o.type_id}`) ?? false
 
       let stato: StatoOrdine = 'sconosciuto'
@@ -192,7 +208,7 @@ export async function caricaOrdini(
         regioneId: o.region_id,
         acquisto,
         prezzo,
-        rimanenti: o.volume_remain,
+        rimanenti,
         totali: o.volume_total,
         scadenza,
         stato,
