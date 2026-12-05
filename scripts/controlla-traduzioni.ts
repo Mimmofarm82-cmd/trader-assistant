@@ -8,7 +8,7 @@ import { INGLESE } from '../src/lingue/en.ts'
 const DIZIONARI: Record<string, Record<string, string>> = { en: INGLESE }
 
 // Testi tradotti con t(variabile): vanno elencati a mano.
-const DINAMICI = ['Affari', 'Industria', 'Ordini', 'Risultati', 'Personaggio']
+const DINAMICI = ['Inizio', 'Commercio', 'I miei ordini', 'Industria', 'Mining', 'Risultati', 'Personaggio'] // etichette dei menù (src/Inizio.tsx)
 
 function file(cartella: string): string[] {
   return readdirSync(cartella).flatMap((n) => {

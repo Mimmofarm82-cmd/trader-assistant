@@ -1743,3 +1743,78 @@ select.lingua {
   vertical-align: middle;
   border-radius: 4px;
 }
+
+/* ---------- menù con icone ---------- */
+.icona-menu {
+  margin-right: 6px;
+}
+
+.schede.menu-principale button {
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
+
+.descrizione-menu {
+  margin: 0 0 8px;
+}
+
+@media (max-width: 700px) {
+  /* Sul telefono i menù principali scorrono di lato invece di andare a capo */
+  .schede.menu-principale {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    padding-bottom: 4px;
+  }
+
+  .schede.menu-principale button {
+    flex: 0 0 auto;
+  }
+}
+
+/* ---------- pagina Inizio ---------- */
+.inizio-menu {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.inizio-voce {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  text-align: left;
+  border-radius: 10px;
+  background: var(--pannello);
+}
+
+.inizio-voce:hover {
+  border-color: var(--accento);
+}
+
+.inizio-icona {
+  font-size: 1.8rem;
+  line-height: 1;
+}
+
+.inizio-testo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: normal;
+}
+
+.inizio-guida summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

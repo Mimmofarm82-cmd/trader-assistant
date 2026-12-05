@@ -37,7 +37,7 @@ export default function PrevisioniRealta({ characterId, attiva }: { characterId:
       )}
       {!c && !errore && <p className="tenue">{t('Calcolo…')}</p>}
       {c && c.righe.length === 0 && (
-        <p className="tenue">{t('Ancora nessuna previsione: copia il prezzo d’acquisto di un’occasione nella scheda «Nella stazione» e compra.')}</p>
+        <p className="tenue">{t('Ancora nessuna previsione: copia il prezzo d’acquisto di un’occasione nella scheda «Occasioni in stazione» e compra.')}</p>
       )}
       {c && c.righe.length > 0 && (
         <>

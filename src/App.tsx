@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import './App.css'
 import {
   avviaLogin,
@@ -26,11 +26,13 @@ import Industria from './Industria'
 import Calcolatore from './Calcolatore'
 import Contratti from './Contratti'
 import CosaFarne from './CosaFarne'
-import Guida from './Guida'
 import Lavori from './Lavori'
 import Mining from './Mining'
+import Minerale from './Minerale'
+import Inizio, { GRUPPI } from './Inizio'
+import { caricaSkill, type Skill } from './lib/skill'
 import { PromemoriaOrari } from './OrariMigliori'
-import { cambiaImpostazioni, useImpostazioni, type Gruppo, type Impostazioni } from './lib/impostazioni'
+import { cambiaImpostazioni, useImpostazioni, type Impostazioni } from './lib/impostazioni'
 import { altriPersonaggi, cambiaPersonaggio, parcheggia, riprendi } from './lib/personaggi'
 
 function App() {
@@ -217,6 +219,14 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
   const [errore, setErrore] = useState<string | null>(null)
   const imp = useImpostazioni()
   const gruppo = imp.gruppo
+  const gruppoAttivo = GRUPPI.find((g) => g.id === gruppo)
+  const menu = useRef<HTMLElement>(null)
+  // Sul telefono la barra dei menù scorre di lato: il menù scelto resta in vista
+  useEffect(() => {
+    const scelto = menu.current?.querySelector<HTMLElement>('[aria-selected="true"]')
+    const barra = menu.current
+    if (scelto && barra) barra.scrollTo({ left: scelto.offsetLeft - barra.offsetLeft - 16, behavior: 'smooth' })
+  }, [gruppo])
   const [daFare, setDaFare] = useState(0)
 
   useEffect(() => {
@@ -245,7 +255,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
 
       <Bentornato characterId={sessione.characterId} daFare={daFare} />
 
-      <nav className="schede" role="tablist" aria-label={t('Sezioni')}>
+      <nav ref={menu} className="schede menu-principale" role="tablist" aria-label={t('Sezioni')}>
         {GRUPPI.map((g) => (
           <button
             key={g.id}
@@ -254,6 +264,9 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
             className={gruppo === g.id ? 'attiva' : ''}
             onClick={() => cambiaImpostazioni({ gruppo: g.id })}
           >
+            <span className="icona-menu" aria-hidden="true">
+              {g.icona}
+            </span>
             {t(g.etichetta)}
             {g.id === 'ordini' && daFare > 0 && (
               <span className="badge" aria-label={t('{n} da sistemare', { n: daFare })}>
@@ -263,44 +276,63 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
           </button>
         ))}
       </nav>
+      {gruppoAttivo && <p className="descrizione-menu tenue piccolo">{gruppoAttivo.descrizione()}</p>}
 
-      {gruppo === 'affari' && (
+      {gruppo === 'commercio' && (
         <Sottoschede
-          etichetta={t('Affari')}
+          etichetta={t('Commercio')}
           voci={[
-            { id: 'stazione', etichetta: t('Nella stazione') },
-            { id: 'trasporto', etichetta: t('Trasporto') },
-            { id: 'preferiti', etichetta: t('Preferiti') },
-            { id: 'calcolatore', etichetta: t('Calcolatore e storico') },
-            { id: 'contratti', etichetta: t('Contratti') },
-            { id: 'guida', etichetta: t('Guida') },
+            { id: 'stazione', icona: '🏪', etichetta: t('Occasioni in stazione') },
+            { id: 'trasporto', icona: '🚚', etichetta: t('Tra due hub') },
+            { id: 'preferiti', icona: '⭐', etichetta: t('Preferiti') },
+            { id: 'calcolatore', icona: '🧮', etichetta: t('Calcolatore prezzi') },
           ]}
-          attiva={imp.schedaAffari}
-          scegli={(id) => cambiaImpostazioni({ schedaAffari: id as Impostazioni['schedaAffari'] })}
+          attiva={imp.schedaCommercio}
+          scegli={(id) => cambiaImpostazioni({ schedaCommercio: id as Impostazioni['schedaCommercio'] })}
+        />
+      )}
+      {gruppo === 'ordini' && (
+        <Sottoschede
+          etichetta={t('I miei ordini')}
+          voci={[
+            { id: 'ordini', icona: '📋', etichetta: t('Ordini') },
+            { id: 'contratti', icona: '📜', etichetta: t('Contratti') },
+          ]}
+          attiva={imp.schedaOrdini}
+          scegli={(id) => cambiaImpostazioni({ schedaOrdini: id as Impostazioni['schedaOrdini'] })}
         />
       )}
       {gruppo === 'industria' && (
         <Sottoschede
           etichetta={t('Industria')}
           voci={[
-            { id: 'classifica', etichetta: t('Cosa costruire') },
-            { id: 'calcolatore', etichetta: t('Calcolatore') },
-            { id: 'minerale', etichetta: t('Minerale') },
-            { id: 'mining', etichetta: t('Il mio mining') },
-            { id: 'cosafarne', etichetta: t('Cosa farne') },
-            { id: 'lavori', etichetta: t('Lavori in corso') },
+            { id: 'classifica', icona: '🏆', etichetta: t('Cosa costruire') },
+            { id: 'calcolatore', icona: '🧮', etichetta: t('Calcolatore produzione') },
+            { id: 'lavori', icona: '⏳', etichetta: t('Lavori in corso') },
           ]}
           attiva={imp.schedaIndustria}
           scegli={(id) => cambiaImpostazioni({ schedaIndustria: id as Impostazioni['schedaIndustria'] })}
+        />
+      )}
+      {gruppo === 'mining' && (
+        <Sottoschede
+          etichetta={t('Mining')}
+          voci={[
+            { id: 'minerale', icona: '💎', etichetta: t('Cosa minare') },
+            { id: 'mining', icona: '⛏️', etichetta: t('Il mio mining') },
+            { id: 'cosafarne', icona: '⚗️', etichetta: t('Cosa farne') },
+          ]}
+          attiva={imp.schedaMining}
+          scegli={(id) => cambiaImpostazioni({ schedaMining: id as Impostazioni['schedaMining'] })}
         />
       )}
       {gruppo === 'risultati' && (
         <Sottoschede
           etichetta={t('Risultati')}
           voci={[
-            { id: 'profitti', etichetta: t('Profitti') },
-            { id: 'statistiche', etichetta: t('Statistiche') },
-            { id: 'traguardi', etichetta: t('Traguardi') },
+            { id: 'profitti', icona: '💰', etichetta: t('Profitti') },
+            { id: 'statistiche', icona: '📊', etichetta: t('Statistiche') },
+            { id: 'traguardi', icona: '🏅', etichetta: t('Traguardi') },
           ]}
           attiva={imp.schedaRisultati}
           scegli={(id) => cambiaImpostazioni({ schedaRisultati: id as Impostazioni['schedaRisultati'] })}
@@ -310,41 +342,47 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
         <Sottoschede
           etichetta={t('Personaggio')}
           voci={[
-            { id: 'base', etichetta: t('Base e skill') },
-            { id: 'piano', etichetta: t('Piano skill') },
-            { id: 'magazzino', etichetta: t('Magazzino') },
+            { id: 'base', icona: '🪪', etichetta: t('Profilo e skill') },
+            { id: 'piano', icona: '🎯', etichetta: t('Piano skill') },
+            { id: 'magazzino', icona: '📦', etichetta: t('Magazzino') },
           ]}
           attiva={imp.schedaPersonaggio}
           scegli={(id) => cambiaImpostazioni({ schedaPersonaggio: id as Impostazioni['schedaPersonaggio'] })}
         />
       )}
 
+      {gruppo === 'inizio' && <Inizio daFare={daFare} />}
+
       {/* Le schede restano montate: gli ordini continuano il controllo ogni 5 minuti */}
-      <div hidden={!(gruppo === 'affari' && imp.schedaAffari === 'stazione')}>
+      <div hidden={!(gruppo === 'commercio' && imp.schedaCommercio === 'stazione')}>
         <Occasioni characterId={sessione.characterId} saldo={saldo} />
       </div>
-      <div hidden={!(gruppo === 'affari' && imp.schedaAffari === 'trasporto')}>
+      <div hidden={!(gruppo === 'commercio' && imp.schedaCommercio === 'trasporto')}>
         <Trasporto characterId={sessione.characterId} saldo={saldo} />
       </div>
       {/* Sempre montata: controlla i preferiti ogni 5 minuti e avvisa anche da un'altra scheda */}
       <Preferiti
         characterId={sessione.characterId}
-        attiva={gruppo === 'affari' && imp.schedaAffari === 'preferiti'}
+        attiva={gruppo === 'commercio' && imp.schedaCommercio === 'preferiti'}
       />
-      {gruppo === 'affari' && imp.schedaAffari === 'calcolatore' && <Calcolatore characterId={sessione.characterId} />}
-      {gruppo === 'affari' && imp.schedaAffari === 'contratti' && <Contratti characterId={sessione.characterId} />}
-      {gruppo === 'affari' && imp.schedaAffari === 'guida' && <Guida />}
+      {gruppo === 'commercio' && imp.schedaCommercio === 'calcolatore' && <Calcolatore characterId={sessione.characterId} />}
+      <div hidden={!(gruppo === 'ordini' && imp.schedaOrdini === 'ordini')}>
+        <Ordini
+          characterId={sessione.characterId}
+          attiva={gruppo === 'ordini' && imp.schedaOrdini === 'ordini'}
+          onDaFare={setDaFare}
+        />
+      </div>
+      {gruppo === 'ordini' && imp.schedaOrdini === 'contratti' && <Contratti characterId={sessione.characterId} />}
       <div hidden={gruppo !== 'industria'}>
         <Industria characterId={sessione.characterId} saldo={saldo} />
       </div>
       {/* Sempre montata: avvisa quando un lavoro di industria finisce, anche da un'altra scheda */}
       <Lavori characterId={sessione.characterId} attiva={gruppo === 'industria' && imp.schedaIndustria === 'lavori'} />
       <PromemoriaOrari />
-      {gruppo === 'industria' && imp.schedaIndustria === 'mining' && <Mining characterId={sessione.characterId} />}
-      {gruppo === 'industria' && imp.schedaIndustria === 'cosafarne' && <CosaFarne characterId={sessione.characterId} />}
-      <div hidden={gruppo !== 'ordini'}>
-        <Ordini characterId={sessione.characterId} attiva={gruppo === 'ordini'} onDaFare={setDaFare} />
-      </div>
+      {gruppo === 'mining' && imp.schedaMining === 'minerale' && <MineraleConSkill characterId={sessione.characterId} />}
+      {gruppo === 'mining' && imp.schedaMining === 'mining' && <Mining characterId={sessione.characterId} />}
+      {gruppo === 'mining' && imp.schedaMining === 'cosafarne' && <CosaFarne characterId={sessione.characterId} />}
       <div hidden={!(gruppo === 'risultati' && imp.schedaRisultati === 'profitti')}>
         <Profitti
           characterId={sessione.characterId}
@@ -377,7 +415,7 @@ function Sottoschede({
   scegli,
 }: {
   etichetta: string
-  voci: { id: string; etichetta: string }[]
+  voci: { id: string; icona: string; etichetta: string }[]
   attiva: string
   scegli: (id: string) => void
 }) {
@@ -391,6 +429,9 @@ function Sottoschede({
           className={attiva === v.id ? 'attiva' : ''}
           onClick={() => scegli(v.id)}
         >
+          <span className="icona-menu" aria-hidden="true">
+            {v.icona}
+          </span>
           {v.etichetta}
         </button>
       ))}
@@ -398,13 +439,15 @@ function Sottoschede({
   )
 }
 
-// Schede principali, divise per cosa stai facendo. Ordini resta da sola: si usa ogni giorno.
-const GRUPPI: { id: Gruppo; etichetta: string }[] = [
-  { id: 'affari', etichetta: 'Affari' },
-  { id: 'industria', etichetta: 'Industria' },
-  { id: 'ordini', etichetta: 'Ordini' },
-  { id: 'risultati', etichetta: 'Risultati' },
-  { id: 'personaggio', etichetta: 'Personaggio' },
-]
+// «Cosa minare» usa le skill di raffinazione del personaggio
+function MineraleConSkill({ characterId }: { characterId: number }) {
+  const [skill, setSkill] = useState<Skill | null>(null)
+  useEffect(() => {
+    caricaSkill(characterId)
+      .then(setSkill)
+      .catch(() => setSkill(null))
+  }, [characterId])
+  return <Minerale skill={skill} />
+}
 
 export default App

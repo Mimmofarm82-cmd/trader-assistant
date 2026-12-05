@@ -7,7 +7,8 @@ import { t } from './lingua'
 import type { Attivita } from './pianoSkill'
 import type { ModoVendita } from './trasporto'
 
-export type Gruppo = 'affari' | 'industria' | 'ordini' | 'risultati' | 'personaggio'
+export type Gruppo = 'inizio' | 'commercio' | 'ordini' | 'industria' | 'mining' | 'risultati' | 'personaggio'
+export const GRUPPI_VALIDI: Gruppo[] = ['inizio', 'commercio', 'ordini', 'industria', 'mining', 'risultati', 'personaggio']
 
 export interface Impostazioni {
   base: { sistemaId: number; nome: string; regioneId: number; regioneNome: string } | null
@@ -25,9 +26,11 @@ export interface Impostazioni {
   modoVendita: ModoVendita
   // Schede: il programma riapre dove eri rimasto
   gruppo: Gruppo
-  schedaAffari: 'stazione' | 'trasporto' | 'preferiti' | 'calcolatore' | 'contratti' | 'guida'
+  schedaCommercio: 'stazione' | 'trasporto' | 'preferiti' | 'calcolatore'
+  schedaOrdini: 'ordini' | 'contratti'
   schedaRisultati: 'profitti' | 'statistiche' | 'traguardi'
-  schedaIndustria: 'classifica' | 'calcolatore' | 'minerale' | 'mining' | 'cosafarne' | 'lavori'
+  schedaIndustria: 'classifica' | 'calcolatore' | 'lavori'
+  schedaMining: 'minerale' | 'mining' | 'cosafarne'
   schedaPersonaggio: 'base' | 'piano' | 'magazzino'
   attivitaSkill: Attivita // «Piano skill»: cosa vuoi fare nel gioco
   promemoriaOrari: boolean // avviso all'inizio delle ore in cui vendi di più
@@ -58,10 +61,12 @@ const PREDEFINITE: Impostazioni = {
   trasportoA: 2, // Dodixie
   stiva: TRASPORTO.stivaPredefinita,
   modoVendita: 'subito',
-  gruppo: 'affari',
-  schedaAffari: 'stazione',
+  gruppo: 'inizio', // chi arriva per la prima volta parte dalla pagina Inizio
+  schedaCommercio: 'stazione',
+  schedaOrdini: 'ordini',
   schedaRisultati: 'profitti',
   schedaIndustria: 'classifica',
+  schedaMining: 'minerale',
   schedaPersonaggio: 'base',
   attivitaSkill: 'trading',
   promemoriaOrari: false,
@@ -77,9 +82,34 @@ const PREDEFINITE: Impostazioni = {
   prodottoCalcolatore: null,
 }
 
+/**
+ * Il 05/12/2026 i menu sono stati riorganizzati: «Affari» è diventato «Commercio», i contratti
+ * sono passati in «Ordini», la guida in «Inizio» e il mining ha un menu suo. Chi aveva salvato
+ * una scheda vecchia riapre la stessa funzione nel posto nuovo.
+ */
+function migra(v: Record<string, unknown>): Partial<Impostazioni> {
+  const x = { ...v } as Record<string, unknown>
+  const affari = x.schedaAffari as string | undefined
+  if (x.gruppo === 'affari') {
+    if (affari === 'contratti') Object.assign(x, { gruppo: 'ordini', schedaOrdini: 'contratti' })
+    else if (affari === 'guida') x.gruppo = 'inizio'
+    else x.gruppo = 'commercio'
+  }
+  if (affari && ['stazione', 'trasporto', 'preferiti', 'calcolatore'].includes(affari) && !x.schedaCommercio) x.schedaCommercio = affari
+  delete x.schedaAffari
+  const ind = x.schedaIndustria as string | undefined
+  if (ind && ['minerale', 'mining', 'cosafarne'].includes(ind)) {
+    if (x.gruppo === 'industria') x.gruppo = 'mining'
+    x.schedaMining = ind
+    x.schedaIndustria = 'classifica'
+  }
+  if (!GRUPPI_VALIDI.includes(x.gruppo as Gruppo)) delete x.gruppo
+  return x as Partial<Impostazioni>
+}
+
 function leggi(): Impostazioni {
   try {
-    return { ...PREDEFINITE, ...JSON.parse(localStorage.getItem(CHIAVE) ?? '{}') }
+    return { ...PREDEFINITE, ...migra(JSON.parse(localStorage.getItem(CHIAVE) ?? '{}')) }
   } catch {
     return PREDEFINITE
   }

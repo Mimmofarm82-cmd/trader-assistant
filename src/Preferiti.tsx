@@ -186,7 +186,7 @@ export default function Preferiti({ characterId, attiva }: { characterId: number
 
       {pref.ids.length === 0 ? (
         <p className="tenue">
-          {t('Ancora nessun preferito. Scrivi il nome di un oggetto qui sopra, oppure premi ☆ su un’occasione nella scheda «Nella stazione».')}
+          {t('Ancora nessun preferito. Scrivi il nome di un oggetto qui sopra, oppure premi ☆ su un’occasione nella scheda «Occasioni in stazione».')}
         </p>
       ) : !ordinate ? (
         <p className="tenue">{t('Calcolo…')}</p>

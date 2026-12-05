@@ -241,8 +241,8 @@ export const TRAGUARDI: Traguardo[] = [
   { id: 'patrimonio-1b', gruppo: 'patrimonio', icona: '💎', nome: t('Miliardario'), descrizione: t('Patrimonio di 1 miliardo.'), misura: (s) => [s.patrimonioMax, 1000 * M] },
   { id: 'bussola', gruppo: 'primi', icona: '🧭', nome: t('Segui la bussola'), descrizione: t('Copia 10 occasioni (previsioni salvate).'), misura: (s) => [s.previsioni, 10] },
   { id: 'obiettivo', gruppo: 'patrimonio', icona: '🎯', nome: t('Obiettivo centrato'), descrizione: t("Raggiungi l'obiettivo che ti sei dato."), misura: (_s, e) => [e.obiettivoRaggiunto ? 1 : 0, 1] },
-  { id: 'primo-carico', gruppo: 'industria', icona: '🚚', nome: t('Primo carico'), descrizione: t('Cerca cosa trasportare nella scheda Trasporto.'), misura: (s) => [s.usi.trasporto, 1] },
-  { id: 'dieci-carichi', gruppo: 'industria', icona: '🛣️', nome: t('Corriere esperto'), descrizione: t('10 ricerche nella scheda Trasporto.'), misura: (s) => [s.usi.trasporto, 10] },
+  { id: 'primo-carico', gruppo: 'industria', icona: '🚚', nome: t('Primo carico'), descrizione: t('Cerca cosa trasportare nella scheda «Tra due hub».'), misura: (s) => [s.usi.trasporto, 1] },
+  { id: 'dieci-carichi', gruppo: 'industria', icona: '🛣️', nome: t('Corriere esperto'), descrizione: t('10 ricerche nella scheda «Tra due hub».'), misura: (s) => [s.usi.trasporto, 10] },
   { id: 'prima-officina', gruppo: 'industria', icona: '🏭', nome: t('Capo officina'), descrizione: t('Cerca cosa costruire, o fai un calcolo, nella scheda Industria.'), misura: (s) => [s.usi.industria, 1] },
   { id: 'blueprint-5', gruppo: 'industria', icona: '📘', nome: t('Biblioteca tecnica'), descrizione: t('Possiedi 5 blueprint diversi.'), misura: (s) => [s.blueprint, 5] },
 ]

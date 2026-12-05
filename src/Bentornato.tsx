@@ -84,7 +84,7 @@ export default function Bentornato({ characterId, daFare }: { characterId: numbe
             <button
               className="collegamento"
               onClick={() => {
-                cambiaImpostazioni({ gruppo: 'ordini' })
+                cambiaImpostazioni({ gruppo: 'ordini', schedaOrdini: 'ordini' })
                 chiudi()
               }}
             >

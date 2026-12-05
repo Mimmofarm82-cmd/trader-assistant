@@ -29,7 +29,7 @@ const PASSI: Passo[] = [
       t('Jita 4-4 è la più grande: più compratori e venditori, ma anche più concorrenza. Amarr, Dodixie, Rens e Hek sono più tranquille.'),
       t('Porta il personaggio in quella stazione: ordini e modifiche li fai stando attraccato lì.'),
     ],
-    vai: { etichetta: () => t('Apri «Nella stazione»'), dove: { gruppo: 'affari', schedaAffari: 'stazione' } },
+    vai: { etichetta: () => t('Apri «Occasioni in stazione»'), dove: { gruppo: 'commercio', schedaCommercio: 'stazione' } },
   },
   {
     id: 'skill',
@@ -44,11 +44,11 @@ const PASSI: Passo[] = [
     id: 'occasione',
     titolo: () => t('Scegli la prima occasione'),
     testo: () => [
-      t('Nella scheda «Nella stazione» trovi gli oggetti con il margine migliore, già tolte le tue tasse.'),
+      t('Nella scheda «Occasioni in stazione» trovi gli oggetti con il margine migliore, già tolte le tue tasse.'),
       t('All’inizio scegli oggetti che si vendono tanto ogni giorno e costano poco: sbagliare costa meno e la merce non resta ferma.'),
       t('Non mettere più di un quarto del capitale su un solo oggetto: «Come dividere il budget» ti fa i conti.'),
     ],
-    vai: { etichetta: () => t('Apri «Nella stazione»'), dove: { gruppo: 'affari', schedaAffari: 'stazione' } },
+    vai: { etichetta: () => t('Apri «Occasioni in stazione»'), dove: { gruppo: 'commercio', schedaCommercio: 'stazione' } },
   },
   {
     id: 'acquisto',
@@ -66,7 +66,7 @@ const PASSI: Passo[] = [
       t('Altri giocatori metteranno un prezzo migliore del tuo. La scheda Ordini controlla ogni 5 minuti e ti avvisa quando sei superato.'),
       t('Ogni modifica di prezzo costa una piccola commissione e dopo una modifica devi aspettare qualche minuto: non inseguire ogni centesimo.'),
     ],
-    vai: { etichetta: () => t('Apri Ordini'), dove: { gruppo: 'ordini' } },
+    vai: { etichetta: () => t('Apri Ordini'), dove: { gruppo: 'ordini', schedaOrdini: 'ordini' } },
   },
   {
     id: 'vendita',
@@ -75,7 +75,7 @@ const PASSI: Passo[] = [
       t('Quando la merce arriva nel tuo hangar, metti un ordine di vendita di poco sotto il venditore più economico.'),
       t('Anche qui la scheda Ordini ti avvisa se qualcuno vende a meno di te.'),
     ],
-    vai: { etichetta: () => t('Apri Ordini'), dove: { gruppo: 'ordini' } },
+    vai: { etichetta: () => t('Apri Ordini'), dove: { gruppo: 'ordini', schedaOrdini: 'ordini' } },
   },
   {
     id: 'risultati',

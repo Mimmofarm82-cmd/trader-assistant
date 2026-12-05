@@ -97,7 +97,7 @@ export default function Profilo({ characterId }: { characterId: number }) {
 
   return (
     <section className="profilo">
-      <h2>{t('Base e skill')}</h2>
+      <h2>{t('Profilo e skill')}</h2>
 
       <div className="pannello blocco">
         <h3>{t('La tua base')}</h3>
