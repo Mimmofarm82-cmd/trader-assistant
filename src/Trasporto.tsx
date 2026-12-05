@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useRiempiUnaVolta } from './lib/riempiUnaVolta'
 import { HUB, TRASPORTO } from './config'
 import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
@@ -57,10 +58,9 @@ export default function Trasporto({ characterId, saldo }: { characterId: number;
   }, [characterId])
 
   // Budget iniziale: metà del portafoglio, per non rischiare tutto in un viaggio.
-  useEffect(() => {
-    if (saldo !== null && budgetMilioni === '')
-      setBudgetMilioni(String(Math.max(1, Math.floor(saldo / 2 / 1_000_000))))
-  }, [saldo, budgetMilioni])
+  useRiempiUnaVolta(saldo !== null, () =>
+    setBudgetMilioni((v) => (v === '' ? String(Math.max(1, Math.floor(saldo! / 2 / 1_000_000))) : v)),
+  )
 
   const da = HUB[imp.trasportoDa] ?? HUB[0]
   const a = HUB[imp.trasportoA] ?? HUB[1]

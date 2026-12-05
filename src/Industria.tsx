@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useRiempiUnaVolta } from './lib/riempiUnaVolta'
 import { HUB, INDUSTRIA } from './config'
 import { caricaMieiBlueprint, type MieiBlueprint, type MioBlueprint } from './lib/blueprint'
 import { formattaBreve, formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
@@ -228,10 +229,9 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
   const [avanzamento, setAvanzamento] = useState<string | null>(null)
   const [errore, setErrore] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (saldo !== null && budgetMilioni === '')
-      setBudgetMilioni(String(Math.max(1, Math.floor(saldo / 2 / 1_000_000))))
-  }, [saldo, budgetMilioni])
+  useRiempiUnaVolta(saldo !== null, () =>
+    setBudgetMilioni((v) => (v === '' ? String(Math.max(1, Math.floor(saldo! / 2 / 1_000_000))) : v)),
+  )
 
   const cerca = async () => {
     if (!b.tasse) return

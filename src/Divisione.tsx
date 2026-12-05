@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useRiempiUnaVolta } from './lib/riempiUnaVolta'
 import { esiGet, formattaIsk, formattaNumero } from './lib/esi'
 import { dividi, QUOTA_MASSIMA } from './lib/divisione'
 import { locale, t } from './lib/lingua'
@@ -21,9 +22,9 @@ export default function Divisione({
   const [capitale, setCapitale] = useState('')
   const [ordiniLiberi, setOrdiniLiberi] = useState<number | null>(null)
 
-  useEffect(() => {
-    if (saldo !== null && capitale === '') setCapitale(String(Math.max(1, Math.floor(saldo / 1_000_000))))
-  }, [saldo, capitale])
+  useRiempiUnaVolta(saldo !== null, () =>
+    setCapitale((v) => (v === '' ? String(Math.max(1, Math.floor(saldo! / 1_000_000))) : v)),
+  )
 
   useEffect(() => {
     Promise.all([caricaSkill(characterId), esiGet<unknown[]>(`/characters/${characterId}/orders`, true)])

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useRiempiUnaVolta } from './lib/riempiUnaVolta'
 import { HUB, OBIETTIVI, PROFILI, RICERCA, type Hub, type NomeProfilo, type Obiettivo } from './config'
 import { salvaPrevisione } from './lib/previsioni'
 import { notifica, suonaAvviso } from './lib/avvisi'
@@ -156,10 +157,9 @@ export default function Occasioni({
   }, [characterId, hubIndice])
 
   // Budget iniziale: un quarto del portafoglio, per non mettere tutto su un oggetto.
-  useEffect(() => {
-    if (saldo !== null && budgetMilioni === '')
-      setBudgetMilioni(String(Math.max(1, Math.floor(saldo / 4 / 1_000_000))))
-  }, [saldo, budgetMilioni])
+  useRiempiUnaVolta(saldo !== null, () =>
+    setBudgetMilioni((v) => (v === '' ? String(Math.max(1, Math.floor(saldo! / 4 / 1_000_000))) : v)),
+  )
 
   const budget = Number(budgetMilioni.replace(',', '.')) * 1_000_000
 
