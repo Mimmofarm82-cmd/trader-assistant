@@ -1918,3 +1918,104 @@ select.lingua {
     transition: none;
   }
 }
+
+/* ---------- Cosa fare adesso ---------- */
+.cosa-fare {
+  border-color: var(--accento);
+  margin-bottom: 16px;
+}
+
+.cosa-fare h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.cosa-fare-elenco {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: grid;
+  gap: 10px;
+}
+
+.cosa {
+  display: flex;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--bordo);
+  border-radius: 10px;
+  background: var(--fondo);
+}
+
+.cosa.priorita-1 {
+  border-left: 4px solid var(--errore);
+}
+
+.cosa.priorita-2 {
+  border-left: 4px solid var(--accento);
+}
+
+.cosa-icona {
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.cosa-corpo {
+  flex: 1;
+  min-width: 0;
+}
+
+.cosa-corpo p {
+  margin: 4px 0;
+}
+
+.cosa-quando {
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.quando-1 {
+  color: var(--errore);
+}
+
+.quando-2 {
+  color: var(--accento);
+}
+
+.quando-3 {
+  color: var(--tenue);
+}
+
+.cosa-righe {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0;
+  display: grid;
+  gap: 6px;
+}
+
+.cosa-righe li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--bordo);
+}
+
+.avviso-occasioni {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.avviso-occasioni > p {
+  flex-basis: 100%;
+  margin: 0;
+}

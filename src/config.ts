@@ -104,6 +104,17 @@ export const TEMPO_REALE = {
   quotaEsca: 0.01,
 }
 
+// Automazioni (PROVVISORI): il programma controlla da solo e prepara; il clic nel gioco resta tuo.
+export const AUTOMAZIONE = {
+  sogliaOccasioni: 5_000_000, // avviso per le occasioni oltre 5 M ISK al giorno di profitto atteso
+  iskFermiMinimi: 50_000_000, // sotto i 50 M nel portafoglio non propongo di reinvestire
+  riserva: 0.1, // il 10% del portafoglio resta libero per commissioni e modifiche di prezzo
+  merceFermaMinima: 10_000_000, // merce ferma nel tuo hub che vale almeno 10 M
+  contrattiOgniMinuti: 30,
+  magazzinoOgniMinuti: 60,
+  rivendereGiorni: 7, // dopo 7 giorni un acquisto da rivendere esce dalla lista
+}
+
 // «Impara dai tuoi affari» (PROVVISORI): le tue compravendite salvate spostano la classifica.
 export const ESPERIENZA = {
   venditeMinime: 3, // servono almeno 3 vendite per fidarsi del risultato

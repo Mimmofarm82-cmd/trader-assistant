@@ -4,6 +4,7 @@ import { t } from './lingua'
 // La chiave è «menù/scheda» (per Inizio solo «inizio»).
 export const AIUTO: Record<string, () => string[]> = {
   inizio: () => [
+    t('In cima c’è «Cosa fare adesso»: tutto quello che aspetta un tuo clic nel gioco, già pronto con prezzo e quantità. Il numero rosso sul menù Inizio dice quante cose sono urgenti.'),
     t('Questa pagina ti mostra tutti i menù: premi un riquadro per aprirlo.'),
     t('Sotto trovi le guide passo passo per ogni attività e il glossario con le parole di EVE spiegate semplici.'),
     t('Il pulsante «?» accanto alla spiegazione del menù è in ogni scheda: aprilo quando non sai come leggere qualcosa.'),

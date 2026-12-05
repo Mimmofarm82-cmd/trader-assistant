@@ -5,6 +5,8 @@ import { formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { locale, t, tx } from './lib/lingua'
 import { apriNelGioco, caricaOrdini, type OrdineAnalizzato, type StatoOrdine } from './lib/mercato'
 import { attesaRimasta, leggiModifiche, registraModifica } from './lib/modifiche'
+import { pubblica } from './lib/daFare'
+import { controllaAcquisti, leggiDaRivendere, segnaRivenduto, type DaRivendere } from './lib/rivendere'
 import { mmss, useAdesso } from './lib/orologio'
 import { testoPerIlGioco } from './lib/prezzi'
 
@@ -45,6 +47,7 @@ export default function Ordini({
   const adesso = useAdesso()
 
   const giaSegnalati = useRef<Set<number> | null>(null)
+  const [daRivendere, setDaRivendere] = useState<DaRivendere[]>(leggiDaRivendere)
 
   const aggiorna = useCallback(async () => {
     setCaricamento(true)
@@ -65,6 +68,20 @@ export default function Ordini({
         }
       }
       giaSegnalati.current = superatiOra
+      // Acquisti riempiti: li preparo per la vendita e avviso
+      controllaAcquisti(characterId, nuovi)
+        .then(({ lista, nuovi: arrivati }) => {
+          setDaRivendere(lista)
+          if (!arrivati.length) return
+          const imp = leggiImpostazioni()
+          if (imp.avvisoSonoro) suonaAvviso()
+          if (imp.notifiche)
+            notifica(
+              t('Acquisto riempito: da rivendere'),
+              arrivati.map((x) => `${formattaNumero(x.pezzi)} × ${x.nome}`).join(', '),
+            )
+        })
+        .catch(() => {}) // è un aiuto in più: se non riesce restano gli ordini
       setOrdini(nuovi)
       setAggiornato(new Date())
       setSaltati(new Set())
@@ -118,6 +135,57 @@ export default function Ordini({
   }
 
   const salta = (o: OrdineAnalizzato) => setSaltati((s) => new Set(s).add(o.id))
+
+  // «Cosa fare adesso»: ordini superati da sistemare e acquisti da rimettere in vendita
+  useEffect(() => {
+    pubblica(
+      'ordini',
+      coda.map((o) => ({
+        id: `ordine-${o.id}`,
+        fonte: 'ordini',
+        priorita: 1,
+        icona: o.acquisto ? '📥' : '📤',
+        titolo: o.acquisto
+          ? t('Acquisto superato: {nome}', { nome: o.nome })
+          : t('Vendita superata: {nome}', { nome: o.nome }),
+        dettaglio: t('Nuovo prezzo {prezzo} ISK (concorrente a {concorrente}). Nel gioco: Modifica ordine → Ctrl+V → Invio.', {
+          prezzo: formattaIsk(o.prezzoConsigliato ?? o.prezzo).replace(' ISK', ''),
+          concorrente: formattaIsk(o.prezzoConcorrente ?? 0),
+        }),
+        valore: o.prezzo * o.rimanenti,
+        apri: o.prezzoConsigliato !== null ? { typeId: o.typeId, prezzo: o.prezzoConsigliato } : undefined,
+        fatto: () => segnaFatto(o),
+      })),
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coda.map((o) => `${o.id}:${o.prezzoConsigliato}`).join(',')])
+
+  useEffect(() => {
+    pubblica(
+      'rivendere',
+      daRivendere.map((x) => ({
+        id: `rivendere-${x.id}`,
+        fonte: 'rivendere',
+        priorita: 1,
+        icona: '📦',
+        titolo: t('Da rivendere: {n} × {nome}', { n: formattaNumero(x.pezzi), nome: x.nome }),
+        dettaglio:
+          x.prezzoVendita === null
+            ? t('Comprati a {acquisto} ISK a {luogo}. Lì non vende nessuno: scegli tu il prezzo.', {
+                acquisto: formattaIsk(x.prezzoAcquisto).replace(' ISK', ''),
+                luogo: x.luogo,
+              })
+            : t('Comprati a {acquisto} ISK a {luogo}. Metti un ordine di vendita a {prezzo} ISK, appena sotto il più economico.', {
+                acquisto: formattaIsk(x.prezzoAcquisto).replace(' ISK', ''),
+                luogo: x.luogo,
+                prezzo: formattaIsk(x.prezzoVendita).replace(' ISK', ''),
+              }),
+        valore: (x.prezzoVendita ?? x.prezzoAcquisto) * x.pezzi,
+        apri: x.prezzoVendita !== null ? { typeId: x.typeId, prezzo: x.prezzoVendita, quantita: x.pezzi } : undefined,
+        fatto: () => setDaRivendere(segnaRivenduto(x.id)),
+      })),
+    )
+  }, [daRivendere])
 
   const inVendita = ordini?.filter((o) => !o.acquisto).reduce((s, o) => s + o.prezzo * o.rimanenti, 0) ?? 0
   const inAcquisto = ordini?.filter((o) => o.acquisto).reduce((s, o) => s + o.prezzo * o.rimanenti, 0) ?? 0

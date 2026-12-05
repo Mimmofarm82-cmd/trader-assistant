@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { HUB, OBIETTIVI, PROFILI, RICERCA, type NomeProfilo, type Obiettivo } from './config'
 import { salvaPrevisione } from './lib/previsioni'
+import { notifica, suonaAvviso } from './lib/avvisi'
+import { pubblica, pubblicaOccasioni, type Cosa } from './lib/daFare'
 import { calcolaPunteggio, valorePerObiettivo, type Punteggio } from './lib/punteggio'
 import Divisione from './Divisione'
 import Grafico from './Grafico'
@@ -19,6 +21,29 @@ import { tasseDelPersonaggio, type Tasse } from './lib/tasse'
 
 const percentuale = (n: number) =>
   new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(n)
+
+// Occasioni già annunciate: non le ripeto per 6 ore, anche se ricarichi la pagina
+const CHIAVE_AVVISATE = 'ta.occasioni-avvisate'
+const SEI_ORE = 6 * 3_600_000
+function giaAvvisata(typeId: number): boolean {
+  try {
+    const v = JSON.parse(localStorage.getItem(CHIAVE_AVVISATE) ?? '{}') as Record<string, number>
+    return Date.now() - (v[typeId] ?? 0) < SEI_ORE
+  } catch {
+    return false
+  }
+}
+function segnaAvvisate(ids: number[]): void {
+  try {
+    const v = JSON.parse(localStorage.getItem(CHIAVE_AVVISATE) ?? '{}') as Record<string, number>
+    const adesso = Date.now()
+    ids.forEach((id) => (v[id] = adesso))
+    for (const k of Object.keys(v)) if (adesso - v[k] > SEI_ORE) delete v[k]
+    localStorage.setItem(CHIAVE_AVVISATE, JSON.stringify(v))
+  } catch {
+    /* memoria non disponibile */
+  }
+}
 
 const milioni = (n: number) =>
   new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(n / 1_000_000) + ' M'
@@ -83,6 +108,46 @@ export default function Occasioni({
   }, [nonNascoste, escludiRischiose, imp.profilo, imp.obiettivo, esperienze])
   const visibili = occasioni ? valutate : undefined
 
+  // Le ultime occasioni servono anche a «Cosa fare adesso» (reinvestire gli ISK liberi)
+  useEffect(() => {
+    if (occasioni) pubblicaOccasioni(valutate)
+  }, [occasioni, valutate])
+
+  // Avviso nuove occasioni: quelle sopra la soglia vanno in «Cosa fare adesso»; le nuove suonano
+  useEffect(() => {
+    if (!imp.avvisoOccasioni || !occasioni) {
+      pubblica('occasioni', [])
+      return
+    }
+    const buone = valutate.filter((x) => x.p.atteso >= imp.sogliaOccasioni)
+    const cose: Cosa[] = buone.slice(0, 3).map(({ o, p }) => ({
+      id: `occasione-${o.typeId}`,
+      fonte: 'occasioni',
+      priorita: 2,
+      icona: '💡',
+      titolo: t('Occasione: {nome}', { nome: o.nome }),
+      dettaglio: t('{isk} al giorno di profitto atteso. Ordine di acquisto a {prezzo} ISK per {n} pezzi.', {
+        isk: formattaIsk(p.atteso),
+        prezzo: formattaIsk(o.prezzoAcquisto).replace(' ISK', ''),
+        n: formattaNumero(o.pezziAlGiorno),
+      }),
+      valore: p.atteso,
+      apri: { typeId: o.typeId, prezzo: o.prezzoAcquisto, quantita: o.pezziAlGiorno },
+      vai: { etichetta: t('Vedi l’occasione'), dove: { gruppo: 'commercio', schedaCommercio: 'stazione' } },
+    }))
+    pubblica('occasioni', cose)
+    const nuove = buone.filter((x) => !giaAvvisata(x.o.typeId))
+    if (nuove.length) {
+      segnaAvvisate(nuove.map((x) => x.o.typeId))
+      if (imp.avvisoSonoro) suonaAvviso()
+      if (imp.notifiche)
+        notifica(
+          nuove.length === 1 ? t('Nuova occasione') : t('{n} nuove occasioni', { n: nuove.length }),
+          nuove.map((x) => `${x.o.nome}: ${formattaIsk(x.p.atteso)}`).join(', '),
+        )
+    }
+  }, [valutate, occasioni, imp.avvisoOccasioni, imp.sogliaOccasioni, imp.avvisoSonoro, imp.notifiche])
+
   useEffect(() => {
     tasseDelPersonaggio(characterId, (HUB[hubIndice] ?? HUB[0]).stazione)
       .then(setTasse)
@@ -127,6 +192,12 @@ export default function Occasioni({
       setUltimaRicerca(Date.now())
     }
   }
+
+  // Con l'avviso acceso la prima ricerca parte da sola, poi si ripete ogni 10 minuti
+  useEffect(() => {
+    if (imp.avvisoOccasioni && tasse && budget > 0 && ultimaRicerca === null && avanzamento === null) cerca(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imp.avvisoOccasioni, tasse, budget, ultimaRicerca, avanzamento])
 
   // Allo zero del conto alla rovescia la ricerca riparte da sola.
   useEffect(() => {
@@ -175,6 +246,8 @@ export default function Occasioni({
           {avanzamento ? t('Cerco…') : ultimaRicerca ? t('Cerca di nuovo') : t('Trova le migliori 10')}
         </button>
       </div>
+
+      <AvvisoOccasioni />
 
       {ultimaRicerca !== null && (
         <div className="countdown">
@@ -336,6 +409,49 @@ export default function Occasioni({
         </p>
       )}
     </section>
+  )
+}
+
+/** Interruttore e soglia per l'avviso delle nuove occasioni */
+function AvvisoOccasioni() {
+  const imp = useImpostazioni()
+  const [testo, setTesto] = useState(() => String(imp.sogliaOccasioni / 1_000_000).replace('.', ','))
+  const valore = Number(testo.trim().replace(',', '.'))
+  const valido = testo.trim() !== '' && valore > 0
+  return (
+    <div className="pannello blocco avviso-occasioni">
+      <label className="interruttore">
+        <input
+          type="checkbox"
+          checked={imp.avvisoOccasioni}
+          onChange={(e) => cambiaImpostazioni({ avvisoOccasioni: e.target.checked })}
+        />
+        🔔 {t('Cerca da solo e avvisami quando c’è un’occasione buona')}
+      </label>
+      <label>
+        <span className={`etichetta ${valido ? '' : 'da-correggere'}`}>
+          {t('Profitto atteso minimo (milioni ISK al giorno)')} {!valido && <em>{t('da correggere')}</em>}
+        </span>
+        <input
+          inputMode="decimal"
+          value={testo}
+          aria-invalid={!valido || undefined}
+          onChange={(e) => {
+            setTesto(e.target.value)
+            const n = Number(e.target.value.trim().replace(',', '.'))
+            if (e.target.value.trim() && n > 0) cambiaImpostazioni({ sogliaOccasioni: n * 1_000_000 })
+          }}
+        />
+      </label>
+      <p className="tenue piccolo">
+        {imp.avvisoOccasioni
+          ? t('Acceso: la ricerca riparte ogni {minuti} minuti anche mentre sei in altre schede. Le occasioni sopra la soglia finiscono in «Cosa fare adesso», nella pagina Inizio.', {
+              minuti: RICERCA.aggiornaOgniMinuti,
+            })
+          : t('Spento: cerco solo quando premi il pulsante.')}{' '}
+        {t('Suono e notifiche si accendono nella scheda Ordini.')}
+      </p>
+    </div>
   )
 }
 

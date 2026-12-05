@@ -1,6 +1,6 @@
 // Preferenze personali, salvate solo in questo browser.
 import { useEffect, useState } from 'react'
-import { INDUSTRIA, RAFFINAZIONE, TRASPORTO, type NomeProfilo, type Obiettivo } from '../config'
+import { AUTOMAZIONE, INDUSTRIA, RAFFINAZIONE, TRASPORTO, type NomeProfilo, type Obiettivo } from '../config'
 import { esiGet, esiPost } from './esi'
 import type { Lingua } from './lingua'
 import { t } from './lingua'
@@ -34,6 +34,8 @@ export interface Impostazioni {
   schedaPersonaggio: 'base' | 'piano' | 'magazzino'
   attivitaSkill: Attivita // «Piano skill»: cosa vuoi fare nel gioco
   promemoriaOrari: boolean // avviso all'inizio delle ore in cui vendi di più
+  avvisoOccasioni: boolean // cerca da solo le occasioni e avvisa quando ne compare una buona
+  sogliaOccasioni: number // ISK al giorno di profitto atteso
   // Dove raffini: resa base della stazione o struttura e tassa di raffinazione, in frazione
   resaBaseRaffinazione: number
   tassaRaffinazione: number
@@ -70,6 +72,8 @@ const PREDEFINITE: Impostazioni = {
   schedaPersonaggio: 'base',
   attivitaSkill: 'trading',
   promemoriaOrari: false,
+  avvisoOccasioni: false,
+  sogliaOccasioni: AUTOMAZIONE.sogliaOccasioni,
   resaBaseRaffinazione: RAFFINAZIONE.resaBaseStazione,
   tassaRaffinazione: RAFFINAZIONE.tassaPredefinita,
   me: INDUSTRIA.mePredefinito,

@@ -52,7 +52,7 @@ function tappe(): Tappa[] {
       gruppo: 'inizio',
       titolo: () => `🏠 ${t('Inizio')}`,
       testo: () => [
-        t('Qui trovi le guide passo passo per station trading, trasporto, industria e mining, e il glossario con le parole di EVE.'),
+        t('In cima trovi «Cosa fare adesso»: il programma controlla tutto da solo e qui ti prepara prezzi e quantità. Sotto ci sono le guide passo passo e il glossario.'),
         t('Buon trading! Comprare e vendere lo fai sempre tu nel gioco: io ti aiuto con i conti.'),
       ],
     },

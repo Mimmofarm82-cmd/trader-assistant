@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { notifica, suonaAvviso } from './lib/avvisi'
 import { formattaData, formattaIsk, iconaOggetto } from './lib/esi'
+import { pubblica, type Cosa } from './lib/daFare'
 import { useImpostazioni } from './lib/impostazioni'
 import { caricaLavori, mancano, nomeAttivita, type Lavori as Dati, type Linea } from './lib/lavori'
 import { locale, t } from './lib/lingua'
@@ -63,6 +64,45 @@ export default function Lavori({ characterId, attiva }: { characterId: number; a
         nuovi.map((l) => `${nomeAttivita(l.attivita)}: ${l.nome}`).join(', '),
       )
   }, [dati, adesso, imp.avvisoSonoro, imp.notifiche])
+
+  // «Cosa fare adesso»: lavori pronti da consegnare e linee rimaste ferme
+  const prontiOra = dati ? dati.lavori.filter((l) => !l.inPausa && l.fine <= adesso).length : 0
+  useEffect(() => {
+    if (!dati) {
+      pubblica('lavori', [])
+      return
+    }
+    const cose: Cosa[] = []
+    const pronti = dati.lavori.filter((l) => !l.inPausa && l.fine <= Date.now())
+    const perLuogo = new Map<string, number>()
+    pronti.forEach((l) => perLuogo.set(l.luogo, (perLuogo.get(l.luogo) ?? 0) + 1))
+    perLuogo.forEach((n, luogo) =>
+      cose.push({
+        id: `lavori-pronti-${luogo}`,
+        fonte: 'lavori',
+        priorita: 1,
+        icona: '🏭',
+        titolo: n === 1 ? t('1 lavoro pronto da consegnare') : t('{n} lavori pronti da consegnare', { n }),
+        dettaglio: t('A {luogo}: nella finestra Industria del gioco premi «Deliver».', { luogo }),
+        vai: { etichetta: t('Vedi i lavori'), dove: { gruppo: 'industria', schedaIndustria: 'lavori' } },
+      }),
+    )
+    ;(Object.keys(dati.linee) as Linea[]).forEach((l) => {
+      const { usate, massimo } = dati.linee[l]
+      const libere = massimo === null ? 0 : massimo - usate // un lavoro pronto occupa la linea finché non lo consegni
+      if (libere > 0 && massimo !== null && massimo > 1)
+        cose.push({
+          id: `linee-${l}`,
+          fonte: 'lavori',
+          priorita: 3,
+          icona: '⚙️',
+          titolo: t('Linee libere: {n} su {massimo} ({tipo})', { n: libere, massimo, tipo: NOMI_LINEE[l]() }),
+          dettaglio: t('Una linea ferma non guadagna: guarda cosa conviene costruire.'),
+          vai: { etichetta: t('Apri «Cosa costruire»'), dove: { gruppo: 'industria', schedaIndustria: 'classifica' } },
+        })
+    })
+    pubblica('lavori', cose)
+  }, [dati, prontiOra])
 
   if (!attiva) return null
 

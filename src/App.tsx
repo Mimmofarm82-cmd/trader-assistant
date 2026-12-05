@@ -30,6 +30,8 @@ import Lavori from './Lavori'
 import Mining from './Mining'
 import Minerale from './Minerale'
 import GiroGuidato from './GiroGuidato'
+import Automazioni from './Automazioni'
+import { useCoseDaFare } from './lib/daFare'
 import { AIUTO } from './lib/aiuto'
 import Inizio, { GRUPPI } from './Inizio'
 import { caricaSkill, type Skill } from './lib/skill'
@@ -222,6 +224,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
   const imp = useImpostazioni()
   const gruppo = imp.gruppo
   const gruppoAttivo = GRUPPI.find((g) => g.id === gruppo)
+  const urgenti = useCoseDaFare().filter((c) => c.priorita === 1).length
   const schedaAttiva: Record<string, string> = {
     commercio: imp.schedaCommercio,
     ordini: imp.schedaOrdini,
@@ -281,6 +284,11 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
               {g.icona}
             </span>
             {t(g.etichetta)}
+            {g.id === 'inizio' && urgenti > 0 && (
+              <span className="badge" aria-label={t('{n} cose da fare adesso', { n: urgenti })}>
+                {urgenti}
+              </span>
+            )}
             {g.id === 'ordini' && daFare > 0 && (
               <span className="badge" aria-label={t('{n} da sistemare', { n: daFare })}>
                 {daFare}
@@ -398,6 +406,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
       <Lavori characterId={sessione.characterId} attiva={gruppo === 'industria' && imp.schedaIndustria === 'lavori'} />
       <PromemoriaOrari />
       <GiroGuidato />
+      <Automazioni characterId={sessione.characterId} saldo={saldo} />
       {gruppo === 'mining' && imp.schedaMining === 'minerale' && <MineraleConSkill characterId={sessione.characterId} />}
       {gruppo === 'mining' && imp.schedaMining === 'mining' && <Mining characterId={sessione.characterId} />}
       {gruppo === 'mining' && imp.schedaMining === 'cosafarne' && <CosaFarne characterId={sessione.characterId} />}

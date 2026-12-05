@@ -33,6 +33,8 @@ export interface OrdineAnalizzato {
   typeId: number
   nome: string
   luogo: string
+  luogoId: number
+  regioneId: number
   acquisto: boolean
   prezzo: number
   rimanenti: number
@@ -67,6 +69,22 @@ async function nomi(ids: number[]): Promise<void> {
       nomiCache.set(id, t('Struttura {id}', { id }))
     }
   }
+}
+
+/** Il miglior prezzo di vendita degli altri in un luogo (null se nessuno vende lì). */
+export async function migliorVenditaAltrui(
+  regione: number,
+  luogo: number,
+  typeId: number,
+  mieiOrdini: Set<number>,
+): Promise<number | null> {
+  const ordini = eStruttura(luogo)
+    ? (await esiGetTutte<OrdineMercato>(`/markets/structures/${luogo}`, true)).map((o) => ({ ...o, location_id: luogo }))
+    : await esiGetTutte<OrdineMercato>(`/markets/${regione}/orders?type_id=${typeId}&order_type=sell`)
+  const prezzi = ordini
+    .filter((o) => o.type_id === typeId && o.location_id === luogo && !o.is_buy_order && !mieiOrdini.has(o.order_id))
+    .map((o) => o.price)
+  return prezzi.length ? Math.min(...prezzi) : null
 }
 
 /** Ordini di mercato visibili dove hai i tuoi ordini, raggruppati per luogo e oggetto. */
@@ -169,6 +187,8 @@ export async function caricaOrdini(
         typeId: o.type_id,
         nome: nomiCache.get(o.type_id) ?? t('Oggetto {id}', { id: o.type_id }),
         luogo: nomiCache.get(o.location_id) ?? t('Luogo {id}', { id: o.location_id }),
+        luogoId: o.location_id,
+        regioneId: o.region_id,
         acquisto,
         prezzo,
         rimanenti: o.volume_remain,
