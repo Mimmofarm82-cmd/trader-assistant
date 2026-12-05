@@ -95,8 +95,6 @@ export default function PianoSkill({ characterId }: { characterId: number }) {
 
       {piano && piano.attivita === scelta.id && (
         <>
-          <Coda piano={piano} />
-
           <div className="pannello blocco">
             <h3>{t('Il consiglio')}</h3>
             {piano.consigliata ? (
@@ -158,6 +156,8 @@ export default function PianoSkill({ characterId }: { characterId: number }) {
               ))}
             </ul>
           </div>
+
+          <Coda piano={piano} />
         </>
       )}
     </section>

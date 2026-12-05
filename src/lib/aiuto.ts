@@ -92,7 +92,7 @@ export const AIUTO: Record<string, () => string[]> = {
   ],
   'personaggio/piano': () => [
     t('Cosa mostra: quali skill allenare per l’attività che scegli e in che ordine.'),
-    t('Come leggerla: «Il consiglio» è la prossima skill che ti fa guadagnare di più; sotto c’è la tua coda di allenamento.'),
+    t('Come leggerla: «Il consiglio» è la prossima skill che ti fa guadagnare di più; sotto ci sono tutte le skill dell’attività e in fondo la tua coda di allenamento.'),
     t('Cosa fare: aggiungi la skill consigliata alla coda nel gioco.'),
   ],
   'personaggio/magazzino': () => [
