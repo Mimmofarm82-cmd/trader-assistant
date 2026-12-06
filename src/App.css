@@ -3020,3 +3020,46 @@ details.subito p {
 .campi-libera select {
   min-height: 44px;
 }
+
+/* ---------- strategie ---------- */
+.gruppo-strategia {
+  border: 1px solid var(--bordo);
+  border-radius: 8px;
+  padding: 8px;
+  margin: 8px 0;
+  min-width: 0;
+}
+.riga-strategia {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0;
+}
+.riga-strategia select,
+.riga-strategia input,
+.gruppo-strategia legend select,
+.modulo-strategia input {
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+}
+.riga-strategia button {
+  min-width: 44px;
+}
+.riga-strategia label {
+  display: flex;
+  flex-direction: column;
+}
+.etichetta-nuovo {
+  display: inline-block;
+  font-size: 0.8em;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--accento, currentColor);
+  margin-left: 4px;
+}
+button.pericolo {
+  border-color: var(--errore);
+  color: var(--errore);
+}

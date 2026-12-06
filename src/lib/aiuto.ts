@@ -30,6 +30,16 @@ export const AIUTO: Record<string, () => string[]> = {
     t('Come leggerla: scegli come compri e come vendi (con un ordine o subito): il conto cambia perché cambiano le commissioni.'),
     t('Cosa fare: usalo per controllare un’occasione prima di comprare, o per capire a che prezzo rivendere senza perdere.'),
   ],
+  'commercio/radar': () => [
+    t('Cosa mostra: cambiamenti insoliti di prezzo, scambi, spread e concorrenza per la merce che hai, i tuoi ordini aperti e i preferiti.'),
+    t('Come leggerla: ogni avviso dice il valore di adesso, il valore solito (mediana) e il periodo di confronto. «Non valutabile» vuol dire che i dati sono pochi o vecchi: meglio nessun avviso che uno inventato.'),
+    t('Cosa fare: controlla nel gioco prima di decidere. Insolito non vuol dire truffa: può essere una notizia, una patch o un grosso compratore.'),
+  ],
+  'commercio/strategie': () => [
+    t('Cosa mostra: le tue regole per scegliere le occasioni, fatte di condizioni come «margine almeno 10%» o «rischio al massimo medio».'),
+    t('Come leggerla: «Devono valere tutte» vuol dire E, «Basta che ne valga una» vuol dire O. Ogni occasione tenuta mostra quali condizioni ha passato.'),
+    t('Cosa fare: crea una strategia, premi «Usa nelle occasioni» e rifai la ricerca. Puoi esportarla in un file e importarla su un altro computer.'),
+  ],
   mercato: () => [
     t('Cosa mostra: i prodotti che si vendono di più nella regione dell’hub scelto, negli ultimi 30 giorni, con i dati di vendita veri di CCP.'),
     t('Come leggerla: «Pezzi venduti» mette in cima quello che si vende in grandi quantità; «ISK scambiati» quello che muove più soldi. La freccia dice se questa settimana si vende più o meno del solito.'),

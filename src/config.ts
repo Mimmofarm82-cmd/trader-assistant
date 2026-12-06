@@ -165,6 +165,21 @@ export const TEMPO_TRADING = {
 
 // PROVVISORI. Gli slot vengono riservati per entrambi i lati, anche se il primo
 // acquisto può chiudersi prima della vendita: scelta prudente, non obbligo del gioco.
+// Radar dei cambiamenti di mercato: valori PROVVISORI. Riferimento robusto (mediana e MAD) dei
+// giorni precedenti; un'anomalia non è una prova di truffa o manipolazione.
+export const RADAR = {
+  giorniRiferimento: 30, // giorni dello storico regionale usati come riferimento (escluso l'ultimo)
+  campioniMinimi: 10, // giorni con scambi necessari, altrimenti «non valutabile»
+  soglia: 3.5, // scarto robusto (in MAD scalati) oltre cui il valore è insolito
+  variazioneMinima: 0.1, // e almeno il 10% di differenza dalla mediana, per non segnalare inezie
+  ritardoMassimoGiorni: 2, // storico più vecchio di così: non valutabile
+  fotoMinime: 5, // fotografie del book della stazione necessarie per confrontarle
+  fotoMassime: 48, // per oggetto, le più vecchie si scartano
+  intervalloFotoMs: 5 * 60_000, // non più spesso della cache di CCP sugli ordini regionali
+  raffreddamentoOre: 12, // lo stesso avviso non si ripete prima
+  oggettiMassimi: 40, // oggetti controllati a ogni giro
+}
+
 export const CAPITALE_TRADING = {
   riserva: 0.2,
   quotaOggetto: 0.25,

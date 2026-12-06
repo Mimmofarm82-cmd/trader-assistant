@@ -41,7 +41,7 @@ export interface Impostazioni {
   modoVendita: ModoVendita
   // Schede: il programma riapre dove eri rimasto
   gruppo: Gruppo
-  schedaCommercio: 'stazione' | 'trasporto' | 'preferiti' | 'calcolatore'
+  schedaCommercio: 'stazione' | 'trasporto' | 'preferiti' | 'calcolatore' | 'radar' | 'strategie'
   schedaOrdini: 'ordini' | 'acquisti' | 'contratti'
   filtroOrdini: 'tutti' | 'acquisto' | 'vendita' // «I tuoi ordini»: quali mostrare
   schedaRisultati: 'profitti' | 'lotti' | 'statistiche' | 'traguardi'
@@ -130,6 +130,8 @@ function migra(v: Record<string, unknown>): Partial<Impostazioni> {
     x.schedaIndustria = 'classifica'
   }
   if (!GRUPPI_VALIDI.includes(x.gruppo as Gruppo)) delete x.gruppo
+  if (x.schedaCommercio !== undefined && !['stazione', 'trasporto', 'preferiti', 'calcolatore', 'radar', 'strategie'].includes(String(x.schedaCommercio)))
+    delete x.schedaCommercio
   if (x.scenarioTrading !== undefined && !(String(x.scenarioTrading) in SCENARI_TRADING)) delete x.scenarioTrading
   if (x.tempoTrading !== undefined) x.tempoTrading = tempoValido(x.tempoTrading)
   if (x.fondiPersonali !== undefined) {

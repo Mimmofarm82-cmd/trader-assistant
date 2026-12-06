@@ -18,6 +18,7 @@ import {
 import { formattaBreve } from './esi'
 import type { Esperienza } from './esperienza'
 import type { Adattamento } from './tempoTrading'
+import type { Spiegazione } from './strategie'
 import { t } from './lingua'
 
 export interface Misure {
@@ -50,6 +51,7 @@ export interface Punteggio {
   fattori: Fattore[] // solo quelli che tolgono qualcosa, dal più pesante
   bonus: { valore: number; spiegazione: string } | null // ci hai già guadagnato: sale in classifica
   tempo?: Adattamento // «Poco lavoro»: quanto del profitto resta con il tuo tempo e i tuoi accessi
+  strategia?: { nome: string; spiegazioni: Spiegazione[] } // perché la strategia attiva l'ha tenuta
 }
 
 const limita = (x: number, min: number) => Math.max(min, Math.min(1, x))

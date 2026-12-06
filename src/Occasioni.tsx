@@ -35,6 +35,9 @@ import ModuloOrdine from './ModuloOrdine'
 import TempoDisponibile from './TempoDisponibile'
 import SoglieOccasione from './SoglieOccasione'
 import { adattaAlTempo } from './lib/tempoTrading'
+import { applica, type Valori } from './lib/strategie'
+import { attivaStrategia, useStrategie } from './lib/strategieSalvate'
+import { testoCondizione } from './Strategie'
 import { giorniPerRiempire, testoTempo } from './lib/velocita'
 
 /**
@@ -146,7 +149,10 @@ export default function Occasioni({
   )
   // Algoritmo di scelta: punteggio secondo lo stile, ordine secondo l'obiettivo, quantità e tempi
   // secondo lo scenario dei volumi (provvisorio). Lo stesso conto serve al confronto fra scenari.
-  const { scelte: valutate, confronto } = useMemo(() => {
+  const archivioStrategie = useStrategie()
+  const strategia = archivioStrategie.elenco.find((s) => s.id === archivioStrategie.attiva) ?? null
+  const { scelte: valutate, confronto, esclusiStrategia } = useMemo(() => {
+    const esclusi: Partial<Record<ScenarioTrading, number>> = {}
     const valuta = (scenario: ScenarioTrading) => {
     const elenco = (nonNascoste ?? [])
       .map((o) => conScenario(o, scenario))
@@ -160,6 +166,27 @@ export default function Occasioni({
       .map((o) => {
         const p = calcolaPunteggio(o.misure, imp.profilo, esperienze.get(o.typeId))
         return { o, p: imp.obiettivo === 'pocoLavoro' ? { ...p, tempo: adattaAlTempo(p.interventi, imp.tempoTrading, TEMPO_TRADING) } : p }
+      })
+      // Strategia personale: solo DOPO i controlli obbligatori qui sopra; un dato mancante non passa
+      .flatMap((x) => {
+        if (!strategia || perNome) return [x]
+        const valori: Valori = {
+          categoria: x.o.categoriaTrading ?? null,
+          margine: x.o.margine * 100,
+          volume: x.o.volumeGiornaliero,
+          capitale: x.o.investimento,
+          durata: x.o.valutazioneTrading && Number.isFinite(x.o.valutazioneTrading.giorniGiro) ? x.o.valutazioneTrading.giorniGiro : null,
+          profitto: x.p.atteso,
+          cambi: x.p.interventi,
+          affidabilita: x.o.calibrazione?.affidabilita ?? 'bassa',
+          rischio: x.o.rischio,
+        }
+        const r = applica(strategia.gruppo, valori)
+        if (!r.passa) {
+          esclusi[scenario] = (esclusi[scenario] ?? 0) + 1
+          return []
+        }
+        return [{ ...x, p: { ...x.p, strategia: { nome: strategia.nome, spiegazioni: r.spiegazioni } } }]
       })
     // Per il rendimento ignoro gli oggetti che renderebbero troppo poco in assoluto.
     const massimo = Math.max(0, ...elenco.map((x) => x.p.atteso))
@@ -180,8 +207,8 @@ export default function Occasioni({
     const confronto = Object.fromEntries(
       (Object.keys(SCENARI_TRADING) as ScenarioTrading[]).map((k) => [k, valuta(k)]),
     ) as Record<ScenarioTrading, { o: Occasione; p: Punteggio }[]>
-    return { scelte: confronto[imp.scenarioTrading], confronto }
-  }, [imp.scenarioTrading, nonNascoste, escludiRischiose, imp.profilo, imp.obiettivo, imp.tempoTrading, esperienze, perNome, compraMax, vendiMax])
+    return { scelte: confronto[imp.scenarioTrading], confronto, esclusiStrategia: esclusi[imp.scenarioTrading] ?? 0 }
+  }, [imp.scenarioTrading, nonNascoste, escludiRischiose, imp.profilo, imp.obiettivo, imp.tempoTrading, esperienze, perNome, compraMax, vendiMax, strategia])
   const visibili = occasioni ? valutate : undefined
 
   // Le ultime occasioni servono anche a «Cosa fare adesso» (reinvestire gli ISK liberi)
@@ -435,6 +462,24 @@ export default function Occasioni({
           </div>
           <p className="tenue piccolo">{OBIETTIVI[imp.obiettivo].descrizione}</p>
           {imp.obiettivo === 'pocoLavoro' && <TempoDisponibile />}
+        </div>
+        <div>
+          <label>
+            <span className="etichetta">{t('Strategia personale')}</span>
+            <select value={archivioStrategie.attiva ?? ''} onChange={(e) => attivaStrategia(e.target.value || null)}>
+              <option value="">{t('Nessuna')}</option>
+              {archivioStrategie.elenco.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.nome}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="tenue piccolo">
+            {strategia
+              ? t('La strategia «{n}» ha escluso {e} occasioni fra quelle che avevano passato i controlli. Le crei e modifichi in Commercio → Strategie.', { n: strategia.nome, e: esclusiStrategia })
+              : t('Le strategie si creano in Commercio → Strategie.')}
+          </p>
         </div>
         <div>
           <span className="etichetta">{t('Scenario dei volumi (provvisorio)')}</span>
@@ -791,6 +836,12 @@ export function Scheda({
               n: o.calibrazione.ordini,
               g: new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(o.calibrazione.giorni),
             })}
+          </div>
+        )}
+        {p.strategia && (
+          <div className="tenue piccolo">
+            🎯 {t('Strategia «{n}»:', { n: p.strategia.nome })}{' '}
+            {p.strategia.spiegazioni.map((x) => `${x.ok ? '✓' : '✗'} ${testoCondizione(x.condizione)}`).join(' · ')}
           </div>
         )}
         <details className="perche">

@@ -26,6 +26,9 @@ export function segnaControllo(attivo: boolean): void {
   ascoltatori.forEach((f) => f())
 }
 
+/** Gli ultimi ordini letti, senza ascoltare i cambiamenti. */
+export const ultimiOrdini = () => ultimi
+
 export function useMieiOrdini(): UltimiOrdini | null {
   const [v, setV] = useState(ultimi)
   useEffect(() => {

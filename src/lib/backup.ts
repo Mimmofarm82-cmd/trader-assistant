@@ -8,6 +8,8 @@
 // - ogni ripristino restituisce i valori di prima, per poterlo annullare.
 // Funzioni pure su una «memoria» come localStorage, così si provano con node --test.
 // Dati personali che vanno nel backup: lo storico e i risultati, non lo stato passeggero degli ordini
+import { archivioValido } from './strategie.ts'
+
 export const PERSONALI = [
   'ta.transazioni', 'ta.registro', 'ta.patrimonio', 'ta.traguardi', 'ta.usi', 'ta.previsioni', 'ta.modifiche', 'ta.visita',
   'ta.origini', 'ta.osservazioni', 'ta.riempimenti',
@@ -16,7 +18,7 @@ export const PERSONALI = [
 export const FORMATO = 'trader-assistant-backup'
 export const SCHEMA = 1
 export const DIMENSIONE_MASSIMA = 25 * 1024 * 1024 // 25 MB
-export const COMUNI = ['ta.impostazioni', 'ta.preferiti', 'ta.nascosti'] as const
+export const COMUNI = ['ta.impostazioni', 'ta.preferiti', 'ta.nascosti', 'ta.strategie'] as const
 const SESSIONE = 'ta.sessione'
 const PREFISSO = 'ta.pg.'
 const MASSIMO_PERSONAGGI = 50
@@ -160,6 +162,7 @@ const CONTROLLI: Record<string, (v: unknown) => boolean> = {
   'ta.impostazioni': isOggetto,
   'ta.preferiti': (v) => isOggetto(v) && Array.isArray(v.ids) && v.ids.every(intero),
   'ta.nascosti': (v) => Array.isArray(v) && v.every(intero),
+  'ta.strategie': archivioValido, // regole come dati, controllate una per una: niente codice
 }
 
 /** Aggiorna un file di una versione vecchia al formato attuale (oggi c'è solo la versione 1). */

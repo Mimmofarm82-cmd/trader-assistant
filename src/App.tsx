@@ -28,6 +28,8 @@ import Statistiche from './Statistiche'
 import Traguardi from './Traguardi'
 import Trasporto from './Trasporto'
 import Industria from './Industria'
+import Radar from './Radar'
+import Strategie from './Strategie'
 import Calcolatore from './Calcolatore'
 import Contratti from './Contratti'
 import CosaFarne from './CosaFarne'
@@ -331,6 +333,8 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
             { id: 'trasporto', icona: '🚚', etichetta: t('Tra due hub') },
             { id: 'preferiti', icona: '⭐', etichetta: t('Preferiti') },
             { id: 'calcolatore', icona: '🧮', etichetta: t('Calcolatore prezzi') },
+            { id: 'radar', icona: '📡', etichetta: t('Radar') },
+            { id: 'strategie', icona: '🎯', etichetta: t('Strategie') },
           ]}
           attiva={imp.schedaCommercio}
           scegli={(id) => cambiaImpostazioni({ schedaCommercio: id as Impostazioni['schedaCommercio'] })}
@@ -420,6 +424,8 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
         attiva={gruppo === 'commercio' && imp.schedaCommercio === 'preferiti'}
       />
       {gruppo === 'commercio' && imp.schedaCommercio === 'calcolatore' && <Calcolatore characterId={sessione.characterId} />}
+      {gruppo === 'commercio' && imp.schedaCommercio === 'radar' && <Radar attiva />}
+      {gruppo === 'commercio' && imp.schedaCommercio === 'strategie' && <Strategie />}
       <div hidden={!(gruppo === 'ordini' && imp.schedaOrdini === 'ordini')}>
         <Ordini
           characterId={sessione.characterId}
