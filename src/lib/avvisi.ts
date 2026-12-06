@@ -54,22 +54,81 @@ export function suonaAvviso(): void {
   ])
 }
 
-/** Vendita: tre note che salgono, squillanti, come monete che cadono. */
-export function suonaVendita(): void {
-  suona([
-    { freq: 1319, dopo: 0, durata: 0.12, forma: 'triangle', volume: 0.3 },
-    { freq: 1568, dopo: 0.09, durata: 0.12, forma: 'triangle', volume: 0.3 },
-    { freq: 2093, dopo: 0.18, durata: 0.35, forma: 'triangle', volume: 0.3 },
-    { freq: 4186, dopo: 0.18, durata: 0.2, forma: 'sine', volume: 0.06 },
-  ])
+// Cassa: lo scatto metallico del cassetto («ka») e la campanella («ching»), tutto generato dal
+// browser. La campanella ha armonici non interi, come un vero campanello di metallo.
+
+/** Scatto breve: rumore filtrato che si spegne in pochi centesimi di secondo. */
+function scatto(c: AudioContext, quando: number, frequenza: number, volume: number, durata = 0.05): void {
+  const n = Math.ceil(c.sampleRate * durata)
+  const buffer = c.createBuffer(1, n, c.sampleRate)
+  const d = buffer.getChannelData(0)
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 4)
+  const sorgente = c.createBufferSource()
+  sorgente.buffer = buffer
+  const filtro = c.createBiquadFilter()
+  filtro.type = 'bandpass'
+  filtro.frequency.value = frequenza
+  filtro.Q.value = 1.5
+  const g = c.createGain()
+  g.gain.value = volume
+  sorgente.connect(filtro).connect(g).connect(c.destination)
+  sorgente.start(quando)
 }
 
-/** Acquisto: due note che scendono, più basse e morbide. */
+/** Campanella metallica: fondamentale e armonici di campana che si spengono piano. */
+function campanella(c: AudioContext, quando: number, base: number, volume: number, durata: number): void {
+  const parziali: [number, number][] = [
+    [1, 1],
+    [2.76, 0.5],
+    [5.4, 0.25],
+    [8.93, 0.12],
+  ]
+  for (const [rapporto, peso] of parziali) {
+    const o = c.createOscillator()
+    const g = c.createGain()
+    o.type = 'sine'
+    o.frequency.value = base * rapporto
+    const fine = durata / (1 + rapporto / 3) // gli armonici alti muoiono prima
+    g.gain.setValueAtTime(0.0001, quando)
+    g.gain.exponentialRampToValueAtTime(volume * peso, quando + 0.004)
+    g.gain.exponentialRampToValueAtTime(0.0001, quando + fine)
+    o.connect(g).connect(c.destination)
+    o.start(quando)
+    o.stop(quando + fine + 0.02)
+  }
+}
+
+function cassa(monete: boolean, base: number): void {
+  try {
+    contesto ??= new AudioContext()
+    const c = contesto
+    if (c.state === 'suspended') c.resume().catch(() => {})
+    const t = c.currentTime + 0.03
+    // «ka»: tasto e cassetto che si apre
+    scatto(c, t, 1800, 0.9, 0.04)
+    scatto(c, t + 0.05, 700, 0.7, 0.09)
+    // «ching»: due colpi di campanella
+    campanella(c, t + 0.1, base, 0.22, 1.1)
+    campanella(c, t + 0.1, base * 1.5, 0.12, 0.9)
+    // monete che cadono nel cassetto
+    if (monete)
+      [0.35, 0.43, 0.48, 0.56, 0.6, 0.7].forEach((dopo, k) => {
+        campanella(c, t + dopo, 2600 + ((k * 733) % 1500), 0.05, 0.18)
+        scatto(c, t + dopo, 5000, 0.15, 0.015)
+      })
+  } catch {
+    /* audio non disponibile */
+  }
+}
+
+/** Vendita: suono di cassa con le monete che entrano. */
+export function suonaVendita(): void {
+  cassa(true, 2093)
+}
+
+/** Acquisto: suono di cassa, campanella un po' più bassa e senza monete. */
 export function suonaAcquisto(): void {
-  suona([
-    { freq: 784, dopo: 0, durata: 0.18, forma: 'sine', volume: 0.3 },
-    { freq: 523, dopo: 0.16, durata: 0.3, forma: 'sine', volume: 0.3 },
-  ])
+  cassa(false, 1568)
 }
 
 export async function attivaNotifiche(): Promise<boolean> {
