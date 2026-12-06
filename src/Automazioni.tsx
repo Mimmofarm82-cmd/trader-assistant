@@ -92,9 +92,10 @@ export default function Automazioni({ characterId, saldo }: { characterId: numbe
                   prezzo: senzaIsk(e.prezzo),
                   sconto: `${Math.round(e.sconto * 100)}%`,
                 }),
-                dettaglio: t('{n} pezzi a {hub}. Il venditore dopo chiede {secondo} ISK, la media degli ultimi 7 giorni è {media} ISK: comprando tutto e rivendendo guadagneresti circa {guadagno} ISK prima delle tasse. Fai presto: chi lo vede per primo compra.', {
+                dettaglio: t('{n} pezzi a {hub}. Il venditore dopo chiede {secondo} ISK, la media degli ultimi 7 giorni è {media} ISK: comprando tutto e rivendendo guadagneresti circa {guadagno} ISK prima delle tasse. Fai presto: chi lo vede per primo compra. Nel gioco lo vedi solo se sei nella regione {regione}: il mercato mostra la regione in cui ti trovi.', {
                   n: formattaNumero(e.pezzi),
                   hub: hub.nome,
+                  regione: hub.nomeRegione,
                   secondo: senzaIsk(e.secondo),
                   media: senzaIsk(e.media),
                   guadagno: formattaBreve(e.guadagno),

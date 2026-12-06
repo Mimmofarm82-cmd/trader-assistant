@@ -64,6 +64,7 @@ export interface Hub {
   nomeStazione: string // da scegliere nella finestra «Select Station» del gioco
   sistema: number
   regione: number
+  nomeRegione: string // il mercato del gioco mostra solo la regione in cui sei
   // Proprietario della stazione (dati statici CCP): lo standing con loro abbassa la commissione broker
   corp: { id: number; nome: string }
   fazione: { id: number; nome: string }
@@ -75,11 +76,11 @@ const AMARR = { id: 500003, nome: 'Amarr Empire' }
 const GALLENTE = { id: 500004, nome: 'Gallente Federation' }
 
 export const HUB: Hub[] = [
-  { nome: 'Jita', stazione: 60003760, nomeStazione: 'Jita IV - Moon 4 - Caldari Navy Assembly Plant', sistema: 30000142, regione: 10000002, corp: { id: 1000035, nome: 'Caldari Navy' }, fazione: CALDARI },
-  { nome: 'Amarr', stazione: 60008494, nomeStazione: 'Amarr VIII (Oris) - Emperor Family Academy', sistema: 30002187, regione: 10000043, corp: { id: 1000086, nome: 'Emperor Family' }, fazione: AMARR },
-  { nome: 'Dodixie', stazione: 60011866, nomeStazione: 'Dodixie IX - Moon 20 - Federation Navy Assembly Plant', sistema: 30002659, regione: 10000032, corp: { id: 1000120, nome: 'Federation Navy' }, fazione: GALLENTE },
-  { nome: 'Rens', stazione: 60004588, nomeStazione: 'Rens VI - Moon 8 - Brutor Tribe Treasury', sistema: 30002510, regione: 10000030, corp: { id: 1000049, nome: 'Brutor Tribe' }, fazione: MINMATAR },
-  { nome: 'Hek', stazione: 60005686, nomeStazione: 'Hek VIII - Moon 12 - Boundless Creation Factory', sistema: 30002053, regione: 10000042, corp: { id: 1000057, nome: 'Boundless Creation' }, fazione: MINMATAR },
+  { nome: 'Jita', stazione: 60003760, nomeStazione: 'Jita IV - Moon 4 - Caldari Navy Assembly Plant', sistema: 30000142, regione: 10000002, nomeRegione: 'The Forge', corp: { id: 1000035, nome: 'Caldari Navy' }, fazione: CALDARI },
+  { nome: 'Amarr', stazione: 60008494, nomeStazione: 'Amarr VIII (Oris) - Emperor Family Academy', sistema: 30002187, regione: 10000043, nomeRegione: 'Domain', corp: { id: 1000086, nome: 'Emperor Family' }, fazione: AMARR },
+  { nome: 'Dodixie', stazione: 60011866, nomeStazione: 'Dodixie IX - Moon 20 - Federation Navy Assembly Plant', sistema: 30002659, regione: 10000032, nomeRegione: 'Sinq Laison', corp: { id: 1000120, nome: 'Federation Navy' }, fazione: GALLENTE },
+  { nome: 'Rens', stazione: 60004588, nomeStazione: 'Rens VI - Moon 8 - Brutor Tribe Treasury', sistema: 30002510, regione: 10000030, nomeRegione: 'Heimatar', corp: { id: 1000049, nome: 'Brutor Tribe' }, fazione: MINMATAR },
+  { nome: 'Hek', stazione: 60005686, nomeStazione: 'Hek VIII - Moon 12 - Boundless Creation Factory', sistema: 30002053, regione: 10000042, nomeRegione: 'Metropolis', corp: { id: 1000057, nome: 'Boundless Creation' }, fazione: MINMATAR },
 ]
 
 export const RICERCA = {
