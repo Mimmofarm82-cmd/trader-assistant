@@ -2972,3 +2972,25 @@ details.subito p {
 .lotto .ordine-riga {
   flex-wrap: wrap;
 }
+
+/* Modifica oppure aspetta */
+.modifica-aspetta {
+  margin: 6px 0;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--bordo);
+}
+.modifica-aspetta summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.modifica-aspetta.modifica {
+  border-color: var(--accento);
+}
+.capitale h4 {
+  margin-bottom: 4px;
+}

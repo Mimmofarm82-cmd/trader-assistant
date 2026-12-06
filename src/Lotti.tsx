@@ -4,11 +4,14 @@ import { HUB } from './config'
 import { formattaData, formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { dataOra, nomiOggetti, scaricaCsv } from './lib/esporta'
 import { useImpostazioni } from './lib/impostazioni'
-import { t } from './lib/lingua'
+import { locale, t } from './lib/lingua'
 import { costruisciLotti, type Contabilita, type Lotto, type OrigineDichiarata, type OrigineLotto } from './lib/lotti'
 import { prezziFuzzwork } from './lib/magazzino'
 import { leggiOrigini, ORIGINI, salvaOrigine } from './lib/origini'
+import { calcolaLiquidazione, richiesteDaLotti, type RisultatoLiquidazione } from './lib/liquidazione'
 import { aggiornaStorico, type Transazione, type VoceRegistro } from './lib/profitti'
+import { esiGet } from './lib/esi'
+import { tasseDelPersonaggio } from './lib/tasse'
 
 export const nomeOrigine = (o: OrigineLotto) =>
   ({
@@ -220,6 +223,8 @@ export default function Lotti({ characterId, attiva }: { characterId: number; at
             )}
           </ul>
 
+          <ValoreDiLiquidazione characterId={characterId} lotti={conti.lotti} stazione={hub.stazione} nome={nome} />
+
           <div className="filtri">
             <div className="schede piccole" role="radiogroup" aria-label={t('Quali lotti')}>
               {(
@@ -383,5 +388,117 @@ function SchedaLotto({
         </details>
       </div>
     </li>
+  )
+}
+
+/** «Quanto incasserei vendendo adesso?»: consuma i compratori veri, dal migliore al peggiore. */
+function ValoreDiLiquidazione({
+  characterId,
+  lotti,
+  stazione,
+  nome,
+}: {
+  characterId: number
+  lotti: Lotto[]
+  stazione: number
+  nome: (id: number) => string
+}) {
+  const [r, setR] = useState<RisultatoLiquidazione | null>(null)
+  const [errore, setErrore] = useState<string | null>(null)
+  const [calcolo, setCalcolo] = useState(false)
+  const richieste = richiesteDaLotti(lotti, stazione)
+  if (!richieste.length) return null
+
+  const calcola = async () => {
+    setCalcolo(true)
+    setErrore(null)
+    try {
+      const [tasse, miei] = await Promise.all([
+        tasseDelPersonaggio(characterId, stazione),
+        esiGet<{ order_id: number }[]>(`/characters/${characterId}/orders`, true),
+      ])
+      setR(await calcolaLiquidazione(richieste, tasse.vendita, new Set(miei.map((o) => o.order_id))))
+    } catch (e) {
+      setErrore((e as Error).message)
+    } finally {
+      setCalcolo(false)
+    }
+  }
+
+  const netto = r?.righe.reduce((s, x) => s + x.netto, 0) ?? 0
+  const senza = r?.righe.reduce((s, x) => s + x.senzaCompratori, 0) ?? 0
+  const strutture = r?.righe.reduce((s, x) => s + x.strutturaNonVerificata, 0) ?? 0
+
+  return (
+    <div className="pannello blocco liquidazione">
+      <h3>{t('Quanto incasserei vendendo subito?')}</h3>
+      <p className="tenue piccolo">
+        {t("Uso gli ordini di acquisto visibili adesso da CCP: prima il compratore che paga di più, solo per i pezzi che vuole, poi gli altri. Escludo i tuoi ordini e i compratori nelle strutture dei giocatori (non posso verificare l'accesso). La merce la considero nella stazione dove l'hai comprata.")}
+      </p>
+      <button onClick={calcola} disabled={calcolo}>
+        {calcolo ? t('Calcolo…') : r ? t('Ricalcola') : t('Calcola il valore di liquidazione')}
+      </button>
+      {errore && (
+        <div className="errore" role="alert">
+          {errore}
+        </div>
+      )}
+      {r && (
+        <>
+          <p>
+            <strong>
+              {t('Incasso netto vendendo subito: {isk}', { isk: formattaIsk(netto) })}
+            </strong>{' '}
+            <span className="tenue piccolo">
+              {t('(dopo la tassa di vendita; ordini letti alle {ora})', {
+                ora: r.ora.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }),
+              })}
+            </span>
+          </p>
+          {senza > 0 && <p className="piccolo negativo">{t('{n} pezzi non hanno compratori raggiungibili adesso.', { n: formattaNumero(senza) })}</p>}
+          {strutture > 0 && (
+            <p className="tenue piccolo">
+              {t('Compratori in strutture esclusi: potrebbero prendere fino a {n} pezzi, se hai accesso.', { n: formattaNumero(strutture) })}
+            </p>
+          )}
+          {(r.nonCalcolati.length > 0 || r.oltreIlLimite > 0) && (
+            <p className="piccolo negativo">
+              {t('Copertura parziale: {n} oggetti non calcolati (CCP non ha risposto o sono troppi). Il totale non li comprende.', {
+                n: r.nonCalcolati.length + r.oltreIlLimite,
+              })}
+            </p>
+          )}
+          <div className="tabella-scorre">
+            <table className="tabella-minerale">
+              <thead>
+                <tr>
+                  <th scope="col">{t('Oggetto')}</th>
+                  <th scope="col">{t('Pezzi')}</th>
+                  <th scope="col">{t('Vendibili adesso')}</th>
+                  <th scope="col">{t('Prezzo medio')}</th>
+                  <th scope="col">{t('Incasso netto')}</th>
+                  <th scope="col">{t('Compratori usati')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r.righe.map((x) => (
+                  <tr key={`${x.typeId}:${x.luogo}`}>
+                    <th scope="row">{nome(x.typeId)}</th>
+                    <td>{formattaNumero(x.pezzi)}</td>
+                    <td className={x.senzaCompratori > 0 ? 'negativo' : ''}>{formattaNumero(x.vendibili)}</td>
+                    <td>{x.prezzoMedio === null ? '—' : formattaIsk(x.prezzoMedio)}</td>
+                    <td>{formattaIsk(x.netto)}</td>
+                    <td>{formattaNumero(x.tranche.length)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="tenue piccolo">
+            {t('È una stima a tranche: un solo ordine di vendita a un prezzo unico non incassa per forza questa cifra, e gli ordini cambiano di minuto in minuto. Controlla sempre nella finestra del mercato del gioco.')}
+          </p>
+        </>
+      )}
+    </div>
   )
 }

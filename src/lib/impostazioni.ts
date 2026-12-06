@@ -28,6 +28,7 @@ export interface Impostazioni {
   notifiche: boolean
   profilo: NomeProfilo
   scenarioTrading: ScenarioTrading // scenario dei volumi (provvisorio) usato per le occasioni
+  fondiPersonali: Record<string, number> // per personaggio: ISK per ricomprare nave e fitting, mai investiti
   obiettivo: Obiettivo
   traguardoIsk: number | null // patrimonio da raggiungere (scheda «Traguardi»)
   lingua?: Lingua // la legge e la cambia src/lib/lingua.ts
@@ -72,6 +73,7 @@ const PREDEFINITE: Impostazioni = {
   notifiche: false,
   profilo: 'equilibrato',
   scenarioTrading: SCENARIO_RIFERIMENTO,
+  fondiPersonali: {},
   obiettivo: 'rendimento', // con un budget piccolo conta quanto rende ogni ISK
   traguardoIsk: null,
   trasportoDa: 0, // Jita
@@ -126,6 +128,13 @@ function migra(v: Record<string, unknown>): Partial<Impostazioni> {
   }
   if (!GRUPPI_VALIDI.includes(x.gruppo as Gruppo)) delete x.gruppo
   if (x.scenarioTrading !== undefined && !(String(x.scenarioTrading) in SCENARI_TRADING)) delete x.scenarioTrading
+  if (x.fondiPersonali !== undefined) {
+    const f = x.fondiPersonali
+    x.fondiPersonali =
+      f && typeof f === 'object' && !Array.isArray(f)
+        ? Object.fromEntries(Object.entries(f).filter(([k, v]) => /^\d+$/.test(k) && typeof v === 'number' && Number.isFinite(v) && v >= 0))
+        : {}
+  }
   return x as Partial<Impostazioni>
 }
 

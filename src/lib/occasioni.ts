@@ -103,7 +103,7 @@ export const NESSUN_FILTRO: FiltriRicerca = {
 }
 
 /** Ramo principale del mercato di un oggetto (es. «Ships»), o null se non è sul mercato. */
-async function categoriaDi(typeId: number): Promise<string | null> {
+export async function categoriaDi(typeId: number): Promise<string | null> {
   const info = await infoOggetto(typeId)
   return info.market_group_id ? ((await percorsoGruppo(info.market_group_id))[0] ?? null) : null
 }

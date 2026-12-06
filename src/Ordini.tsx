@@ -13,6 +13,7 @@ import { mmss, useAdesso } from './lib/orologio'
 import { testoPerIlGioco } from './lib/prezzi'
 import { aggiornaMovimenti, consiglioFermo, eFermo, testoFermo } from './lib/ordiniFermi'
 import { testoTempo } from './lib/velocita'
+import ModificaOAspetta from './ModificaOAspetta'
 
 // CCP aggiorna i tuoi ordini circa ogni 20 minuti e il mercato ogni 5:
 // controllare più spesso non darebbe dati più freschi.
@@ -373,10 +374,10 @@ export default function Ordini({
             ))}
           </div>
           {filtro !== 'vendita' && (
-            <Lato acquisto ordini={ordini} adesso={adesso} fermiDa={fermiDa} onFatto={segnaFatto} />
+            <Lato acquisto characterId={characterId} ordini={ordini} adesso={adesso} fermiDa={fermiDa} onFatto={segnaFatto} />
           )}
           {filtro !== 'acquisto' && (
-            <Lato acquisto={false} ordini={ordini} adesso={adesso} fermiDa={fermiDa} onFatto={segnaFatto} />
+            <Lato acquisto={false} characterId={characterId} ordini={ordini} adesso={adesso} fermiDa={fermiDa} onFatto={segnaFatto} />
           )}
         </>
       )}
@@ -393,12 +394,14 @@ const FILTRI: { id: Impostazioni['filtroOrdini']; etichetta: () => string }[] = 
 /** Una sezione: tutti i tuoi ordini di acquisto, oppure tutti quelli di vendita. */
 function Lato({
   acquisto,
+  characterId,
   ordini,
   adesso,
   fermiDa,
   onFatto,
 }: {
   acquisto: boolean
+  characterId: number
   ordini: OrdineAnalizzato[]
   adesso: number
   fermiDa: Map<number, number>
@@ -435,6 +438,7 @@ function Lato({
               <Ordine
                 key={o.id}
                 o={o}
+                characterId={characterId}
                 attesa={attesaRimasta(o.ultimaModifica, adesso)}
                 fermo={fermiDa.get(o.id)}
                 onFatto={onFatto}
@@ -553,11 +557,13 @@ function ProssimaAzione({
 
 function Ordine({
   o,
+  characterId,
   attesa,
   fermo,
   onFatto,
 }: {
   o: OrdineAnalizzato
+  characterId: number
   attesa: number
   fermo: number | undefined
   onFatto: (o: OrdineAnalizzato) => void
@@ -660,6 +666,8 @@ function Ordine({
             <span className="conto piccolo">{t('modificabile tra {tempo}', { tempo: mmss(attesa) })}</span>
           )}
         </div>
+
+        {o.stato === 'superato' && o.prezzoConsigliato !== null && <ModificaOAspetta o={o} characterId={characterId} />}
 
         {o.prezzoSubito !== null && o.rimanenti > 0 && (o.acquisto ? o.prezzoSubito > o.prezzo : o.prezzoSubito < o.prezzo) && (
           <Subito o={o} />

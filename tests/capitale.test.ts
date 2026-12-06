@@ -1,0 +1,120 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { capitaleDisponibile, liquida, modificaOAspetta, type DatiModifica, type OrdineBook } from '../src/lib/capitale.ts'
+import { costruisciLotti } from '../src/lib/lotti.ts'
+import { allocaCapitale } from '../src/lib/logicaTrading.ts'
+
+const gruppo = (id: number) => (id === 34 ? 'Materiali' : 'Navi')
+const lotti = costruisciLotti(
+  [
+    { transaction_id: 1, date: '2026-11-01T10:00:00Z', type_id: 34, quantity: 100, unit_price: 10, is_buy: true },
+    { transaction_id: 2, date: '2026-11-02T10:00:00Z', type_id: 34, quantity: 40, unit_price: 15, is_buy: false },
+  ],
+  [],
+).lotti
+
+test('saldo già al netto dell\'escrow: non si toglie due volte; merce contata una volta', () => {
+  const c = capitaleDisponibile(1_000_000, 200_000, [
+    { typeId: 587, acquisto: true, rimanenti: 2, escrow: 300_000 },
+    { typeId: 34, acquisto: false, rimanenti: 60 }, // i 60 pezzi rimasti del lotto, messi in vendita
+  ], lotti, gruppo)
+  assert.equal(c.liquido, 1_000_000)
+  assert.equal(c.spendibile, 800_000) // l'escrow NON viene tolto di nuovo
+  assert.equal(c.escrow, 300_000)
+  assert.equal(c.inventarioACosto, 600) // 60 pz × 10, non contati anche come ordine di vendita
+  assert.deepEqual(c.senzaCosto, [])
+  assert.deepEqual(c.esposizioni.find((e) => e.typeId === 34), { typeId: 34, gruppo: 'Materiali', capitaleACosto: 600 })
+})
+
+test('fondo personale più grande del saldo: spendibile zero, mai negativo', () => {
+  const c = capitaleDisponibile(100, 5_000, [], [], gruppo)
+  assert.equal(c.spendibile, 0)
+})
+
+test('merce in vendita senza acquisto salvato: costo non noto, non zero', () => {
+  const c = capitaleDisponibile(1000, 0, [{ typeId: 34, acquisto: false, rimanenti: 90 }], lotti, gruppo)
+  assert.deepEqual(c.senzaCosto, [{ typeId: 34, pezzi: 30 }])
+  assert.equal(c.inventarioACosto, 600)
+})
+
+test('un oggetto già al limite non riceve altro capitale; nessuna proposta supera lo spendibile', () => {
+  const c = capitaleDisponibile(1_000_000, 400_000, [{ typeId: 34, acquisto: true, rimanenti: 1, escrow: 400_000 }], [], gruppo)
+  const limiti = { riserva: 0.2, quotaOggetto: 0.25, quotaGruppo: 0.5, quotaTotale: 0.8, slotPerOggetto: 2 }
+  const piano = allocaCapitale(
+    [
+      { typeId: 34, gruppo: 'Materiali', costo: 10, quantitaMassima: 100_000, priorita: 10 },
+      { typeId: 35, gruppo: 'Navi', costo: 10, quantitaMassima: 100_000, priorita: 5 },
+    ],
+    c.spendibile, c.esposizioni, 10, limiti,
+  )
+  assert.equal(piano.parti.find((p) => p.typeId === 34), undefined)
+  assert.ok(piano.investito <= c.spendibile)
+})
+
+const book = (id: number, price: number, vol: number, extra: Partial<OrdineBook> = {}): OrdineBook => ({
+  order_id: id, type_id: 34, location_id: 60003760, system_id: 30000142, price, volume_remain: vol, is_buy_order: true, range: 'station', ...extra,
+})
+
+test('liquidazione: il miglior compratore vale solo per i pezzi che vuole, poi i prezzi peggiori', () => {
+  const [l] = liquida([{ typeId: 34, luogo: 60003760, sistema: 30000142, pezzi: 100 }], [book(1, 10, 10), book(2, 8, 50), book(3, 5, 20)], 0.05)
+  assert.equal(l.vendibili, 80)
+  assert.equal(l.senzaCompratori, 20)
+  assert.equal(l.lordo, 10 * 10 + 50 * 8 + 20 * 5)
+  assert.equal(l.tassa, 30)
+  assert.equal(l.netto, 570)
+  assert.deepEqual(l.tranche.map((t) => t.pezzi), [10, 50, 20])
+})
+
+test('liquidazione: esclude i propri ordini, rispetta minimo e raggio, non usa due volte lo stesso ordine', () => {
+  const ordini = [
+    book(1, 20, 100), // mio
+    book(2, 15, 100, { min_volume: 500 }), // minimo troppo alto
+    book(3, 12, 30, { location_id: 60000001, system_id: 30000001, range: 'station' }), // altra stazione, raggio stazione
+    book(4, 11, 30, { location_id: 60000002, system_id: 30000002, range: '5' }), // 3 salti: arriva
+    book(5, 9, 30),
+    book(6, 13, 30, { location_id: 1_000_000_000_123, system_id: 30000142, range: 'region' }), // struttura
+  ]
+  const salti = (da: number) => (da === 30000002 ? 3 : undefined)
+  const r = liquida(
+    [
+      { typeId: 34, luogo: 60003760, sistema: 30000142, pezzi: 40 },
+      { typeId: 34, luogo: 60003760, sistema: 30000142, pezzi: 40 }, // un altro lotto dello stesso oggetto
+    ],
+    ordini, 0, new Set([1]), salti,
+  )
+  assert.deepEqual(r[0].tranche.map((t) => [t.ordine, t.pezzi]), [[4, 30], [5, 10]])
+  assert.deepEqual(r[1].tranche.map((t) => [t.ordine, t.pezzi]), [[5, 20]]) // l'ordine 5 aveva solo 20 pezzi liberi
+  assert.equal(r[1].senzaCompratori, 20)
+  assert.ok(r[0].strutturaNonVerificata > 0)
+})
+
+const base: DatiModifica = {
+  acquisto: false, prezzo: 100, nuovoPrezzo: 99.9, rimanenti: 1000, costoModifica: 400, giorniAttesa: 5, giorniDopo: 1,
+  prezzoSubito: 90, tassaVendita: 0.05, costoUnitario: 80, venditaPrevista: null, rendimentoGiornaliero: 0.005, margineSicurezza: 1.5,
+}
+
+test('modifica: conviene solo se il vantaggio aggiuntivo supera il costo con margine', () => {
+  const si = modificaOAspetta(base)
+  // capitale 100.000 × 0,5% × 4 giorni = 2000 − perdita di prezzo 0,1 × 1000 × 0,95 = 95 → 1905
+  assert.equal(si.vantaggio, 1905)
+  assert.equal(si.decisione, 'modifica')
+  const caro = modificaOAspetta({ ...base, costoModifica: 1500 })
+  assert.equal(caro.decisione, 'aspetta') // 1905 < 1500 × 1,5
+  const poco = modificaOAspetta({ ...base, giorniAttesa: 1.2 })
+  assert.equal(poco.decisione, 'aspetta')
+})
+
+test('modifica: senza stima dei tempi dice «dati insufficienti» ma mostra i conti', () => {
+  const e = modificaOAspetta({ ...base, giorniAttesa: null })
+  assert.equal(e.decisione, 'dati-insufficienti')
+  assert.equal(e.costo, 400)
+  assert.equal(e.profittoResiduo, Math.round((1000 * (99.9 * 0.95 - 80) - 400) * 100) / 100)
+})
+
+test('modifica di un acquisto: variazione di escrow e incrocio con i venditori', () => {
+  const e = modificaOAspetta({ ...base, acquisto: true, prezzo: 50, nuovoPrezzo: 50.1, prezzoSubito: 50.05, venditaPrevista: 60 })
+  assert.equal(e.variazioneEscrow, 100)
+  assert.equal(e.incrocia, true)
+  const v = modificaOAspetta({ ...base, nuovoPrezzo: 89 })
+  assert.equal(v.incrocia, true) // vendere a 89 con un compratore a 90: si esegue subito
+})

@@ -152,7 +152,11 @@ export const CAPITALE_TRADING = {
 }
 
 // PROVVISORIO: soglia per il confronto marginale delle modifiche agli ordini.
-export const MODIFICA_TRADING = { margineSicurezza: 1.5 }
+export const MODIFICA_TRADING = {
+  margineSicurezza: 1.5,
+  // PROVVISORIO: quanto rende al giorno un ISK che torna libero prima (per «modifica oppure aspetta»)
+  rendimentoGiornaliero: 0.005,
+}
 
 // Statistiche mercato (PROVVISORI): quanti oggetti controllare con lo storico vendite di CCP.
 // Prima scelgo i candidati dal riassunto di Fuzzwork (gratis), poi leggo lo storico solo per quelli.

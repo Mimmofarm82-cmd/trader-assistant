@@ -57,6 +57,7 @@ export interface OrdineAnalizzato {
   venditeGiorno: number | null // pezzi venduti al giorno nella regione
   davantiLontani: number // pezzi di compratori di altre stazioni il cui raggio arriva fino a te
   riempimentoGiorni: number | null // tempo stimato per riempire quello che resta dell'ordine
+  riempimentoDopoModifica: number | null // lo stesso tempo se metti il prezzo consigliato
   prezzoSubito: number | null // per comprare o vendere subito: il venditore più economico o il compratore migliore in stazione
   ultimaModifica: number // millisecondi epoch: da CCP o dalla tua ultima modifica registrata
 }
@@ -224,6 +225,7 @@ export async function caricaOrdini(
       // Per il tempo contano anche i compratori di altre stazioni con un raggio che arriva fino
       // alla tua: nel gioco prendono la merce prima di te (lo stato invece guarda solo la tua stazione).
       let davantiLontani = 0
+      let lontaniCheArrivano: OrdineMercato[] = []
       if (acquisto) {
         const sistema = sulMercato?.system_id ?? delLuogo.find((x) => x.system_id)?.system_id
         const lontani = (mercato.get(`regione:${o.region_id}:${o.type_id}`) ?? []).filter(
@@ -234,7 +236,8 @@ export async function caricaOrdini(
             (x.price > prezzo || (x.price === prezzo && !!x.issued && new Date(x.issued).getTime() < emesso)),
         )
         const arrivano = await Promise.all(lontani.map((x) => arrivaFinoA(x, o.location_id, sistema)))
-        davantiLontani = lontani.filter((_, i) => arrivano[i]).reduce((s, x) => s + x.volume_remain, 0)
+        lontaniCheArrivano = lontani.filter((_, i) => arrivano[i])
+        davantiLontani = lontaniCheArrivano.reduce((s, x) => s + x.volume_remain, 0)
       }
       const riempimentoGiorni = scambi
         ? giorniPerRiempire(
@@ -265,8 +268,19 @@ export async function caricaOrdini(
             : prezzoSotto(migliore)
           : null
 
+      // Dopo la modifica sei primo in stazione: restano davanti solo i compratori lontani che pagano di più
+      const riempimentoDopoModifica =
+        scambi && consigliato !== null
+          ? giorniPerRiempire(
+              rimanenti,
+              acquisto ? lontaniCheArrivano.filter((x) => x.price > consigliato).reduce((s, x) => s + x.volume_remain, 0) : 0,
+              scambi.venditeGiorno,
+              acquisto ? scambi.quotaAcquisti : 1 - scambi.quotaAcquisti,
+            )
+          : null
+
       return {
-        o, acquisto, prezzo, rimanenti, emesso, ultimaModifica, stato, migliore, consigliato, davanti,
+        o, acquisto, prezzo, rimanenti, emesso, ultimaModifica, stato, migliore, consigliato, davanti, riempimentoDopoModifica,
         venditeGiorno: scambi?.venditeGiorno ?? null,
         davantiLontani,
         riempimentoGiorni,
@@ -297,6 +311,7 @@ export async function caricaOrdini(
         venditeGiorno: a.venditeGiorno,
         davantiLontani: a.davantiLontani,
         riempimentoGiorni: a.riempimentoGiorni,
+        riempimentoDopoModifica: a.riempimentoDopoModifica,
         prezzoSubito: a.prezzoSubito,
         ultimaModifica: a.ultimaModifica,
       }
