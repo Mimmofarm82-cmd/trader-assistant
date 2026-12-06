@@ -190,8 +190,6 @@ export const INGLESE: Record<string, string> = {
     'No opportunities with these filters. Try a higher budget.',
   'Oggetti che hai nascosto: {n}.': 'Items you have hidden: {n}.',
   'Mostrali di nuovo': 'Show them again',
-  'Classifica per profitto atteso: il profitto stimato (margine netto × pezzi al giorno, con il {quota} del volume) ridotto per concorrenza, merce già in vendita, andamento, instabilità, prezzi fuori norma e affidabilità della stima. Non è una garanzia di guadagno: controlla sempre il mercato nel gioco prima di comprare.':
-    'Ranked by expected profit: the estimated profit (net margin × units per day, taking {quota} of the volume) reduced for competition, stock already listed, trend, volatility, unusual prices and reliability of the estimate. It is not a guarantee of profit: always check the market in game before buying.',
   'Quantità copiata: incollala nel campo Quantity con Ctrl+V': 'Quantity copied: paste it into the Quantity field with Ctrl+V',
   'Non riesco a copiare: scrivi la quantità a mano': 'Cannot copy: type the quantity by hand',
   'Prezzo di acquisto copiato: incollalo nel gioco con Ctrl+V': 'Buy price copied: paste it in game with Ctrl+V',
@@ -210,8 +208,6 @@ export const INGLESE: Record<string, string> = {
   'Quantità consigliata {n}': 'Suggested quantity {n}',
   pz: 'units',
   'Margine netto {pct}': 'Net margin {pct}',
-  'Venduti {n}/giorno': 'Sold {n}/day',
-  'Tu: {n} pz/giorno': 'You: {n} units/day',
   'Investi {isk}': 'Invest {isk}',
   'Concorrenti {acquisto} in acquisto, {vendita} in vendita': 'Competitors: {acquisto} buying, {vendita} selling',
   'Pericolo:': 'Danger:',
@@ -304,9 +300,6 @@ export const INGLESE: Record<string, string> = {
   Suono: 'Sound',
   'Prova il suono': 'Test the sound',
   'Il browser non ha dato il permesso per le notifiche.': 'The browser did not allow notifications.',
-  'Notifica di Windows (anche mentre guardi il gioco)': 'System notification (even while you are in game)',
-  'Funzionano finché la pagina del programma resta aperta, anche in secondo piano.':
-    'They work as long as the program page stays open, even in the background.',
 
   // ---------- profits ----------
   '24 ore': '24 hours',
@@ -1318,7 +1311,6 @@ export const INGLESE: Record<string, string> = {
   "ci hai perso {isk} ISK in {n} vendite": "you lost {isk} ISK on it in {n} sales",
   "ci hai guadagnato {isk} ISK in {n} vendite": "you made {isk} ISK on it in {n} sales",
   "Perché questo numero? Stimato {stima}, sale al {quota} grazie ai tuoi affari": "Why this number? Estimated {stima}, rises to {quota} thanks to your trades",
-  "Prezzi in tempo reale da CCP, letti alle {ora}.": "Real-time prices from CCP, read at {ora}.",
   "Prezzi dal riassunto di Fuzzwork: possono avere fino a mezz’ora.": "Prices from the Fuzzwork summary: they can be up to half an hour old.",
   "Ignorati {n} ordini-esca con pochissimi pezzi.": "Ignored {n} bait orders with very few units.",
   "L’hai già trattato: ci hai perso {isk} ISK in {n} vendite (margine reale {pct}).": "You already traded it: you lost {isk} ISK in {n} sales (real margin {pct}).",
@@ -1897,4 +1889,15 @@ export const INGLESE: Record<string, string> = {
   "Spegni": "Turn off",
   "Attiva le notifiche": "Turn on notifications",
   "Arrivano finché il programma resta aperto, anche in secondo piano. Sul telefono il sistema lo mette in pausa poco dopo che cambi app.": "They arrive as long as the program stays open, even in the background. On the phone the system pauses it shortly after you switch apps.",
+  "Elenco ESI incompleto o non valido. Riprova tra qualche minuto.": "Incomplete or invalid ESI list. Try again in a few minutes.",
+  "Scambiati nella regione: {n}/giorno": "Traded in the region: {n}/day",
+  "Quantità per giro: {n} pezzi": "Quantity per cycle: {n} units",
+  "Scenario provvisorio: quota stazione {stazione}, quota personale {personale}. Tempi non garantiti.": "Provisional scenario: station share {stazione}, personal share {personale}. Times are not guaranteed.",
+  "Ribasso di prova: profitto residuo {isk} per giro.": "Price-drop stress test: remaining profit {isk} per cycle.",
+  "Riserva per modifiche ordine: {isk}.": "Provision for order updates: {isk}.",
+  "Il piano conserva il 20% liquido e limita le nuove proposte per categoria. Gli ordini liberi devono essere verificati.": "The plan keeps 20% liquid and limits new proposals by category. Available order slots must be verified.",
+  "Le esposizioni già aperte e il magazzino vanno inclusi separatamente prima di aumentare gli investimenti.": "Existing exposure and inventory must be included separately before increasing investments.",
+  "Ordini disponibili non verificati: il piano resta in attesa, non presume slot illimitati.": "Available orders have not been verified: the plan waits rather than assuming unlimited slots.",
+  "Classifica di scenari: profitto netto del giro diviso per il tempo necessario a comprare e rivendere, poi ridotto dai fattori di rischio. La quota personale ipotizzata è {quota} del flusso attribuito alla stazione, non dell’intera regione. Non è una probabilità misurata né una garanzia: controlla il mercato nel gioco.": "Scenario ranking: net cycle profit divided by the time needed to buy and resell, then reduced by risk factors. The assumed personal share is {quota} of the flow attributed to the station, not the whole region. This is neither a measured probability nor a guarantee: check the in-game market.",
+  "Prezzi del mercato CCP, dati delle {ora}.": "CCP market prices, data as of {ora}.",
 }

@@ -25,15 +25,29 @@ async function controlla(r: Response, percorso: string) {
 // Quando CCP ha preparato i dati e quando ne avrà di nuovi (per esempio i tuoi ordini: ogni 20 minuti)
 const orari = new Map<string, { dati: Date; prossimi: Date }>()
 
+function registraOrari(percorso: string, risposte: Response[]): void {
+  const date = risposte.map((r) => {
+    const modificato = Date.parse(r.headers.get('Last-Modified') ?? '')
+    if (Number.isFinite(modificato)) return modificato
+    const data = Date.parse(r.headers.get('Date') ?? '')
+    const eta = Number(r.headers.get('Age') ?? 0)
+    return Number.isFinite(data) && Number.isFinite(eta) ? data - eta * 1000 : NaN
+  })
+  const scadenze = risposte.map((r) => Date.parse(r.headers.get('Expires') ?? ''))
+  if (date.every(Number.isFinite)) orari.set(percorso, {
+    dati: new Date(Math.min(...date)),
+    prossimi: new Date(scadenze.every(Number.isFinite) ? Math.min(...scadenze) : Date.now()),
+  })
+  else orari.delete(percorso)
+}
+
 /** Ora dei dati di CCP per un percorso già letto, e ora dei prossimi. */
 export const orariEsi = (percorso: string) => orari.get(percorso) ?? null
 
 export async function esiGet<T>(percorso: string, conLogin = false): Promise<T> {
   const r = await fetch(BASE + percorso, { headers: await intestazioni(conLogin) })
   await controlla(r, percorso)
-  const dati = Date.parse(r.headers.get('Last-Modified') ?? '')
-  const prossimi = Date.parse(r.headers.get('Expires') ?? '')
-  if (dati && prossimi) orari.set(percorso, { dati: new Date(dati), prossimi: new Date(prossimi) })
+  registraOrari(percorso, [r])
   return r.json()
 }
 
@@ -45,11 +59,21 @@ export async function esiGetTutte<T>(percorso: string, conLogin = false): Promis
   await controlla(prima, percorso)
   const risultati: T[] = await prima.json()
   const pagine = Number(prima.headers.get('X-Pages') ?? '1')
+  if (!Array.isArray(risultati) || !Number.isSafeInteger(pagine) || pagine < 1 || pagine > 10000)
+    throw new Error(t('Elenco ESI incompleto o non valido. Riprova tra qualche minuto.'))
+  const risposte = [prima]
   for (let p = 2; p <= pagine; p++) {
     const r = await fetch(`${BASE}${percorso}${sep}page=${p}`, { headers: h })
     await controlla(r, percorso)
-    risultati.push(...(await r.json()))
+    const dati = await r.json()
+    const cambiato = r.headers.get('Last-Modified') && prima.headers.get('Last-Modified') &&
+      r.headers.get('Last-Modified') !== prima.headers.get('Last-Modified')
+    if (!Array.isArray(dati) || cambiato || Number(r.headers.get('X-Pages') ?? pagine) !== pagine)
+      throw new Error(t('Elenco ESI incompleto o non valido. Riprova tra qualche minuto.'))
+    risultati.push(...dati)
+    risposte.push(r)
   }
+  registraOrari(percorso, risposte)
   return risultati
 }
 

@@ -4,8 +4,9 @@
 //
 // Fonti: ESI (elenco oggetti, storico vendite, nomi) e Fuzzwork Market
 // (riassunto dei prezzi per stazione, servizio gratuito della community).
-import { RICERCA, TEMPO_REALE, type Hub } from '../config'
-import { esiGet, esiGetTutte, esiPost } from './esi'
+import { LOGICA_TRADING, RICERCA, type Hub } from '../config'
+import { esiGet, esiGetTutte, esiPost, orariEsi } from './esi'
+import { normalizzaStoria, valutaTrading, type ValutazioneTrading, type TariffeTrading } from './logicaTrading'
 import { t } from './lingua'
 import { inParallelo } from './mercato'
 import { prezzoSopra, prezzoSotto } from './prezzi'
@@ -19,7 +20,7 @@ import {
 } from './rischi'
 import { calcolaPunteggio, type Fattore, type Misure } from './punteggio'
 import type { Tasse } from './tasse'
-import { quotaVersoAcquisti } from './velocita'
+import { salti } from './impostazioni'
 
 export interface Occasione {
   typeId: number
@@ -29,7 +30,7 @@ export interface Occasione {
   guadagnoUnitario: number // netto, tasse incluse
   margine: number // guadagno / costo
   volumeGiornaliero: number // media degli ultimi 30 giorni nella regione
-  pezziAlGiorno: number // quanti puoi realisticamente comprare e rivendere
+  pezziAlGiorno: number // nome legacy: quantità PER GIRO, vedere valutazioneTrading.giorniGiro
   profittoGiornaliero: number
   investimento: number // ISK necessari per un giro
   concorrentiAcquisto: number
@@ -47,6 +48,9 @@ export interface Occasione {
   profittoAtteso: number // profitto stimato corretto per il rischio
   fattori: Fattore[] // cosa ha abbassato il profitto atteso
   prezzi: FontePrezzi
+  valutazioneTrading?: ValutazioneTrading
+  tariffeTrading?: TariffeTrading
+  categoriaTrading?: string
 }
 
 /** Da dove vengono i prezzi di compra e vendi */
@@ -57,6 +61,7 @@ export interface FontePrezzi {
 }
 
 interface OrdineEsi {
+  order_id?: number
   location_id: number
   system_id: number
   issued: string
@@ -112,8 +117,9 @@ export async function cercaOccasioni(
   avanza: Avanzamento,
   forza = false,
   filtri: FiltriRicerca = NESSUN_FILTRO,
+  tipiGiaImpegnati: ReadonlySet<number> = new Set(),
 ): Promise<Occasione[]> {
-  const chiave = `${hub.stazione}:${budget}:${tasse.vendita}:${tasse.broker}:${JSON.stringify(filtri)}`
+  const chiave = `${hub.stazione}:${budget}:${tasse.vendita}:${tasse.broker}:${JSON.stringify(filtri)}:${[...tipiGiaImpegnati].sort((a,b) => a-b).join(',')}`
   // Cercato per nome: lo mostro anche se non passa i controlli, così vedi perché conviene o no
   const perNome = filtri.tipi ? new Set(filtri.tipi) : null
   const margineMinimo = Math.max(RICERCA.margineMinimo, filtri.margineMin ?? 0)
@@ -144,6 +150,9 @@ export async function cercaOccasioni(
   const ricavoVendita = 1 - tasse.broker - tasse.vendita
   const tuttiCandidati = Object.entries(prezzi)
     .map(([id, p]) => {
+      // Gli oggetti con ordini già aperti si gestiscono da «I miei ordini»:
+      // non duplicare esposizione e non fare concorrenza ai propri ordini.
+      if (tipiGiaImpegnati.has(Number(id))) return null
       const maxAcq = Number(p.buy.max)
       const minVen = Number(p.sell.min)
       if (perNome && !perNome.has(Number(id))) return null
@@ -209,8 +218,11 @@ export async function cercaOccasioni(
         `/markets/${hub.regione}/history?type_id=${k.typeId}`,
       )
       const giorno = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)
-      const ultimi30 = storia.filter((g) => g.date >= giorno(30))
-      const ultimi7 = storia.filter((g) => g.date >= giorno(7))
+      const oggi = giorno(0)
+      // L'API non promette l'ordine del vettore; il giorno corrente è incompleto.
+      storia.sort((a, b) => a.date.localeCompare(b.date))
+      const ultimi30 = storia.filter((g) => g.date >= giorno(30) && g.date < oggi)
+      const ultimi7 = ultimi30.filter((g) => g.date >= giorno(7))
       // Scambiato quasi ogni giorno e da abbastanza tempo: niente fiammate da evento.
       const costante = ultimi30.length >= RICERCA.giorniAttiviMinimi
       const vecchio = storia.length > 0 && storia[0].date <= giorno(RICERCA.storiaMinimaGiorni)
@@ -234,11 +246,21 @@ export async function cercaOccasioni(
             volume: g.volume,
           }))
           const a = analizza(giorni, k.acquisto, k.vendita, volume, k.merceInVendita, k.concorrentiVendita)
-          risultati.push({
+          // Prima selezione con il motore nuovo, sui prezzi di Fuzzwork: serve SOLO a scegliere chi
+          // controllare con gli ordini veri di CCP (la valutazione finale si rifà con quelli).
+          // Chi non passerebbe comunque (ordini che lo storico dice non si riempiono, prezzi fuori
+          // norma) non occupa un posto tra i finalisti; gli altri si ordinano per profitto realistico.
+          const pre = perNome
+            ? null
+            : valutaTrading(
+                { acquisto: k.acquisto, vendita: k.vendita, budget, tasse, storia: giorni, prezziConfermati: true, oraPrezzi: Date.now() },
+                LOGICA_TRADING,
+              )
+          if (!pre || pre.ammissibile) risultati.push({
             merceInVendita: k.merceInVendita,
             prezzoSubitoAcquisto: k.subitoAcquisto,
             prezzoSubitoVendita: k.subitoVendita,
-            quotaAcquisti: quotaVersoAcquisti(giorni),
+            quotaAcquisti: LOGICA_TRADING.quotaFlussoAcquisto,
             storia: giorni,
             media30: a.media30,
             variazione7: a.variazione7,
@@ -269,7 +291,7 @@ export async function cercaOccasioni(
             margine: k.margine,
             volumeGiornaliero: volume,
             pezziAlGiorno: pezzi,
-            profittoGiornaliero: k.guadagno * pezzi,
+            profittoGiornaliero: pre ? pre.profittoGiornaliero : k.guadagno * pezzi,
             investimento: k.acquisto * costoAcquisto * pezzi,
             concorrentiAcquisto: k.concorrentiAcquisto,
             concorrentiVendita: k.concorrentiVendita,
@@ -313,8 +335,14 @@ export async function cercaOccasioni(
   const scartati = new Set<Occasione>()
   await inParallelo(migliori, 6, async (o) => {
     try {
-      const ordini = await esiGetTutte<OrdineEsi>(`/markets/${hub.regione}/orders?type_id=${o.typeId}&order_type=all`)
-      const vivo = prezziVivi(ordini, hub, o.volumeGiornaliero)
+      const percorso = `/markets/${hub.regione}/orders?type_id=${o.typeId}&order_type=all`
+      const ordini = await esiGetTutte<OrdineEsi>(percorso)
+      const sistemi = [...new Set(ordini.filter((x) => x.is_buy_order && x.location_id !== hub.stazione &&
+        x.system_id !== hub.sistema && /^\d+$/.test(x.range) && Number(x.range) > 0).map((x) => x.system_id))]
+      const distanze = new Map<number, number>()
+      await inParallelo(sistemi, 3, async (id) => { distanze.set(id, await salti(id, hub.sistema)) })
+      const vivo = prezziVivi(ordini, hub, o.volumeGiornaliero, distanze)
+      if (!vivo) { scartati.add(o); return }
       if (vivo) {
         const acquisto = prezzoSopra(vivo.migliorAcquisto)
         const vendita = prezzoSotto(vivo.migliorVendita)
@@ -353,7 +381,7 @@ export async function cercaOccasioni(
           variazione7: a.variazione7,
           segnali: a.segnali,
           rischio: livelloRischio(a.segnali),
-          prezzi: { fonte: 'ccp', ora: Date.now(), esche: vivo.esche },
+          prezzi: { fonte: 'ccp', ora: orariEsi(percorso)?.dati.getTime() ?? 0, esche: vivo.esche },
         })
         Object.assign(o.misure, {
           profittoStimato: guadagno * pezzi,
@@ -363,6 +391,26 @@ export async function cercaOccasioni(
           prezzoVendita: vendita,
           giorniDiMerce: a.giorniDiMerce,
         })
+
+        // Il piano completo usa capitale comprensivo di commissioni/reinserimenti,
+        // quantità intere e SOMMA dei tempi di acquisto e vendita.
+        o.storia = normalizzaStoria(o.storia, Date.now())
+        const v = valutaTrading({ acquisto, vendita, budget, tasse, storia: o.storia,
+          prezziConfermati: true, oraPrezzi: o.prezzi.ora }, LOGICA_TRADING)
+        o.valutazioneTrading = v
+        o.tariffeTrading = { broker: tasse.broker, vendita: tasse.vendita }
+        o.categoriaTrading = await categoriaDi(o.typeId).catch(() => null) ?? 'unknown'
+        // Anche la ricerca per nome non può trasformare un dato mancante in un consiglio operativo.
+        if (!v.ammissibile || !v.costi) { scartati.add(o); return }
+        Object.assign(o, {
+          pezziAlGiorno: v.quantita, // nome legacy: la UI ora lo identifica come quantità PER GIRO
+          profittoGiornaliero: v.profittoGiornaliero,
+          investimento: v.costi.capitaleNecessario,
+          guadagnoUnitario: v.costi.netto / v.quantita,
+          margine: v.costi.rendimento,
+        })
+        Object.assign(o.misure, { profittoStimato: v.profittoGiornaliero,
+          pezziAlGiorno: v.quantita / v.giorniGiro, investimento: v.costi.capitaleNecessario })
       }
       const cambi = ordini.filter((x) => x.location_id === hub.stazione && x.issued >= unOraFa).length
       o.misure.cambiUltimaOra = cambi
@@ -372,7 +420,8 @@ export async function cercaOccasioni(
         o.rischio = livelloRischio(o.segnali)
       }
     } catch {
-      /* lettura non riuscita: restano i prezzi di Fuzzwork e gli altri segnali */
+      // Fuzzwork serve a scoprire candidati, non ad autorizzare prezzi non verificati.
+      scartati.add(o)
     }
   })
   for (let i = migliori.length - 1; i >= 0; i--) if (scartati.has(migliori[i])) migliori.splice(i, 1)
@@ -414,21 +463,31 @@ export interface PrezziVivi {
  * - In vendita contano gli ordini nella stazione.
  * - In acquisto contano anche gli ordini fuori stazione che arrivano fin lì (raggio «region»,
  *   o un raggio più ampio della stazione nello stesso sistema): si prendono la stessa merce.
- * - Gli ordini con pochissimi pezzi (ordini-esca) e quelli di acquisto con una quantità minima
- *   (chi vende pochi pezzi non può usarli) non sono il prezzo vero da battere.
+ * - Anche i piccoli ordini e gli acquisti con min_volume elevato restano nel book:
+ *   non si presume che un ordine piccolo sia falso. Un min_volume alto può rendere
+ *   la quotazione prudente, mai autorizzare a ignorare una vendita immediatamente eseguibile.
  */
-export function prezziVivi(ordini: OrdineEsi[], hub: Hub, volumeGiornaliero: number): PrezziVivi | null {
-  const minimo = Math.max(1, Math.ceil(volumeGiornaliero * TEMPO_REALE.quotaEsca))
-  const vendite = ordini.filter((x) => !x.is_buy_order && x.location_id === hub.stazione)
-  const acquisti = ordini.filter(
+export function prezziVivi(ordini: OrdineEsi[], hub: Hub, _volumeGiornaliero: number,
+  distanze: ReadonlyMap<number, number> = new Map()): PrezziVivi | null {
+  const validi = ordini.filter((x) => Number.isFinite(x.price) && x.price > 0 &&
+    Number.isSafeInteger(x.volume_remain) && x.volume_remain > 0 && Number.isFinite(Date.parse(x.issued)))
+  const vendite = validi.filter((x) => !x.is_buy_order && x.location_id === hub.stazione)
+  // Per i raggi numerici da altri sistemi servirebbe la distanza esatta: senza
+  // tale dato non dichiarare questo book completo/verificato.
+  if (validi.some((x) => x.is_buy_order && x.location_id !== hub.stazione &&
+      x.system_id !== hub.sistema && /^\d+$/.test(x.range) && Number(x.range) > 0 && !distanze.has(x.system_id))) return null
+  const acquisti = validi.filter(
     (x) =>
       x.is_buy_order &&
       (x.location_id === hub.stazione ||
         x.range === 'region' ||
-        (x.system_id === hub.sistema && x.range !== 'station')),
+        (x.system_id === hub.sistema && x.range !== 'station') ||
+        (/^\d+$/.test(x.range) && distanze.has(x.system_id) && distanze.get(x.system_id)! <= Number(x.range))),
   )
-  const veroVendita = vendite.filter((x) => x.volume_remain >= minimo)
-  const veroAcquisto = acquisti.filter((x) => x.volume_remain >= minimo && (x.min_volume ?? 1) <= minimo)
+  // Anche UN pezzo al prezzo migliore è un ordine reale. Ignorarlo può far
+  // suggerire un acquisto che incrocia subito una vendita, distruggendo il margine.
+  const veroVendita = vendite
+  const veroAcquisto = acquisti
   if (!veroVendita.length || !veroAcquisto.length) return null
   const migliorVendita = Math.min(...veroVendita.map((x) => x.price))
   const migliorAcquisto = Math.max(...veroAcquisto.map((x) => x.price))

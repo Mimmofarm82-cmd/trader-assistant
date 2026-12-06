@@ -51,6 +51,8 @@ export default function Divisione({
         </label>
       </div>
       <p className="tenue piccolo">
+        {t('Il piano conserva il 20% liquido e limita le nuove proposte per categoria. Gli ordini liberi devono essere verificati.')}{' '}
+        {t('Le esposizioni già aperte e il magazzino vanno inclusi separatamente prima di aumentare gli investimenti.')}{' '}
         {t(
           'Prima le occasioni che rendono di più per ogni ISK, al massimo il {quota} del capitale su un oggetto solo, e solo quante ne puoi seguire con gli ordini liberi (ogni oggetto ne usa due: acquisto e vendita).',
           { quota: new Intl.NumberFormat(locale, { style: 'percent' }).format(QUOTA_MASSIMA) },
@@ -59,7 +61,9 @@ export default function Divisione({
       </p>
       {d && d.parti.length === 0 && (
         <p className="tenue">
-          {ordiniLiberi === 0
+          {ordiniLiberi === null
+            ? t('Ordini disponibili non verificati: il piano resta in attesa, non presume slot illimitati.')
+            : ordiniLiberi === 0
             ? t('Non hai ordini liberi: chiudi qualche ordine o allena Trade e Retail.')
             : t('Nessuna occasione da dividere: cerca prima le occasioni qui sotto.')}
         </p>

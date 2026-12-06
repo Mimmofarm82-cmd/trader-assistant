@@ -2,8 +2,8 @@
 //
 // Parte dal profitto giornaliero stimato (margine netto × pezzi che puoi fare al giorno)
 // e lo moltiplica per un fattore di sconto per ogni rischio. Il risultato, il «profitto
-// atteso», è ancora in ISK al giorno: si legge come «quanto ti aspetti davvero di guadagnare
-// tenendo conto di tutto». Lo stile di trading (profilo) decide quanto pesa ogni rischio;
+// atteso», è ancora in ISK al giorno: è una classifica euristica di scenari,
+// NON un valore atteso statistico calibrato. Lo stile di trading decide il peso dei rischi;
 // l'obiettivo decide come ordinare: per profitto, per rendimento sul capitale o per poco lavoro.
 import {
   ESPERIENZA,

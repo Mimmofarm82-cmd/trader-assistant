@@ -107,6 +107,42 @@ export const RICERCA = {
   aggiornaOgniMinuti: 10,
 }
 
+// Motore station trading v2. SOGLIE E QUOTE PROVVISORIE, NON DATI OSSERVATI.
+// ESI pubblica volumi regionali: quotaStazione e quotaFlussoAcquisto sono ipotesi
+// esplicite da calibrare sui riempimenti del giocatore, non probabilità misurate.
+export const LOGICA_TRADING = {
+  quotaStazione: 0.25,
+  quotaPersonale: 0.05,
+  quotaFlussoAcquisto: 0.5,
+  giorniAcquistoMassimi: 2,
+  giorniVenditaMassimi: 3,
+  giorniMinimiPerGiro: 1,
+  modificheAcquisto: 1,
+  modificheVendita: 2,
+  scostamentoPerModifica: 0.005,
+  scontoReinserimento: 0, // prudente finché non è disponibile il tasso effettivo del personaggio
+  commissioneMinima: ORDINE.commissioneMinima,
+  margineMinimo: RICERCA.margineMinimo,
+  ribassoStress: 0.05,
+  massimoPrezzoSuStorico: 1.15,
+  giorniAttiviMinimi: RICERCA.giorniAttiviMinimi,
+  massimoRitardoStoricoGiorni: 2,
+  massimaEtaPrezziMs: 15 * 60_000,
+}
+
+// PROVVISORI. Gli slot vengono riservati per entrambi i lati, anche se il primo
+// acquisto può chiudersi prima della vendita: scelta prudente, non obbligo del gioco.
+export const CAPITALE_TRADING = {
+  riserva: 0.2,
+  quotaOggetto: 0.25,
+  quotaGruppo: 0.5,
+  quotaTotale: 0.8,
+  slotPerOggetto: 2,
+}
+
+// PROVVISORIO: soglia per il confronto marginale delle modifiche agli ordini.
+export const MODIFICA_TRADING = { margineSicurezza: 1.5 }
+
 // Statistiche mercato (PROVVISORI): quanti oggetti controllare con lo storico vendite di CCP.
 // Prima scelgo i candidati dal riassunto di Fuzzwork (gratis), poi leggo lo storico solo per quelli.
 export const STATISTICHE_MERCATO = {

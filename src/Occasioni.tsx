@@ -7,7 +7,7 @@ import { pubblica, pubblicaOccasioni, type Cosa } from './lib/daFare'
 import { calcolaPunteggio, valorePerObiettivo, type Punteggio } from './lib/punteggio'
 import Divisione from './Divisione'
 import Grafico from './Grafico'
-import { esiPost, formattaBreve, formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
+import { esiGetTutte, esiPost, formattaBreve, formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { esperienzaPerOggetto, type Esperienza } from './lib/esperienza'
 import { transazioniSalvate } from './lib/profitti'
 import { locale, t, tx } from './lib/lingua'
@@ -29,6 +29,10 @@ import { giorniPerRiempire, testoTempo } from './lib/velocita'
  * tua vendita), l'ordine si riempie solo in quei giorni.
  */
 function tempi(o: Occasione) {
+  if (o.valutazioneTrading) return {
+    compra: o.valutazioneTrading.giorniAcquisto,
+    vendi: o.valutazioneTrading.giorniVendita,
+  }
   const giorni = o.storia.length || 1
   const giorniBuoniAcquisto = Math.max(0.05, o.storia.filter((g) => g.basso <= o.prezzoAcquisto).length / giorni)
   const giorniBuoniVendita = Math.max(0.05, o.storia.filter((g) => g.alto >= o.prezzoVendita).length / giorni)
@@ -250,7 +254,9 @@ export default function Occasioni({
     setAvanzamento(t('Avvio la ricerca…'))
     try {
       // Sempre dati freschi: sia il clic sia l'aggiornamento automatico rifanno la ricerca.
-      const r = await cercaOccasioni(HUB[hubIndice], budget, tasse, setAvanzamento, true, filtri)
+      const aperti = await esiGetTutte<{ type_id: number }>(`/characters/${characterId}/orders`, true)
+      const r = await cercaOccasioni(HUB[hubIndice], budget, tasse, setAvanzamento, true, filtri,
+        new Set(aperti.map((o) => o.type_id)))
       setOccasioni(r)
       setPerNome(!!filtri.tipi)
     } catch (e) {
@@ -499,7 +505,7 @@ export default function Occasioni({
       {visibili && visibili.length > 0 && (
         <p className="tenue piccolo">
           {t(
-            'Classifica per profitto atteso: il profitto stimato (margine netto × pezzi al giorno, con il {quota} del volume) ridotto per concorrenza, merce già in vendita, andamento, instabilità, prezzi fuori norma e affidabilità della stima. Non è una garanzia di guadagno: controlla sempre il mercato nel gioco prima di comprare.',
+            'Classifica di scenari: profitto netto del giro diviso per il tempo necessario a comprare e rivendere, poi ridotto dai fattori di rischio. La quota personale ipotizzata è {quota} del flusso attribuito alla stazione, non dell’intera regione. Non è una probabilità misurata né una garanzia: controlla il mercato nel gioco.',
             { quota: percentuale(RICERCA.quotaMercato) },
           )}
         </p>
@@ -605,7 +611,7 @@ function AvvisoOccasioni() {
   )
 }
 
-function Scheda({
+export function Scheda({
   o,
   p,
   obiettivo,
@@ -736,8 +742,8 @@ function Scheda({
         </div>
         <div className="ordine-riga dati tenue">
           <span>{t('Margine netto {pct}', { pct: percentuale(o.margine) })}</span>
-          <span>{t('Venduti {n}/giorno', { n: formattaNumero(Math.round(o.volumeGiornaliero)) })}</span>
-          <span>{t('Tu: {n} pz/giorno', { n: formattaNumero(o.pezziAlGiorno) })}</span>
+          <span>{t('Scambiati nella regione: {n}/giorno', { n: formattaNumero(Math.round(o.volumeGiornaliero)) })}</span>
+          <span>{t('Quantità per giro: {n} pezzi', { n: formattaNumero(o.pezziAlGiorno) })}</span>
           <span>{t('Investi {isk}', { isk: milioni(o.investimento) })}</span>
           <span>
             {t('Concorrenti {acquisto} in acquisto, {vendita} in vendita', {
@@ -746,6 +752,16 @@ function Scheda({
             })}
           </span>
         </div>
+        {o.valutazioneTrading?.costi && (
+          <p className="piccolo tenue">
+            {t('Scenario provvisorio: quota stazione {stazione}, quota personale {personale}. Tempi non garantiti.', {
+              stazione: percentuale(o.valutazioneTrading.ipotesi.quotaStazione),
+              personale: percentuale(o.valutazioneTrading.ipotesi.quotaPersonale),
+            })}{' '}
+            {t('Ribasso di prova: profitto residuo {isk} per giro.', { isk: formattaIsk(o.valutazioneTrading.profittoStress) })}{' '}
+            {t('Riserva per modifiche ordine: {isk}.', { isk: formattaIsk(o.valutazioneTrading.costi.reinserimenti) })}
+          </p>
+        )}
         <div className="ordine-riga dati piccolo">
           <span>
             ⏱ {tx('Compri in {tempo}', { tempo: <b>{testoTempo(tempi(o).compra)}</b> })}
@@ -756,7 +772,7 @@ function Scheda({
         <p className="piccolo tenue fonte-prezzi">
           {o.prezzi.fonte === 'ccp'
             ? '🟢 ' +
-              t('Prezzi in tempo reale da CCP, letti alle {ora}.', {
+              t('Prezzi del mercato CCP, dati delle {ora}.', {
                 ora: new Date(o.prezzi.ora).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }),
               })
             : '🟡 ' + t('Prezzi dal riassunto di Fuzzwork: possono avere fino a mezz’ora.')}
