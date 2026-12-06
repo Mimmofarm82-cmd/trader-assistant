@@ -213,3 +213,23 @@ test('liquidazione: lo stesso ordine non paga due volte fra richieste della stes
   const [x, y] = liquida([a, b], [book(1, 10, 100, { range: 'region', regione: 10000002 })], 0)
   assert.equal(x.vendibili + y.vendibili, 100)
 })
+
+test('istruzioni a mano per tranche: la somma simulata è distinta dal minimo con un prezzo unico', async () => {
+  const { sequenzaManuale } = await import('../src/lib/capitale.ts')
+  const s = sequenzaManuale(
+    [
+      { ordine: 1, prezzo: 100, pezzi: 10, luogo: 60003760 },
+      { ordine: 2, prezzo: 90, pezzi: 5, luogo: 60003760 },
+      { ordine: 3, prezzo: 50, pezzi: 5, luogo: 60004588 },
+    ],
+    0.05,
+  )
+  assert.deepEqual(s.passi.map((p) => [p.passo, p.pezzi, p.prezzoMinimo]), [[1, 10, 100], [2, 5, 90], [3, 5, 50]])
+  assert.equal(s.passi[0].netto, 950)
+  assert.equal(s.simulato, 950 + 427.5 + 237.5)
+  assert.equal(s.passi.at(-1)!.nettoFinQui, s.simulato)
+  assert.equal(s.prezzoLimiteUnico, 50)
+  assert.equal(s.minimoUnPrezzo, 950) // 20 pezzi × 50, meno il 5%
+  assert.ok(s.minimoUnPrezzo < s.simulato)
+  assert.equal(sequenzaManuale([], 0.05).prezzoLimiteUnico, null)
+})

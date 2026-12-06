@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import CampiRaffinazione from './CampiRaffinazione'
+import CampiRaffinazione, { ProfiloLuogo } from './CampiRaffinazione'
+import { parametriPer } from './lib/profiliRaffinazione'
 import { HUB, INDUSTRIA } from './config'
 import { caricaMieiBlueprint, type MieiBlueprint } from './lib/blueprint'
 import {
@@ -79,9 +80,11 @@ export default function CosaFarne({ characterId }: { characterId: number }) {
     return depositi.find((d) => d.id === scelto) ?? [...depositi].sort((a, b) => b.rocce.length + b.materiali.length - (a.rocce.length + a.materiali.length))[0]
   }, [depositi, scelto])
 
+  // Resa e tassa del posto dove sta la merce (o quelle generali, se il posto non ne ha)
+  const raff = parametriPer(deposito?.id ?? null, imp.profiliRaffinazione, { resa: imp.resaBaseRaffinazione, tassa: imp.tassaRaffinazione })
   const analisi = useMemo(
-    () => (deposito && dati && prezzi ? analizza(deposito, dati, skill, prezzi, imp.resaBaseRaffinazione, imp.tassaRaffinazione) : null),
-    [deposito, dati, prezzi, skill, imp.resaBaseRaffinazione, imp.tassaRaffinazione],
+    () => (deposito && dati && prezzi ? analizza(deposito, dati, skill, prezzi, raff.resa, raff.tassa) : null),
+    [deposito, dati, prezzi, skill, raff.resa, raff.tassa],
   )
 
   useEffect(() => {
@@ -187,6 +190,7 @@ export default function CosaFarne({ characterId }: { characterId: number }) {
             </label>
             <CampiRaffinazione />
           </div>
+          {deposito && <ProfiloLuogo key={deposito.id} luogo={deposito.id} nome={deposito.nome} />}
 
           {!analisi ? (
             <p className="tenue">{t('Calcolo…')}</p>

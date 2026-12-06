@@ -3471,3 +3471,52 @@ button.pericolo {
 .finestra-altro .icona-menu {
   font-size: 1.4rem;
 }
+
+/* Miglioramenti della revisione: natura della pagina, conto del viaggio, tranche, profili, opportunità */
+.natura-pagina {
+  margin: 0.25rem 0 0.75rem;
+}
+.natura-pagina a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.conto-viaggio {
+  margin-top: 0.75rem;
+}
+.conto-viaggio > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+.conto-viaggio .scelta,
+.profilo-raffinazione .scelta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+.sequenza-tranche {
+  margin-bottom: 0.75rem;
+}
+.sequenza-tranche li {
+  margin: 0.25rem 0;
+}
+.sequenza-tranche li button {
+  min-height: 44px;
+  margin-left: 0.25rem;
+}
+.profilo-raffinazione {
+  border: 1px solid var(--bordo, rgba(255, 255, 255, 0.15));
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem 0.75rem;
+  margin: 0.75rem 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.profilo-raffinazione button {
+  min-height: 44px;
+  justify-self: start;
+}

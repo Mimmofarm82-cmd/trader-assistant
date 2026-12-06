@@ -1,3 +1,4 @@
+import { segnaLettura } from './lib/revisione'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { notifica, suonaAvviso } from './lib/avvisi'
 import { cambiaImpostazioni, leggiImpostazioni, useImpostazioni, type Impostazioni } from './lib/impostazioni'
@@ -64,6 +65,7 @@ export default function Ordini({
     segnaControllo(true)
     try {
       const nuovi = await caricaOrdini(characterId, leggiModifiche())
+      segnaLettura('ordini')
       // Imparare dai riempimenti: un'osservazione per ordine, anche per quelli aperti o annullati
       aggiornaOsservazioni(characterId, nuovi).catch(() => undefined)
       // Avviso solo per i sorpassi nuovi (non al primo caricamento).

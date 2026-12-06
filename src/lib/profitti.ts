@@ -14,6 +14,7 @@ import {
   type Intervallo,
 } from './letturaStorico'
 import { t } from './lingua'
+import { segnaLettura } from './revisione'
 import { segnalaScrittura } from './spazio'
 
 export interface Transazione {
@@ -111,8 +112,9 @@ export interface StoricoLetto {
 let inCorso: { id: number; quando: number; promessa: Promise<StoricoLetto> } | null = null
 
 /** Scarica da CCP tutte le transazioni e tutto il registro, li unisce a quelli salvati e li restituisce. */
-export function aggiornaStorico(characterId: number): Promise<StoricoLetto> {
-  if (inCorso && inCorso.id === characterId && Date.now() - inCorso.quando < 60_000) return inCorso.promessa
+export function aggiornaStorico(characterId: number, forza = false): Promise<StoricoLetto> {
+  // «forza»: chi chiede esplicitamente di rileggere non riceve la lettura di un minuto fa
+  if (!forza && inCorso && inCorso.id === characterId && Date.now() - inCorso.quando < 60_000) return inCorso.promessa
   const promessa = leggiStorico(characterId)
   inCorso = { id: characterId, quando: Date.now(), promessa }
   promessa.catch(() => {
@@ -137,12 +139,15 @@ async function leggiStorico(characterId: number): Promise<StoricoLetto> {
   } catch (e) {
     segnalaScrittura(CHIAVE_C, e)
   }
-  return {
+  const letto = {
     transazioni: unisci(CHIAVE_T, t.voci, (x) => x.transaction_id, (x) => x.date),
     registro: unisci(CHIAVE_R, r.voci, (x) => x.id, (x) => x.date),
     copertura,
     completo,
   }
+  // Dopo il salvataggio: chi combina i dati (il capitale) si ricalcola con lo storico nuovo
+  segnaLettura('storico', Date.now(), t.completa && r.completa)
+  return letto
 }
 
 /** Costo medio d'acquisto per oggetto, da tutti gli acquisti salvati. */

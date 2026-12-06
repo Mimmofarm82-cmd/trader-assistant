@@ -6,7 +6,11 @@ import { dataOra, nomiOggetti, scaricaCsv } from './lib/esporta'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { locale, t } from './lib/lingua'
 import { costruisciLotti, type Contabilita, type Lotto, type OrigineDichiarata, type OrigineLotto, type StatoTassa } from './lib/lotti'
-import { prezziFuzzwork } from './lib/magazzino'
+import { leggiFisico, nomeLuogo, prezziFuzzwork } from './lib/magazzino'
+import { riconciliaPosizioni, type Riconciliazione, type StatoPosizione } from './lib/posizioni'
+import { sequenzaManuale, type Tranche } from './lib/capitale'
+import { testoPerIlGioco } from './lib/prezzi'
+import { copiaTesto } from './lib/copia'
 import { leggiOrigini, ORIGINI, salvaOrigine } from './lib/origini'
 import { calcolaLiquidazione, richiesteDaLotti, type RisultatoLiquidazione } from './lib/liquidazione'
 import { aggiornaStorico, type StoricoLetto } from './lib/profitti'
@@ -451,6 +455,99 @@ function SchedaLotto({
   )
 }
 
+export const nomeStatoPosizione = (s: StatoPosizione) =>
+  ({
+    verificata: t('verificata'),
+    spostata: t('in un\'altra stazione'),
+    parziale: t('trovata in parte'),
+    'non-trovata': t('non trovata'),
+    ipotizzata: t('posizione ipotizzata'),
+  })[s]
+
+/** Come vendere a mano, una tranche alla volta: niente automazione, le vendite le fai tu nel gioco. */
+function SequenzaTranche({ tranche, tassa, luogo }: { tranche: Tranche[]; tassa: number; luogo: (id: number) => string }) {
+  const [copiato, setCopiato] = useState<string | null>(null)
+  if (!tranche.length) return null
+  const s = sequenzaManuale(tranche, tassa)
+  return (
+    <div className="sequenza-tranche">
+      <h4>{t('Come vendere a mano, una tranche alla volta')}</h4>
+      <ol className="piccolo">
+        {s.passi.map((p) => (
+          <li key={p.passo}>
+            {t('Vendi {pezzi} pezzi a non meno di {prezzo}{dove}: incassi {netto} (in tutto {finora}).', {
+              pezzi: formattaNumero(p.pezzi),
+              prezzo: formattaIsk(p.prezzoMinimo),
+              dove: p.luogo ? ' ' + t('(compratore a {luogo})', { luogo: luogo(p.luogo) }) : '',
+              netto: formattaIsk(p.netto),
+              finora: formattaIsk(p.nettoFinQui),
+            })}{' '}
+            <button
+              className="piccolo"
+              onClick={() =>
+                copiaTesto(testoPerIlGioco(p.prezzoMinimo)).then(
+                  (ok) => setCopiato(ok ? t('Prezzo {p} copiato: incollalo nel gioco.', { p: testoPerIlGioco(p.prezzoMinimo) }) : t('Non riesco a copiare: scrivi {p} nel gioco.', { p: testoPerIlGioco(p.prezzoMinimo) })),
+                )
+              }
+            >
+              {t('Copia il prezzo')}
+            </button>
+          </li>
+        ))}
+      </ol>
+      {copiato && <p className="piccolo" role="status">{copiato}</p>}
+      <p className="piccolo tenue">
+        {t('Il totale ({simulato}) presume una vendita per compratore, ognuna al suo prezzo. Con una vendita sola e un prezzo limite unico di {limite} è sicuro solo il minimo: {minimo}. I compratori cambiano di minuto in minuto: controlla ogni passo nella finestra del mercato.', {
+          simulato: formattaIsk(s.simulato),
+          limite: s.prezzoLimiteUnico === null ? '—' : formattaIsk(s.prezzoLimiteUnico),
+          minimo: formattaIsk(s.minimoUnPrezzo),
+        })}
+      </p>
+    </div>
+  )
+}
+
+/** Dove sta la merce: asset di CCP contro pezzi dei lotti (il costo resta quello dei lotti). */
+function AvvisoPosizioni({ p, nome, luogo }: { p: { r: Riconciliazione; ora: Date | null; motivo: 'permesso' | 'errore' | null }; nome: (id: number) => string; luogo: (id: number) => string }) {
+  const { r } = p
+  if (!r.assetLetti)
+    return (
+      <p className="piccolo tenue" role="status">
+        <strong>{t('Posizione ipotizzata')}</strong>{' '}
+        {p.motivo === 'permesso'
+          ? t('Senza il permesso di leggere gli asset considero la merce nella stazione dove l\'hai comprata: se l\'hai spostata, consumata o messa in un contratto, il conto è sbagliato.')
+          : t('Non sono riuscito a leggere gli asset da CCP: considero la merce nella stazione dove l\'hai comprata, senza verifica.')}
+      </p>
+    )
+  const diversi = r.oggetti.filter((o) => o.stato !== 'verificata')
+  return (
+    <div className="piccolo" role="status">
+      <p>
+        {t('Posizioni lette dagli asset di CCP alle {ora}: trovati {v} pezzi su {n} dei lotti. Il costo resta quello dei lotti (FIFO).', {
+          ora: p.ora ? p.ora.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) : '—',
+          v: formattaNumero(r.verificati),
+          n: formattaNumero(r.totali),
+        })}
+      </p>
+      {diversi.length > 0 && (
+        <ul className="voci-conto">
+          {diversi.map((o) => (
+            <li key={o.typeId} className={o.nonTrovati > 0 ? 'negativo' : ''}>
+              {nome(o.typeId)} — {nomeStatoPosizione(o.stato)}
+              {o.dove.length > 0 && ': ' + o.dove.map((d) => t('{n} a {luogo}', { n: formattaNumero(d.pezzi), luogo: luogo(d.luogo) }) + (d.inVendita ? ` (${t('{n} in vendita', { n: formattaNumero(d.inVendita) })})` : '')).join(', ')}
+              {o.nonTrovati > 0 &&
+                ' · ' +
+                  t('{n} pezzi non trovati: forse in un contratto, consumati in produzione, spostati in un\'altra struttura o persi. Non li conto nell\'incasso.', {
+                    n: formattaNumero(o.nonTrovati),
+                  })}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 /** «Quanto incasserei vendendo adesso?»: consuma i compratori veri, dal migliore al peggiore. */
 export function ValoreDiLiquidazione({
   characterId,
@@ -468,23 +565,50 @@ export function ValoreDiLiquidazione({
   const [aperto, setAperto] = useState<string | null>(null)
   const [errore, setErrore] = useState<string | null>(null)
   const [calcolo, setCalcolo] = useState(false)
+  const [posizioni, setPosizioni] = useState<{ r: Riconciliazione; ora: Date | null; motivo: 'permesso' | 'errore' | null } | null>(null)
+  const [nomiLuoghi, setNomiLuoghi] = useState<Map<number, string>>(new Map())
   const richieste = richiesteDaLotti(lotti, stazione)
   if (!richieste.length) return null
-  // Costo dei pezzi rimasti per oggetto e stazione, con lo stesso criterio delle richieste
-  const costoDi = (typeId: number, luogo: number) =>
-    lotti
-      .filter((l) => l.origine === 'trading' && l.typeId === typeId && (l.stazione ?? stazione) === luogo)
-      .reduce((s, l) => s + (l.costoResiduo ?? 0), 0)
+  const luogo = (id: number) => nomiLuoghi.get(id) ?? String(id)
+  // Costo dei pezzi rimasti, sempre dalla contabilità dei lotti. Con le posizioni ipotizzate per
+  // stazione d'acquisto; con quelle verificate al costo medio dei pezzi rimasti dell'oggetto,
+  // perché la merce spostata non porta con sé il suo lotto.
+  const costoDi = (typeId: number, luogo: number) => {
+    const propri = lotti.filter((l) => l.origine === 'trading' && l.typeId === typeId)
+    if (!posizioni?.r.assetLetti)
+      return propri.filter((l) => (l.stazione ?? stazione) === luogo).reduce((s, l) => s + (l.costoResiduo ?? 0), 0)
+    const pezzi = propri.reduce((s, l) => s + l.quantitaResidua, 0)
+    const costo = propri.reduce((s, l) => s + (l.costoResiduo ?? 0), 0)
+    const qui = posizioni.r.richieste.find((x) => x.typeId === typeId && x.luogo === luogo)?.pezzi ?? 0
+    return pezzi > 0 ? (costo / pezzi) * qui : 0
+  }
 
   const calcola = async () => {
     setCalcolo(true)
     setErrore(null)
     try {
-      const [tasse, miei] = await Promise.all([
+      const [tasse, miei, letto] = await Promise.all([
         tasseDelPersonaggio(characterId, stazione),
         esiGet<OrdineMioBreve[]>(`/characters/${characterId}/orders`, true),
+        leggiFisico(characterId).then(
+          (x) => (x ? { ...x, motivo: null } : { fisico: null, ora: null, motivo: 'permesso' as const }),
+          () => ({ fisico: null, ora: null, motivo: 'errore' as const }),
+        ),
       ])
-      setR(await calcolaLiquidazione(richieste, tasse.vendita, new Set(miei.map((o) => o.order_id))))
+      const pos = riconciliaPosizioni(richieste, letto.fisico)
+      setPosizioni({ r: pos, ora: letto.ora, motivo: letto.motivo })
+      const conto = await calcolaLiquidazione(pos.richieste, tasse.vendita, new Set(miei.map((o) => o.order_id)))
+      setR(conto)
+      // Nomi delle stazioni: dove sta la merce e dove stanno i compratori
+      const ids = [
+        ...new Set([
+          ...pos.oggetti.flatMap((o) => o.dove.map((d) => d.luogo)),
+          ...conto.righe.flatMap((x) => [x.luogo, ...x.tranche.flatMap((y) => (y.luogo ? [y.luogo] : []))]),
+        ]),
+      ]
+      Promise.all(ids.map((id) => nomeLuogo(id).then((n) => [id, n] as const)))
+        .then((n) => setNomiLuoghi(new Map(n)))
+        .catch(() => undefined)
       setContesto({ tasse: { vendita: tasse.vendita, broker: tasse.broker }, miei })
     } catch (e) {
       setErrore((e as Error).message)
@@ -501,7 +625,7 @@ export function ValoreDiLiquidazione({
     <div className="pannello blocco liquidazione">
       <h3>{t('Quanto incasserei vendendo subito?')}</h3>
       <p className="tenue piccolo">
-        {t("Uso gli ordini di acquisto visibili adesso da CCP: prima il compratore che paga di più, solo per i pezzi che vuole, poi gli altri. Escludo i tuoi ordini e i compratori nelle strutture dei giocatori (non posso verificare l'accesso). La merce la considero nella stazione dove l'hai comprata.")}
+        {t("Uso gli ordini di acquisto visibili adesso da CCP: prima il compratore che paga di più, solo per i pezzi che vuole, poi gli altri. Escludo i tuoi ordini e i compratori nelle strutture dei giocatori (non posso verificare l'accesso). Dove sta la merce lo leggo dagli asset di CCP, se mi hai dato il permesso; il costo viene sempre dai lotti.")}
       </p>
       <button onClick={calcola} disabled={calcolo}>
         {calcolo ? t('Calcolo…') : r ? t('Ricalcola') : t('Calcola il valore di liquidazione')}
@@ -511,6 +635,7 @@ export function ValoreDiLiquidazione({
           {errore}
         </div>
       )}
+      {posizioni && <AvvisoPosizioni p={posizioni} nome={nome} luogo={luogo} />}
       {r && (
         <>
           <p>
@@ -541,6 +666,7 @@ export function ValoreDiLiquidazione({
               <thead>
                 <tr>
                   <th scope="col">{t('Oggetto')}</th>
+                  <th scope="col">{t('Dove')}</th>
                   <th scope="col">{t('Pezzi')}</th>
                   <th scope="col">{t('Vendibili adesso')}</th>
                   <th scope="col">{t('Prezzo medio')}</th>
@@ -556,6 +682,13 @@ export function ValoreDiLiquidazione({
                     <Fragment key={k}>
                       <tr>
                         <th scope="row">{nome(x.typeId)}</th>
+                        <td>
+                          {luogo(x.luogo)}
+                          <span className="piccolo tenue">
+                            {' '}
+                            ({nomeStatoPosizione(posizioni?.r.oggetti.find((o) => o.typeId === x.typeId)?.stato ?? 'ipotizzata')})
+                          </span>
+                        </td>
                         <td>{formattaNumero(x.pezzi)}</td>
                         <td className={x.senzaCompratori > 0 ? 'negativo' : ''}>{formattaNumero(x.vendibili)}</td>
                         <td>{x.prezzoMedio === null ? '—' : formattaIsk(x.prezzoMedio)}</td>
@@ -569,7 +702,8 @@ export function ValoreDiLiquidazione({
                       </tr>
                       {aperto === k && contesto && (
                         <tr>
-                          <td colSpan={7}>
+                          <td colSpan={8}>
+                            <SequenzaTranche tranche={x.tranche} tassa={contesto.tasse.vendita} luogo={luogo} />
                             <LiberaIsk
                               typeId={x.typeId}
                               luogo={x.luogo}

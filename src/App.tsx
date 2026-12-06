@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import './App.css'
 import {
   avviaLogin,
@@ -15,28 +15,16 @@ import { cambiaLingua, lingua, LINGUE, locale, t, tx, type Lingua } from './lib/
 import Bentornato from './Bentornato'
 import Occasioni from './Occasioni'
 import Ordini from './Ordini'
-import Acquisti from './Acquisti'
 import { useAcquisti } from './lib/rivendere'
-import StatisticheMercato from './StatisticheMercato'
-import Profilo from './Profilo'
 import StatoRete from './StatoRete'
-import Magazzino from './Magazzino'
-import PianoSkill from './PianoSkill'
 import Preferiti from './Preferiti'
 import Profitti from './Profitti'
-import Lotti from './Lotti'
 import Statistiche from './Statistiche'
 import Traguardi from './Traguardi'
 import Trasporto from './Trasporto'
-import Industria from './Industria'
-import Radar from './Radar'
+import CapitaleDisponibile from './Capitale'
 import Strategie from './Strategie'
-import Calcolatore from './Calcolatore'
-import Contratti from './Contratti'
-import CosaFarne from './CosaFarne'
 import Lavori from './Lavori'
-import Mining from './Mining'
-import Minerale from './Minerale'
 import GiroGuidato from './GiroGuidato'
 import Automazioni from './Automazioni'
 import BarraOrdini from './BarraOrdini'
@@ -45,12 +33,7 @@ import CampanellaNotifiche from './CampanellaNotifiche'
 import { useCoseDaFare } from './lib/daFare'
 import { AIUTO } from './lib/aiuto'
 import Inizio from './Inizio'
-import CapitaleDisponibile from './Capitale'
-import Liquidazione from './Liquidazione'
-import Impostazioni from './Impostazioni'
 import OrariMigliori, { PromemoriaOrari } from './OrariMigliori'
-import PrevisioniRealta from './PrevisioniRealta'
-import Apprendimento from './Apprendimento'
 import { BarraInBasso, MenuLaterale, SottoMenu, useIndirizzo, type Contatori } from './Navigazione'
 import { MENU, nomePagina } from './lib/menu'
 import { percorso, posizioneDa, type Gruppo } from './lib/navigazione'
@@ -58,6 +41,30 @@ import { HUB } from './config'
 import { caricaSkill, type Skill } from './lib/skill'
 import { useImpostazioni } from './lib/impostazioni'
 import { altriPersonaggi, cambiaPersonaggio, parcheggia, riprendi } from './lib/personaggi'
+
+// Pagine aperte solo quando le visiti: si scaricano la prima volta che servono, così l'apertura
+// del programma (soprattutto sul telefono) è più leggera
+const StatisticheMercato = lazy(() => import('./StatisticheMercato'))
+const Radar = lazy(() => import('./Radar'))
+const Calcolatore = lazy(() => import('./Calcolatore'))
+const Acquisti = lazy(() => import('./Acquisti'))
+const Contratti = lazy(() => import('./Contratti'))
+const Magazzino = lazy(() => import('./Magazzino'))
+const Liquidazione = lazy(() => import('./Liquidazione'))
+const Mining = lazy(() => import('./Mining'))
+const CosaFarne = lazy(() => import('./CosaFarne'))
+const Minerale = lazy(() => import('./Minerale'))
+const Lotti = lazy(() => import('./Lotti'))
+const PrevisioniRealta = lazy(() => import('./PrevisioniRealta'))
+const Apprendimento = lazy(() => import('./Apprendimento'))
+const Profilo = lazy(() => import('./Profilo'))
+const PianoSkill = lazy(() => import('./PianoSkill'))
+const Impostazioni = lazy(() => import('./Impostazioni'))
+const Industria = lazy(() => import('./Industria'))
+
+function Pagina({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<p className="tenue" role="status">{t('Carico la pagina…')}</p>}>{children}</Suspense>
+}
 
 function App() {
   const [sessione, setSessione] = useState<Sessione | null>(() => leggiSessione())
@@ -283,6 +290,9 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
   const [avvisoIndirizzo, chiudiAvvisoIndirizzo] = useIndirizzo()
   const contatori: Contatori = { inizio: urgenti, ordini: daFare, 'ordini/ordini': daFare, 'ordini/rivendere': nuoviAcquisti }
   const id = sessione.characterId
+  // Industria: montata dalla prima visita in poi (stato derivato, niente effetto)
+  const [industriaVista, setIndustriaVista] = useState(gruppo === 'industria')
+  if (gruppo === 'industria' && !industriaVista) setIndustriaVista(true)
   const qui = (g: Gruppo, p?: string) => gruppo === g && (p === undefined || pagina === p)
   // Il titolo della finestra dice dove sei (utile anche con più schede del browser)
   useEffect(() => {
@@ -354,6 +364,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
         </div>
         <Aiuto descrizione={MENU[gruppo].descrizione()} chiave={chiaveAiuto} aperto={aiutoAperto} cambia={setAiutoAperto} />
         <SottoMenu contatori={contatori} />
+        <NaturaPagina gruppo={gruppo} />
 
         {aiutoAperto && <AiutoPannello chiave={chiaveAiuto} />}
 
@@ -363,37 +374,42 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
         <div hidden={!qui('trading', 'stazione')}>
           <Occasioni characterId={id} saldo={saldo} />
         </div>
-        {qui('trading', 'mercato') && <StatisticheMercato />}
+        {qui('trading', 'mercato') && <Pagina><StatisticheMercato /></Pagina>}
         <div hidden={!qui('trading', 'trasporto')}>
           <Trasporto characterId={id} saldo={saldo} />
         </div>
         {/* Sempre montata: controlla i preferiti ogni 5 minuti e avvisa anche da un'altra pagina */}
         <Preferiti characterId={id} attiva={qui('trading', 'preferiti')} />
-        {qui('trading', 'radar') && <Radar attiva />}
-        {qui('trading', 'calcolatore') && <Calcolatore characterId={id} />}
+        {qui('trading', 'radar') && <Pagina><Radar attiva /></Pagina>}
+        {qui('trading', 'calcolatore') && <Pagina><Calcolatore characterId={id} /></Pagina>}
         {qui('trading', 'strategie') && <Strategie />}
 
         {/* I miei ordini: «Ordini» resta montata, controlla gli ordini ogni 5 minuti */}
         <div hidden={!qui('ordini', 'ordini')}>
           <Ordini characterId={id} attiva={qui('ordini', 'ordini')} onDaFare={setDaFare} />
         </div>
-        {qui('ordini', 'rivendere') && <Acquisti characterId={id} attiva />}
-        {qui('ordini', 'contratti') && <Contratti characterId={id} />}
+        {qui('ordini', 'rivendere') && <Pagina><Acquisti characterId={id} attiva /></Pagina>}
+        {qui('ordini', 'contratti') && <Pagina><Contratti characterId={id} /></Pagina>}
 
         {/* Patrimonio */}
-        {qui('patrimonio', 'capitale') && <CapitaleDisponibile characterId={id} saldo={saldo} />}
-        {qui('patrimonio', 'magazzino') && <Magazzino characterId={id} />}
-        {qui('patrimonio', 'liquidazione') && <Liquidazione characterId={id} />}
+        {qui('patrimonio', 'capitale') && <Pagina><CapitaleDisponibile characterId={id} saldo={saldo} /></Pagina>}
+        {qui('patrimonio', 'magazzino') && <Pagina><Magazzino characterId={id} /></Pagina>}
+        {qui('patrimonio', 'liquidazione') && <Pagina><Liquidazione characterId={id} /></Pagina>}
 
         {/* Mining */}
-        {qui('mining', 'minerale') && <MineraleConSkill characterId={id} />}
-        {qui('mining', 'mining') && <Mining characterId={id} />}
-        {qui('mining', 'cosafarne') && <CosaFarne characterId={id} />}
+        {qui('mining', 'minerale') && <Pagina><MineraleConSkill characterId={id} /></Pagina>}
+        {qui('mining', 'mining') && <Pagina><Mining characterId={id} /></Pagina>}
+        {qui('mining', 'cosafarne') && <Pagina><CosaFarne characterId={id} /></Pagina>}
 
         {/* Industria */}
-        <div hidden={gruppo !== 'industria'}>
-          <Industria characterId={id} saldo={saldo} />
-        </div>
+        {/* Si scarica alla prima visita, poi resta montata (nascosta) per non perdere i calcoli */}
+        {industriaVista && (
+          <div hidden={gruppo !== 'industria'}>
+            <Pagina>
+              <Industria characterId={id} saldo={saldo} />
+            </Pagina>
+          </div>
+        )}
         {/* Sempre montata: avvisa quando un lavoro di industria finisce, anche da un'altra pagina */}
         <Lavori characterId={id} attiva={qui('industria', 'lavori')} />
 
@@ -401,15 +417,17 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
         <div hidden={!qui('risultati', 'profitti')}>
           <Profitti characterId={id} attiva={qui('risultati', 'profitti')} />
         </div>
-        {qui('risultati', 'lotti') && <Lotti characterId={id} attiva />}
+        {qui('risultati', 'lotti') && <Pagina><Lotti characterId={id} attiva /></Pagina>}
         <div hidden={!qui('risultati', 'statistiche')}>
           <Statistiche characterId={id} attiva={qui('risultati', 'statistiche')} />
         </div>
         {qui('risultati', 'previsioni') && (
-          <section className="previsioni-pagina">
-            <PrevisioniRealta characterId={id} attiva />
-            <Apprendimento attiva />
-          </section>
+          <Pagina>
+            <section className="previsioni-pagina">
+              <PrevisioniRealta characterId={id} attiva />
+              <Apprendimento attiva />
+            </section>
+          </Pagina>
         )}
         {qui('risultati', 'orari') && <OrariMigliori versione={null} />}
         <div hidden={!qui('risultati', 'traguardi')}>
@@ -417,10 +435,10 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
         </div>
 
         {/* Personaggio */}
-        {qui('personaggio', 'profilo') && <Profilo characterId={id} />}
-        {qui('personaggio', 'piano') && <PianoSkill characterId={id} />}
+        {qui('personaggio', 'profilo') && <Pagina><Profilo characterId={id} /></Pagina>}
+        {qui('personaggio', 'piano') && <Pagina><PianoSkill characterId={id} /></Pagina>}
 
-        {gruppo === 'impostazioni' && <Impostazioni />}
+        {gruppo === 'impostazioni' && <Pagina><Impostazioni /></Pagina>}
       </main>
 
       <BarraInBasso contatori={contatori} />
@@ -430,6 +448,33 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
       <PopupOrdini />
       <Automazioni characterId={id} saldo={saldo} />
     </div>
+  )
+}
+
+/**
+ * Che cosa mostra la pagina: una simulazione, i tuoi ordini veri o risultati già realizzati.
+ * Con i collegamenti alle altre due, così si passa dall'una all'altra senza confonderle.
+ */
+function NaturaPagina({ gruppo }: { gruppo: Gruppo }) {
+  const tipi: { g: Gruppo; testo: () => string; vai: () => string }[] = [
+    { g: 'trading', testo: () => t('Simulazioni: niente è ancora comprato né venduto.'), vai: () => t('Occasioni da simulare') },
+    { g: 'ordini', testo: () => t('I tuoi ordini veri nel gioco: qui decidi cosa sistemare.'), vai: () => t('Azioni sui tuoi ordini') },
+    { g: 'risultati', testo: () => t('Risultati già realizzati, dalle tue compravendite vere.'), vai: () => t('Risultati realizzati') },
+  ]
+  const qui = tipi.find((x) => x.g === gruppo)
+  if (!qui) return null
+  return (
+    <p className="natura-pagina piccolo">
+      <strong>{qui.testo()}</strong>{' '}
+      {tipi
+        .filter((x) => x.g !== gruppo)
+        .map((x, i) => (
+          <span key={x.g}>
+            {i > 0 && ' · '}
+            <a href={percorso({ gruppo: x.g, pagina: null })}>{x.vai()}</a>
+          </span>
+        ))}
+    </p>
   )
 }
 

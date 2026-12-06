@@ -26,6 +26,10 @@ import { testoPerIlGioco } from './lib/prezzi'
 import { caricaSkill, type Skill } from './lib/skill'
 import { tasseDelPersonaggio, type Tasse } from './lib/tasse'
 import { registraUso } from './lib/traguardi'
+import { quantitaPossedute } from './lib/magazzino'
+import { costoOpportunita } from './lib/opportunita'
+import { costiMedi, transazioniSalvate } from './lib/profitti'
+import type { RispostaFuzzwork } from './lib/trasporto'
 
 const percentuale = (n: number) =>
   new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(n)
@@ -78,7 +82,7 @@ function useBase(characterId: number) {
   const nomeSistema = imp.base?.nome ?? hub.nome
   // Alpha: qualche skill allenata più in alto di quanto il gioco lascia usare.
   const alpha = skill ? [...skill.values()].some((s) => s.allenato > s.attivo) : false
-  return { imp, tasse, skill, errore, hub, sistema, nomeSistema, alpha, miei, erroreMiei }
+  return { characterId, imp, tasse, skill, errore, hub, sistema, nomeSistema, alpha, miei, erroreMiei }
 }
 
 export default function Industria({ characterId, saldo }: { characterId: number; saldo: number | null }) {
@@ -547,12 +551,86 @@ function Invenzione({ c, nomi }: { c: Calcolo; nomi: Record<number, string> }) {
 
 // ---------- calcolatore ----------
 
+/**
+ * Costo opportunità dei materiali che hai già: usarli vuol dire rinunciare a venderli. Mostra
+ * quanto incasseresti vendendoli adesso, quanto li avevi pagati e quanto costerebbe ricomprarli.
+ */
+function CostoOpportunita({ c, b, prezzi, nomi }: { c: Calcolo; b: Base; prezzi: RispostaFuzzwork; nomi: Record<number, string> }) {
+  const [posseduti, setPosseduti] = useState<Map<number, number> | null | undefined>(undefined)
+  useEffect(() => {
+    const p = quantitaPossedute(b.characterId)
+    if (!p) return setPosseduti(null)
+    let vivo = true
+    p.then((m) => vivo && setPosseduti(m)).catch(() => vivo && setPosseduti(null))
+    return () => {
+      vivo = false
+    }
+  }, [b.characterId])
+  if (!b.tasse) return null
+  if (posseduti === undefined) return <p className="tenue piccolo">{t('Controllo quali materiali hai già…')}</p>
+  if (posseduti === null)
+    return <p className="tenue piccolo">{t('Non posso leggere il tuo magazzino (permesso degli asset): il conto considera tutti i materiali da comprare.')}</p>
+  const acquisto = new Map(c.materiali.map((m) => [m.id, Number(prezzi[m.id]?.buy.max) || 0]))
+  const o = costoOpportunita(c.materiali, posseduti, acquisto, costiMedi(transazioniSalvate()), b.tasse.vendita, c.profitto)
+  const tuoi = o.materiali.filter((m) => m.usati > 0)
+  if (!tuoi.length) return <p className="tenue piccolo">{t('Non hai nessuno di questi materiali: li compri tutti, e il conto sopra è già quello giusto.')}</p>
+  const isk = (n: number | null) => (n === null ? '—' : milioni(n))
+  return (
+    <div className="pannello blocco opportunita">
+      <h4>{t('Conviene usare i materiali che hai?')}</h4>
+      <div className="tabella-scorre">
+        <table className="tabella">
+          <thead>
+            <tr>
+              <th scope="col">{t('Materiale')}</th>
+              <th scope="col">{t('Ne usi dei tuoi')}</th>
+              <th scope="col">{t('Se li vendi adesso')}</th>
+              <th scope="col">{t('Li avevi pagati')}</th>
+              <th scope="col">{t('Per ricomprarli')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tuoi.map((m) => (
+              <tr key={m.id}>
+                <td>{nomi[m.id] ?? m.id}</td>
+                <td>
+                  {formattaNumero(m.usati)} / {formattaNumero(m.servono)}
+                </td>
+                <td>{m.seLiVendi === null ? t('nessun compratore') : isk(m.seLiVendi)}</td>
+                <td>{m.costoStorico === null ? t('non salvato') : isk(m.costoStorico)}</td>
+                <td>{m.riacquisto === null ? t('non in vendita') : isk(m.riacquisto)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        {o.profittoControVendita === null
+          ? t('Manca un prezzo (nessun compratore o niente in vendita): non faccio il confronto, invece di contare zero.')
+          : o.profittoControVendita >= 0
+            ? t('Usando i tuoi materiali rinunci a {vendi} che incasseresti vendendoli adesso. Produrre rende {isk} più che vendere i materiali.', {
+                vendi: milioni(o.seLiVendi),
+                isk: milioni(o.profittoControVendita),
+              })
+            : t('Usando i tuoi materiali rinunci a {vendi} che incasseresti vendendoli adesso. Produrre rende {isk} meno che vendere i materiali: conviene venderli.', {
+                vendi: milioni(o.seLiVendi),
+                isk: milioni(-o.profittoControVendita),
+              })}
+      </p>
+      <p className="tenue piccolo">
+        {t('Il costo pagato (dallo storico salvato) dice quanto hai speso, non quanto valgono oggi: per decidere conta quanto incasseresti vendendoli adesso, tassa di vendita tolta.')}
+      </p>
+    </div>
+  )
+}
+
 function Calcolatore({ b }: { b: Base }) {
   const { imp } = b
   const [dati, setDati] = useState<DatiIndustria | null>(null)
   const [testo, setTesto] = useState('')
   const [runTesto, setRunTesto] = useState('1')
   const [calcolo, setCalcolo] = useState<Calcolo | null>(null)
+  const [prezziCalcolo, setPrezziCalcolo] = useState<RispostaFuzzwork | null>(null)
   const [indici, setIndici] = useState<Indici | null>(null)
   const [errore, setErrore] = useState<string | null>(null)
   const [daCorreggere, setDaCorreggere] = useState<'oggetto' | 'run' | null>(null)
@@ -600,6 +678,7 @@ function Calcolatore({ b }: { b: Base }) {
         indiciDiCosto(b.sistema),
       ])
       setIndici(ind)
+      setPrezziCalcolo(prezzi)
       setCalcolo(
         calcola(
           r,
@@ -760,6 +839,7 @@ function Calcolatore({ b }: { b: Base }) {
               </tbody>
             </table>
           </div>
+          {prezziCalcolo && <CostoOpportunita c={c} b={b} prezzi={prezziCalcolo} nomi={dati.nomi} />}
           {c.invenzione && c.ricetta.invenzione && (
             <Invenzione c={c} nomi={dati.nomi} />
           )}

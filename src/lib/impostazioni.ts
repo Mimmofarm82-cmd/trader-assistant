@@ -19,6 +19,7 @@ import type { ModoVendita } from './trasporto'
 import type { TestiFiltri } from '../FiltriOccasioni'
 import { TEMPO_PREDEFINITO, tempoValido, type TempoDisponibile } from './tempoTrading'
 import { segnalaScrittura } from './spazio'
+import type { ProfiloRaffinazione } from './profiliRaffinazione'
 
 import {
   migraMenu,
@@ -68,6 +69,8 @@ export interface Impostazioni {
   // Dove raffini: resa base della stazione o struttura e tassa di raffinazione, in frazione
   resaBaseRaffinazione: number
   tassaRaffinazione: number
+  // Valori di una stazione o struttura precisa (chiave: id del luogo); senza, valgono quelli sopra
+  profiliRaffinazione: Record<string, ProfiloRaffinazione>
   // Scheda «Industria»
   me: number
   te: number
@@ -112,6 +115,7 @@ const PREDEFINITE: Impostazioni = {
   filtriOccasioni: { categoria: '', prezzoMin: '', prezzoMax: '', margineMin: '', pezziGiornoMin: '', compraMax: '', vendiMax: '' },
   resaBaseRaffinazione: RAFFINAZIONE.resaBaseStazione,
   tassaRaffinazione: RAFFINAZIONE.tassaPredefinita,
+  profiliRaffinazione: {},
   me: INDUSTRIA.mePredefinito,
   te: INDUSTRIA.tePredefinito,
   venditaIndustria: 'ordine',

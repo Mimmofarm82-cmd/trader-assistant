@@ -4,6 +4,7 @@
 // senza pesare sui server di CCP. Con la pagina nascosta mi fermo e riprendo appena torni.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { esiGet } from './esi'
+import { segnaLettura } from './revisione'
 
 const OGNI = 30_000
 const MOSTRA_VARIAZIONE = 15_000 // per quanto resta visibile il «+X ISK» dopo un cambio
@@ -35,6 +36,7 @@ export function usePortafoglio(characterId: number): Portafoglio {
       ultimo.current = nuovo
       setSaldo(nuovo)
       setAggiornato(new Date())
+      segnaLettura('saldo')
       setErrore(null)
     } catch (e) {
       // Un controllo andato male non cancella il saldo che già vedi

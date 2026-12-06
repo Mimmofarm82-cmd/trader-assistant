@@ -105,6 +105,7 @@ export interface Tranche {
   ordine: number
   prezzo: number
   pezzi: number
+  luogo?: number // dove sta il compratore
 }
 
 export interface Liquidazione {
@@ -180,7 +181,7 @@ export function liquida(
         continue
       }
       usati.set(o.order_id, (usati.get(o.order_id) ?? 0) + q)
-      tranche.push({ ordine: o.order_id, prezzo: o.price, pezzi: q })
+      tranche.push({ ordine: o.order_id, prezzo: o.price, pezzi: q, luogo: o.location_id })
       lordo += q * o.price
       resto -= q
     }
@@ -200,6 +201,42 @@ export function liquida(
       strutturaNonVerificata: struttura,
     }
   })
+}
+
+export interface PassoManuale {
+  passo: number
+  pezzi: number
+  prezzoMinimo: number // il prezzo del compratore: non vendere sotto
+  luogo?: number
+  lordo: number
+  netto: number // dopo la tassa di vendita
+  nettoFinQui: number
+}
+
+/**
+ * Istruzioni da seguire a mano nel gioco, una tranche alla volta: quanti pezzi vendere e a che
+ * prezzo minimo, dal compratore migliore al peggiore. Il totale simulato presume una vendita per
+ * compratore, ognuna al suo prezzo. Con una vendita sola e un prezzo limite unico (il più basso
+ * delle tranche) è garantito solo «minimoUnPrezzo»: il resto dipende da chi c'è in quel momento.
+ * Nessuna esecuzione automatica: le vendite le fa il giocatore.
+ */
+export function sequenzaManuale(tranche: Tranche[], tassaVendita: number) {
+  let finQui = 0
+  const passi: PassoManuale[] = tranche.map((x, i) => {
+    const lordo = cent(x.pezzi * x.prezzo)
+    const netto = cent(lordo - cent(lordo * tassaVendita))
+    finQui = cent(finQui + netto)
+    return { passo: i + 1, pezzi: x.pezzi, prezzoMinimo: x.prezzo, luogo: x.luogo, lordo, netto, nettoFinQui: finQui }
+  })
+  const pezzi = tranche.reduce((s, x) => s + x.pezzi, 0)
+  const limite = tranche.length ? Math.min(...tranche.map((x) => x.prezzo)) : null
+  const lordoMinimo = limite === null ? 0 : cent(pezzi * limite)
+  return {
+    passi,
+    simulato: finQui,
+    prezzoLimiteUnico: limite,
+    minimoUnPrezzo: cent(lordoMinimo - cent(lordoMinimo * tassaVendita)),
+  }
 }
 
 // ---------- 2. modifica oppure aspetta ----------

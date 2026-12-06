@@ -5,6 +5,7 @@ import { esiGet, esiGetTutte } from './esi'
 import { nomiOggetti } from './esporta'
 import { haPermesso } from './eveAuth'
 import { t } from './lingua'
+import type { Fisico } from './posizioni'
 
 export const PERMESSO_ASSET = 'esi-assets.read_assets.v1'
 
@@ -158,6 +159,34 @@ export async function caricaMagazzino(characterId: number, hub: Hub): Promise<Ma
     oggetti: asset.length,
     senzaPrezzo,
     righe: righe.sort((a, b) => a.luogo.localeCompare(b.luogo) || b.subito - a.subito),
+  }
+}
+
+/**
+ * Dove sta fisicamente la merce: pezzi negli hangar per oggetto e stazione (risalendo da contenitori
+ * e navi) e pezzi nei tuoi ordini di vendita aperti. Esclusi i moduli montati e gli oggetti
+ * assemblati (navi, contenitori). null senza il permesso degli asset.
+ */
+export async function leggiFisico(characterId: number): Promise<{ fisico: Fisico; ora: Date } | null> {
+  if (!haPermesso(PERMESSO_ASSET)) return null
+  const [asset, ordini] = await Promise.all([
+    esiGetTutte<AssetEsi>(`/characters/${characterId}/assets`, true),
+    esiGet<{ type_id: number; location_id: number; volume_remain: number; is_buy_order?: boolean }[]>(`/characters/${characterId}/orders`, true),
+  ])
+  const perId = new Map(asset.map((a) => [a.item_id, a]))
+  const radice = (a: AssetEsi) => {
+    let x = a
+    for (let i = 0; i < 10 && x.location_type === 'item' && perId.has(x.location_id); i++) x = perId.get(x.location_id)!
+    return x.location_id
+  }
+  return {
+    fisico: {
+      asset: asset
+        .filter((a) => !a.is_singleton && !MONTATO.test(a.location_flag))
+        .map((a) => ({ typeId: a.type_id, luogo: radice(a), pezzi: a.quantity })),
+      inVendita: ordini.filter((o) => !o.is_buy_order).map((o) => ({ typeId: o.type_id, luogo: o.location_id, pezzi: o.volume_remain })),
+    },
+    ora: new Date(),
   }
 }
 

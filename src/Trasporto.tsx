@@ -10,6 +10,7 @@ import { testoPerIlGioco } from './lib/prezzi'
 import { tasseDelPersonaggio, type Tasse } from './lib/tasse'
 import { registraUso } from './lib/traguardi'
 import { cercaTrasporti, type Limite, type ModoVendita, type RisultatoTrasporto, type Viaggio } from './lib/trasporto'
+import { contoViaggio, type IpotesiViaggio } from './lib/viaggio'
 
 const percentuale = (n: number) =>
   new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(n)
@@ -30,6 +31,96 @@ const MODI: Record<ModoVendita, { etichetta: () => string; descrizione: () => st
     descrizione: () =>
       t('A destinazione metti un tuo ordine di vendita: guadagni di più ma aspetti che qualcuno compri, e paghi anche il broker.'),
   },
+}
+
+const numero = (s: string) => Number(s.trim().replace(',', '.'))
+const valido = (s: string) => s.trim() !== '' && Number.isFinite(numero(s)) && numero(s) >= 0
+
+function Campo({ etichetta, valore, cambia }: { etichetta: string; valore: string; cambia: (v: string) => void }) {
+  const ok = valido(valore)
+  return (
+    <label>
+      <span className={`etichetta ${ok ? '' : 'da-correggere'}`}>
+        {etichetta} {!ok && <em>{t('da correggere')}</em>}
+      </span>
+      <input inputMode="decimal" value={valore} aria-invalid={!ok || undefined} onChange={(e) => cambia(e.target.value)} />
+    </label>
+  )
+}
+
+/** Il conto completo del viaggio: tempo, spese, corriere e cosa succede se perdi il carico. */
+function ContoDelViaggio({ salti, profitto, costo }: { salti: number; profitto: number; costo: number }) {
+  const [perSalto, setPerSalto] = useState(String(TRASPORTO.minutiPerSalto))
+  const [caricoScarico, setCaricoScarico] = useState(String(TRASPORTO.minutiCaricoScarico))
+  const [spese, setSpese] = useState('0')
+  const [ritorno, setRitorno] = useState(true)
+  const [corriere, setCorriere] = useState(false)
+  const [ricompensa, setRicompensa] = useState('0')
+  const [collaterale, setCollaterale] = useState(String(Math.ceil(costo / 1_000_000)))
+  const campi = [perSalto, caricoScarico, spese, ...(corriere ? [ricompensa, collaterale] : [])]
+  const ok = campi.every(valido)
+  const ip: IpotesiViaggio = {
+    salti,
+    minutiPerSalto: numero(perSalto),
+    minutiCaricoScarico: numero(caricoScarico),
+    ritornoAVuoto: ritorno,
+    speseExtra: numero(spese) * 1_000_000,
+    contratto: corriere ? { ricompensa: numero(ricompensa) * 1_000_000, collaterale: numero(collaterale) * 1_000_000 } : null,
+  }
+  const r = ok ? contoViaggio(profitto, costo, ip) : null
+  return (
+    <details className="conto-viaggio">
+      <summary>{t('Conto completo del viaggio: tempo, spese e rischio')}</summary>
+      <div className="filtri">
+        <Campo etichetta={t('Minuti per salto')} valore={perSalto} cambia={setPerSalto} />
+        <Campo etichetta={t('Minuti per comprare, caricare e scaricare')} valore={caricoScarico} cambia={setCaricoScarico} />
+        <Campo etichetta={t('Altre spese (milioni ISK)')} valore={spese} cambia={setSpese} />
+        <label className="scelta">
+          <input type="checkbox" checked={ritorno} onChange={(e) => setRitorno(e.target.checked)} /> {t('Torno indietro a vuoto')}
+        </label>
+        <label className="scelta">
+          <input type="checkbox" checked={corriere} onChange={(e) => setCorriere(e.target.checked)} /> {t('Lo faccio portare da un corriere (contratto)')}
+        </label>
+        {corriere && (
+          <>
+            <Campo etichetta={t('Ricompensa del corriere (milioni ISK)')} valore={ricompensa} cambia={setRicompensa} />
+            <Campo etichetta={t('Collaterale (milioni ISK)')} valore={collaterale} cambia={setCollaterale} />
+          </>
+        )}
+      </div>
+      {r && (
+        <>
+          <div className="riepilogo">
+            <div className="riquadro">
+              <div className="etichetta">{t('Profitto del viaggio')}</div>
+              <div className="valore">{milioni(r.profittoViaggio)}</div>
+            </div>
+            <div className="riquadro">
+              <div className="etichetta">{t('Il tuo tempo')}</div>
+              <div className="valore">{t('{n} min', { n: new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(r.minuti) })}</div>
+            </div>
+            <div className="riquadro">
+              <div className="etichetta">{t('All’ora')}</div>
+              <div className="valore">{r.profittoOra === null ? '—' : milioni(r.profittoOra)}</div>
+            </div>
+          </div>
+          <p className="piccolo">
+            {r.perdita.perdi === 0
+              ? t('Se il carico va perso, il collaterale del corriere ti ripaga la merce.')
+              : r.perdita.viaggiPerRecuperare === null
+                ? t('Se il carico va perso perdi {isk}, e questo viaggio non rende: non c’è modo di recuperarla.', { isk: milioni(r.perdita.perdi) })
+                : t('Se il carico va perso perdi {isk}: per recuperarla servono {n} viaggi riusciti come questo.', {
+                    isk: milioni(r.perdita.perdi),
+                    n: r.perdita.viaggiPerRecuperare,
+                  })}
+          </p>
+          <p className="tenue piccolo">
+            {t('Non stimo la probabilità di essere attaccato: dipende da rotta, nave, ora e da chi c’è. È una prova «se succede». Tempi e spese sono tuoi valori, provvisori.')}
+          </p>
+        </>
+      )}
+    </details>
+  )
 }
 
 const LIMITI: Record<Limite, () => string> = {
@@ -317,6 +408,7 @@ function Risultato({
                 )}
               </p>
             )}
+            <ContoDelViaggio salti={salti} profitto={c.profitto} costo={c.costo} />
           </div>
 
           <h3>{t('I migliori oggetti, uno per uno')}</h3>

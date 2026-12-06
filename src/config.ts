@@ -368,6 +368,9 @@ export const TRASPORTO = {
   valoreAttenzione: 500_000_000,
   // Ordine d'acquisto oltre il 30% sopra i prezzi più alti del mese: forse una truffa.
   acquistoSospetto: 0.3,
+  // Tempo del viaggio (PROVVISORI): dipendono da nave, skill e da quanto sei pratico
+  minutiPerSalto: 1,
+  minutiCaricoScarico: 10, // comprare, caricare, scaricare e mettere in vendita
 }
 
 // Industria (produzione T1): valori PROVVISORI, da ricontrollare se CCP cambia le regole.

@@ -3,6 +3,7 @@
 // - da raffinare: le rocce che rendono di più raffinate, con i materiali che otterrai;
 // - da usare nell'industria: gli oggetti T1 che rendono più che vendere i materiali.
 // Solo consigli: vendere, raffinare e costruire lo fai tu nel gioco.
+import { parametriPer, type ProfiloRaffinazione } from './profiliRaffinazione'
 import { INDUSTRIA, type Hub } from '../config'
 import type { MieiBlueprint } from './blueprint'
 import { analizza, caricaDepositi, cosaCostruire, type Costruzione, type Deposito } from './cosaFarne'
@@ -74,6 +75,7 @@ export interface ParametriConsigli {
   modoVendita: ModoVendita
   resaBase: number
   tassaRaffinazione: number
+  profili?: Record<string, ProfiloRaffinazione> // resa e tassa per luogo; senza, i valori generali
   tasse: Tasse
   skill: Skill | null
   miei: MieiBlueprint | null
@@ -129,11 +131,12 @@ export async function consigliBase(
     prezzi = await prezziMinerale(par.hub, [...ids], 'ordine')
     for (const d of depositi) {
       const nelHub = d.id === par.hub.stazione
-      const a = analizza(d, dati, par.skill, prezzi, par.resaBase, par.tassaRaffinazione)
+      const raff = parametriPer(d.id, par.profili, { resa: par.resaBase, tassa: par.tassaRaffinazione })
+      const a = analizza(d, dati, par.skill, prezzi, raff.resa, raff.tassa)
       for (const r of a.rocce) {
         const diff = r.confronto.differenza
         if (diff !== null && diff > UGUALE && r.raffinato !== null && r.grezzo !== null) {
-          const q = resa(par.skill, r.roccia, par.resaBase)
+          const q = resa(par.skill, r.roccia, raff.resa)
           const porzioni = Math.floor(r.pila.quantita / r.roccia.porzione)
           if (porzioni < 1) continue
           raffinare.push({
@@ -147,7 +150,7 @@ export async function consigliBase(
             grezzo: r.grezzo,
             raffinato: r.raffinato,
             materiali: r.roccia.materiali.map((m) => {
-              const quantita = Math.floor(porzioni * m.q * q * (1 - par.tassaRaffinazione))
+              const quantita = Math.floor(porzioni * m.q * q * (1 - raff.tassa))
               const p = prezzi.get(m.id)
               return { id: m.id, nome: dati.nomi[m.id] ?? String(m.id), quantita, valore: p ? p * quantita : null }
             }),
@@ -215,7 +218,10 @@ export async function consigliIndustria(
 ): Promise<DaCostruire[]> {
   // I depositi con più valore in materiali (quelli in hangar più quelli dalla raffinazione)
   const analizzati = depositi
-    .map((d) => ({ d, a: analizza(d, dati, par.skill, prezzi, par.resaBase, par.tassaRaffinazione) }))
+    .map((d) => {
+      const raff = parametriPer(d.id, par.profili, { resa: par.resaBase, tassa: par.tassaRaffinazione })
+      return { d, a: analizza(d, dati, par.skill, prezzi, raff.resa, raff.tassa) }
+    })
     .filter((x) => x.a.materiali.length > 0)
     .sort((x, y) => y.a.totaleMigliore - x.a.totaleMigliore)
     .slice(0, DEPOSITI_PER_INDUSTRIA)

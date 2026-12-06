@@ -70,6 +70,7 @@ export default function ConsigliMagazzino({ characterId, dati }: { characterId: 
         modoVendita: 'ordine',
         resaBase: imp.resaBaseRaffinazione,
         tassaRaffinazione: imp.tassaRaffinazione,
+        profili: imp.profiliRaffinazione,
         tasse: tx,
         skill,
         miei,
@@ -93,7 +94,7 @@ export default function ConsigliMagazzino({ characterId, dati }: { characterId: 
       vivo = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [characterId, dati, hub, imp.me, imp.te, imp.resaBaseRaffinazione, imp.tassaRaffinazione, imp.base?.sistemaId])
+  }, [characterId, dati, hub, imp.me, imp.te, imp.resaBaseRaffinazione, imp.tassaRaffinazione, imp.profiliRaffinazione, imp.base?.sistemaId])
 
   const totale = (l: { valore: number }[]) => l.reduce((s, x) => s + x.valore, 0)
 

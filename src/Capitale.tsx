@@ -8,8 +8,11 @@ import { locale, t } from './lib/lingua'
 import { costruisciLotti } from './lib/lotti'
 import { categoriaDi } from './lib/occasioni'
 import { leggiOrigini } from './lib/origini'
-import { transazioniSalvate } from './lib/profitti'
+import { aggiornaStorico, coperturaSalvata, transazioniSalvate } from './lib/profitti'
+import { fontiIndietro, useRevisione, type Fonte } from './lib/revisione'
 import { caricaSkill, ordiniMassimi } from './lib/skill'
+
+const SOGLIA_FONTI = 30 * 60_000 // fonti lette a più di mezz'ora l'una dall'altra: lo dico
 
 const milioni = (n: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(n / 1_000_000) + ' M'
 
@@ -20,6 +23,9 @@ export function useCapitale(characterId: number, saldo: number | null) {
   const [ordiniLiberi, setOrdiniLiberi] = useState<number | null>(null)
   const [ordini, setOrdini] = useState<{ lista: OrdineCapitale[]; ora: Date } | null>(null)
   const [gruppi, setGruppi] = useState<Map<number, string>>(new Map())
+  const [rileggi, setRileggi] = useState(0)
+  // Revisione condivisa: dopo ogni lettura di ordini o storico il capitale si ricalcola
+  const rev = useRevisione()
 
   useEffect(() => {
     Promise.all([
@@ -37,11 +43,23 @@ export function useCapitale(characterId: number, saldo: number | null) {
         setOrdiniLiberi(null)
         setOrdini(null)
       })
-  }, [characterId])
+  }, [characterId, rev.ordini, rileggi])
 
-  // Merce comprata e non venduta, al prezzo pagato (contabilità per lotto sullo storico salvato)
-  const lotti = useMemo(() => costruisciLotti(transazioniSalvate(), [], leggiOrigini()).lotti, [])
-  const ultimaTransazione = useMemo(() => transazioniSalvate().reduce<string | null>((m, x) => (m === null || x.date > m ? x.date : m), null), [])
+  // Merce comprata e non venduta, al prezzo pagato (contabilità per lotto sullo storico salvato).
+  // Si ricostruisce dopo ogni lettura dello storico, non solo all'apertura della pagina.
+  const lotti = useMemo(
+    () => costruisciLotti(transazioniSalvate(), [], leggiOrigini()).lotti,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rev.storico, rileggi],
+  )
+  const ultimaTransazione = useMemo(
+    () => transazioniSalvate().reduce<string | null>((m, x) => (m === null || x.date > m ? x.date : m), null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rev.storico, rileggi],
+  )
+  // Orari delle fonti: saldo, ordini letti qui, storico (anche da una visita precedente)
+  const storicoQuando = rev.storico ?? (coperturaSalvata().ultimaLettura ? Date.parse(coperturaSalvata().ultimaLettura!.quando) : null)
+  const fonti: Record<Fonte, number | null> = { saldo: rev.saldo, ordini: ordini?.ora.getTime() ?? null, storico: storicoQuando }
   const cap = useMemo(
     () =>
       saldo === null || ordini === null
@@ -64,14 +82,22 @@ export function useCapitale(characterId: number, saldo: number | null) {
     }
   }, [tipiEsposti])
 
-  return { cap, ordini, ordiniLiberi, lotti, ultimaTransazione, fondo }
+  const storicoCompleto = rev.storicoCompleto ?? coperturaSalvata().ultimaLettura?.transazioni !== false
+  return { cap, ordini, ordiniLiberi, lotti, ultimaTransazione, fondo, fonti, storicoCompleto, rileggi: () => {
+      setRileggi((n) => n + 1)
+      aggiornaStorico(characterId, true).catch(() => undefined) // a lettura finita il capitale si ricalcola da solo
+    },
+  }
 }
 
 export type DatiCapitale = ReturnType<typeof useCapitale>
 
 export function RiepilogoCapitale({ characterId, c }: { characterId: number; c: DatiCapitale }) {
   const imp = useImpostazioni()
-  const { cap, ordini, ultimaTransazione, fondo } = c
+  const { cap, ultimaTransazione, fondo, fonti, storicoCompleto } = c
+  const indietro = fontiIndietro(fonti, SOGLIA_FONTI)
+  const ora = (ms: number | null) => (ms === null ? '—' : new Date(ms).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }))
+  const nomeFonte = (f: Fonte) => (f === 'saldo' ? t('saldo') : f === 'ordini' ? t('ordini') : t('compravendite'))
   const [testoFondo, setTestoFondo] = useState(() => (fondo ? String(fondo / 1_000_000) : '0'))
   const valoreFondo = Number(testoFondo.replace(',', '.')) * 1_000_000
   const fondoValido = testoFondo.trim() !== '' && Number.isFinite(valoreFondo) && valoreFondo >= 0
@@ -136,14 +162,29 @@ export function RiepilogoCapitale({ characterId, c }: { characterId: number; c: 
                 </li>
               )}
               <li className="tenue">
-                {t('Ordini letti alle {ora}; CCP li aggiorna ogni 20 minuti.', {
-                  ora: ordini!.ora.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }),
+                {t('Fonti: saldo letto alle {s}, ordini alle {o}, compravendite alle {c}. CCP aggiorna gli ordini ogni 20 minuti; il capitale si ricalcola da solo a ogni nuova lettura.', {
+                  s: ora(fonti.saldo),
+                  o: ora(fonti.ordini),
+                  c: ora(fonti.storico),
                 })}{' '}
                 {ultimaTransazione
                   ? t('Compravendite salvate fino al {data}: apri Profitti o Lotti per aggiornarle.', { data: formattaData(ultimaTransazione) })
                   : t('Nessuna compravendita salvata: apri Profitti o Lotti per leggerle da CCP.')}
               </li>
             </ul>
+            {(indietro.length > 0 || !storicoCompleto) && (
+              <div className="avviso-copertura piccolo" role="status">
+                {indietro.length > 0 && (
+                  <p>
+                    {t('Dati di momenti diversi: {fonti} risalgono a molto prima degli altri dati. Saldo, ordini e merce potrebbero non combaciare: rileggi prima di decidere.', {
+                      fonti: indietro.map(nomeFonte).join(', '),
+                    })}
+                  </p>
+                )}
+                {!storicoCompleto && <p>{t('L’ultima lettura delle compravendite non è arrivata tutta: la merce non venduta può essere incompleta.')}</p>}
+                <button onClick={c.rileggi}>{t('Rileggi ordini e merce')}</button>
+              </div>
+            )}
           </>
         ) : (
           <p className="tenue piccolo">{t('Leggo saldo e ordini…')}</p>
