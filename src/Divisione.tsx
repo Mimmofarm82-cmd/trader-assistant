@@ -5,6 +5,7 @@ import { RiepilogoCapitale, useCapitale } from './Capitale'
 import { useRiempiUnaVolta } from './lib/riempiUnaVolta'
 import { formattaIsk, formattaNumero } from './lib/esi'
 import { QUOTA_MASSIMA } from './lib/divisione'
+import { POLITICHE_MOTORE } from './lib/motoreOccasioni'
 import { Annullato, dividiInSottofondo, type RispostaDivisione } from './lib/sottofondo'
 import type { Limite } from './lib/ottimizza'
 import { testoTempo } from './lib/velocita'
@@ -22,7 +23,7 @@ const nomeLimite = (l: Limite) =>
     oggetto: t('quota per oggetto'),
     categoria: t('quota per categoria'),
     capitale: t('capitale disponibile'),
-    'resa-marginale': t('resa che cala'),
+    'resa-marginale': t('di più non renderebbe di più'),
   })[l]
 
 export default function Divisione({
@@ -121,7 +122,7 @@ export default function Divisione({
           <span className={`etichetta ${valido ? '' : 'da-correggere'}`}>
             {t('Capitale da investire (milioni ISK)')} {!valido && <em>{t('da correggere')}</em>}
           </span>
-          <input inputMode="decimal" readOnly={capitaleRicerca!==undefined} value={capitaleRicerca!==undefined?String(capitaleRicerca/1_000_000):capitale} aria-invalid={!valido || undefined} onChange={(e) => setCapitale(e.target.value)} />
+          <input inputMode="decimal" readOnly={capitaleRicerca!==undefined} value={capitaleRicerca!==undefined?new Intl.NumberFormat(locale,{maximumFractionDigits:1}).format(capitaleRicerca/1_000_000):capitale} aria-invalid={!valido || undefined} onChange={(e) => setCapitale(e.target.value)} />
         </label>
       </div>
       {ridotto && (
@@ -137,7 +138,7 @@ export default function Divisione({
         {t('Conto anche quello che hai già in gioco: ISK negli ordini di acquisto e merce non venduta, al prezzo pagato.')}{' '}
         {t(
           'Provo quantità intere rispettando capitale, categoria e ordini liberi. Il limite per oggetto dipende dal profilo e non supera il {quota}; ogni oggetto riserva due ordini. Non è obbligatorio investire tutto.',
-          { quota: new Intl.NumberFormat(locale, { style: 'percent' }).format(QUOTA_MASSIMA) },
+          { quota: new Intl.NumberFormat(locale, { style: 'percent' }).format(capitaleRicerca !== undefined ? POLITICHE_MOTORE[imp.profilo].quotaOggetto : QUOTA_MASSIMA) },
         )}
         {ordiniLiberi !== null && ' ' + t('Ordini liberi adesso: {n}.', { n: ordiniLiberi })}
       </p>

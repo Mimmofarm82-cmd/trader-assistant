@@ -3578,3 +3578,8 @@ button.pericolo {
   border-color: var(--accento);
   color: var(--accento);
 }
+
+/* Occasioni: il menù della strategia personale, grande abbastanza per il dito */
+.scelta select {
+  min-height: 44px;
+}

@@ -4,6 +4,7 @@ import {
   HUB,
   OBIETTIVI,
   PROFILI,
+  LOGICA_TRADING,
   RICERCA,
   TEMPO_TRADING,
   type Hub,
@@ -210,6 +211,10 @@ export default function Occasioni({
     return {scelte:elenco,esclusiStrategia,esclusiMotore}
   },[nonNascoste,imp.profilo,imp.obiettivo,imp.tempoTrading,escludiRischiose,perNome,compraMax,vendiMax,strategia,oraValutazione,budget,margineMin])
   const visibili = occasioni ? valutate.slice(0,RICERCA.quanti) : undefined
+  // Prezzi troppo vecchi per decidere: le occasioni spariscono dalla classifica, e lo dico
+  const prezziScaduti = (nonNascoste ?? []).filter(
+    (o) => o.motore && oraValutazione - o.motore.input.dati.oraPrezzi > LOGICA_TRADING.massimaEtaPrezziMs,
+  ).length
 
   // Le ultime occasioni servono anche a «Cosa fare adesso» (reinvestire gli ISK liberi)
   useEffect(() => {
@@ -353,8 +358,8 @@ export default function Occasioni({
       <h2>{t('Cerca occasioni')}</h2>
       <p className="tenue">
         {tx(
-          'Station trading: compri con un ordine di acquisto e rivendi con un ordine di vendita nella stessa stazione. Ti mostro i {quanti} oggetti con il {profitto} più alto, cioè il guadagno stimato già corretto per tutti i rischi. Solo prodotti normali del mercato scambiati ogni giorno: niente SKIN, oggetti da evento o legacy.',
-          { quanti: RICERCA.quanti, profitto: <b>{t('profitto atteso')}</b> },
+          'Station trading: compri con un ordine di acquisto e rivendi con un ordine di vendita nella stessa stazione. Ti mostro le {quanti} occasioni migliori per l’obiettivo scelto, calcolate sul {prudente}: tempi più lenti e un ribasso di prova. Solo prodotti normali del mercato, con prezzi verificati sugli ordini veri di CCP: niente SKIN, oggetti da evento o legacy.',
+          { quanti: RICERCA.quanti, prudente: <b>{t('risultato prudente')}</b> },
         )}
       </p>
 
@@ -566,7 +571,14 @@ export default function Occasioni({
         )}
       </label>
 
-      {visibili?.length===0 && <p className="tenue" role="status">{t('Nessuna operazione supera i controlli attuali. Controlla copertura, costi e vincoli prima di cambiare i filtri.')}</p>}
+      {prezziScaduti>0 && !avanzamento && (
+        <p className="avviso-copertura" role="status">
+          {prezziScaduti === 1
+            ? t('1 occasione non è più mostrata: i suoi prezzi hanno più di {minuti} minuti. Premi «Cerca di nuovo» per rileggerli.', { minuti: Math.round(LOGICA_TRADING.massimaEtaPrezziMs / 60_000) })
+            : t('{n} occasioni non sono più mostrate: i loro prezzi hanno più di {minuti} minuti. Premi «Cerca di nuovo» per rileggerli.', { n: prezziScaduti, minuti: Math.round(LOGICA_TRADING.massimaEtaPrezziMs / 60_000) })}
+        </p>
+      )}
+      {visibili?.length===0 && prezziScaduti===0 && <p className="tenue" role="status">{t('Nessuna operazione supera i controlli attuali. Controlla copertura, costi e vincoli prima di cambiare i filtri.')}</p>}
       {rapporto&&Object.keys(rapporto.esclusi).length>0&&<details className="pannello">
         <summary>{t('Perché alcuni candidati sono stati esclusi?')}</summary>
         <ul>{Object.entries(rapporto.esclusi).sort(([a],[b])=>a.localeCompare(b)).map(([motivo,n])=><li key={motivo}>
@@ -608,7 +620,7 @@ export default function Occasioni({
         <p className="tenue piccolo">
           {t(
             'Il riferimento usa una quota personale ipotizzata di {quota} del flusso attribuito alla stazione. Il risultato prudente include ribasso e tempi più lenti. Le bande sono ipotesi di sensibilità, non probabilità misurate.',
-            { quota: percentuale(.05) },
+            { quota: percentuale(LOGICA_TRADING.quotaPersonale) },
           )}
         </p>
       )}

@@ -47,7 +47,7 @@ export function dividi(occasioni: { o: Occasione; p: Punteggio }[], capitale: nu
         investimento:x.lotto.costi.capitaleNecessario,profittoGiornaliero:x.lotto.alGiorno.riferimento,
         profittoAtteso:x.lotto.alGiorno.prudente,margine:x.lotto.costi.rendimento,guadagnoUnitario:x.lotto.costi.netto/x.lotto.quantita}
       return {o,isk:x.lotto.costi.capitaleNecessario,pezzi:x.lotto.quantita,profitto:x.lotto.alGiorno.prudente,
-        giorni:x.lotto.giorni.lento,limitatoDa:x.lotto.quantita>=motore.massimo?'volumi':'capitale'}
+        giorni:x.lotto.giorni.lento,limitatoDa:x.limitatoDa??'resa-marginale'}
     })
     return {parti,investito:piano.investito,liberi:capitale-piano.investito,profitto:piano.profitto,
       profittoGreedy:piano.profittoGreedy,esatto:piano.esatto,obiettivoMotore:piano.obiettivo,

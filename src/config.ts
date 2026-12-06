@@ -198,6 +198,10 @@ export const CAPITALE_TRADING = {
   slotPerOggetto: 2,
 }
 
+// Motore delle occasioni (V2): limiti, bande e quota liquida PROVVISORI stanno in configMotore.ts
+// (un file senza dipendenze, così lo usano anche i test del motore); qui li riesporto.
+export { MOTORE_OCCASIONI } from './configMotore'
+
 // PROVVISORIO: soglia per il confronto marginale delle modifiche agli ordini.
 export const MODIFICA_TRADING = {
   margineSicurezza: 1.5,

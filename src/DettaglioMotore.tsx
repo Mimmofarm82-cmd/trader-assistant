@@ -24,7 +24,8 @@ export default function DettaglioMotore({decisione:d}:{decisione:DecisioneMotore
       <p className="piccolo">{t('Le bande sono scenari di sensibilità, non percentuali di successo né intervalli statistici. Anche lo scenario prudente può risultare troppo ottimista.')}</p>
       <dl className="costi-motore">
         <dt>{t('Pezzi del lotto')}</dt><dd>{formattaNumero(l.quantita)}</dd>
-        <dt>{t('Costo della merce')}</dt><dd>{formattaIsk(l.costi.acquisto)}</dd>
+        <dt>{t('Incasso della vendita, dopo i ribassi previsti')}</dt><dd>{formattaIsk(l.costi.venditaLorda)}</dd>
+        <dt>{t('Costo della merce, dopo i rialzi previsti')}</dt><dd>{formattaIsk(l.costi.acquisto)}</dd>
         <dt>{t('Broker di acquisto e vendita')}</dt><dd>{formattaIsk(l.costi.brokerAcquisto+l.costi.brokerVendita)}</dd>
         <dt>{t('Accantonamento per modifiche')}</dt><dd>{formattaIsk(l.costi.reinserimenti)}</dd>
         <dt>{t('Tassa di vendita')}</dt><dd>{formattaIsk(l.costi.tassaVendita)}</dd>

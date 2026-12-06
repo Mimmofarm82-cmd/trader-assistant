@@ -218,3 +218,18 @@ test('filtri manuali: il limite del tempo riduce il lotto e resta valido nel pia
   assert.ok(r.parti.length>0)
   for(const x of r.parti)assert.ok(x.lotto.giorniAcquisto/d.flussi.lento<=2+1e-8)
 })
+
+test('portafoglio 2: ogni parte dice che cosa ha fermato la quantità', ()=>{
+  // Capitale grande: le quantità si fermano per i tempi o per l'obiettivo, mai per un capitale che c'è
+  const largo=pianoMotore(candidati('profitto'),1e9,[],20)
+  assert.ok(largo.parti.length>0)
+  for(const x of largo.parti){
+    assert.ok(x.limitatoDa,'motivo presente')
+    assert.notEqual(x.limitatoDa,'capitale')
+    if(x.limitatoDa==='volumi')assert.ok(x.lotto.quantita>=dec(input(100,220,1500+x.typeId*100,10000)).massimo)
+  }
+  // Capitale piccolo: almeno una parte è fermata da capitale o quote
+  const stretto=pianoMotore(candidati('profitto'),8000,[],20)
+  assert.ok(stretto.parti.length>0)
+  assert.ok(stretto.parti.some(x=>x.limitatoDa==='capitale'||x.limitatoDa==='oggetto'||x.limitatoDa==='categoria'))
+})

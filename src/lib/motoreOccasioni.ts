@@ -5,17 +5,14 @@ import { costiGiro, normalizzaStoria, parametriValidi, stressGiro,
   type CostiGiro, type DatiTrading, type ParametriTrading, type ValutazioneTrading } from './logicaTrading.ts'
 import { prezzoValido } from './prezzi.ts'
 import { applica, eCondizione, type Campo, type Gruppo, type Strategia, type Valori } from './strategie.ts'
+import { MOTORE_OCCASIONI } from '../configMotore.ts'
 
 export type ProfiloMotore = 'prudente' | 'equilibrato' | 'aggressivo'
 export type ObiettivoMotore = 'profitto' | 'rendimento' | 'pocoLavoro' | 'velocita'
 export type FiduciaMotore = 'bassa' | 'media' | 'alta'
 
-// Limiti di decisione PROVVISORI. Lo stile non aumenta la domanda ipotizzata.
-export const POLITICHE_MOTORE = {
-  prudente: { margine: .08, ribasso: .08, giorniLenti: 5, quotaOggetto: .15, quotaGruppo: .35 },
-  equilibrato: { margine: .05, ribasso: .05, giorniLenti: 10, quotaOggetto: .20, quotaGruppo: .45 },
-  aggressivo: { margine: .03, ribasso: .03, giorniLenti: 15, quotaOggetto: .25, quotaGruppo: .50 },
-} as const
+// Limiti di decisione PROVVISORI (in config.ts). Lo stile non aumenta la domanda ipotizzata.
+export const POLITICHE_MOTORE = MOTORE_OCCASIONI.politiche
 
 export interface EvidenzaLato {
   acquisto: boolean
@@ -59,6 +56,7 @@ export interface DecisioneMotore {
   parametriCosti: ParametriTrading
   minimoEconomico: number
   massimo: number
+  massimoFlusso?: number // il massimo per i tempi dello scenario lento, prima del capitale
   lotto: LottoMotore | null
   regole?: { strategia: Strategia; categoria: string | null; rischio: 'basso' | 'medio' | 'alto' }
   vincoli?: { compraMax: number | null; vendiMax: number | null }
@@ -80,7 +78,7 @@ export function valutaMotore(input: InputMotore, contesto: ContestoMotore, ora =
     (x.affidabilita === 'media' || x.affidabilita === 'alta') && x.ordini >= 3 && x.giorni >= 5 && positivo(x.fattore))
   const buy = lato(true), sell = lato(false)
   const fiducia = buy && sell ? buy.affidabilita === 'alta' && sell.affidabilita === 'alta' && buy.ordini>=5 && sell.ordini>=5 && buy.giorni>=14 && sell.giorni>=14 ? 'alta' : 'media' : 'bassa'
-  const bande = fiducia === 'alta' ? [.7, 1.3] : fiducia === 'media' ? [.5, 1.6] : [.25, 2]
+  const bande = MOTORE_OCCASIONI.bande[fiducia]
   const parametriCosti = { ...p, margineMinimo: Math.max(p.margineMinimo, politica?.margine ?? 1),
     ribassoStress: Math.max(p.ribassoStress, politica?.ribasso ?? 1) }
   const r: DecisioneMotore = { versione: 2, input, contesto, ammissibile: false, motivi: [], fiducia,
@@ -115,6 +113,7 @@ export function valutaMotore(input: InputMotore, contesto: ContestoMotore, ora =
   const perPezzoLento = 1/(r.flussi.acquisto*bande[0])+1/(r.flussi.vendita*bande[0])
   const maxFlusso = Math.floor(politica.giorniLenti/perPezzoLento)
   if (!Number.isSafeInteger(maxFlusso) || maxFlusso < 1) return scarta('flusso')
+  r.massimoFlusso = maxFlusso
   let lo=0, hi=Math.min(maxFlusso, Math.floor(d.budget/d.acquisto))
   if (!Number.isSafeInteger(hi)) return scarta('dati')
   while (lo<hi) {

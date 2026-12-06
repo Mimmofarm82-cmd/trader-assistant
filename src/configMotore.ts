@@ -1,0 +1,17 @@
+// Valori PROVVISORI del motore delle occasioni, riesportati da config.ts. Nessuna importazione:
+// il motore e i suoi test li leggono senza caricare il resto del programma.
+
+// Motore delle occasioni (V2): limiti di decisione e scenari, TUTTI PROVVISORI, da tarare con l'uso.
+// Lo stile non aumenta la domanda ipotizzata: cambia solo i limiti. Le bande del flusso sono scenari
+// di sensibilità (lento e rapido rispetto al riferimento), non intervalli statistici né probabilità.
+export const MOTORE_OCCASIONI = {
+  politiche: {
+    prudente: { margine: 0.08, ribasso: 0.08, giorniLenti: 5, quotaOggetto: 0.15, quotaGruppo: 0.35 },
+    equilibrato: { margine: 0.05, ribasso: 0.05, giorniLenti: 10, quotaOggetto: 0.2, quotaGruppo: 0.45 },
+    aggressivo: { margine: 0.03, ribasso: 0.03, giorniLenti: 15, quotaOggetto: 0.25, quotaGruppo: 0.5 },
+  },
+  // fattori del flusso: [lento, rapido] secondo la fiducia nei tuoi riempimenti
+  bande: { bassa: [0.25, 2], media: [0.5, 1.6], alta: [0.7, 1.3] } as Record<'bassa' | 'media' | 'alta', [number, number]>,
+  quotaLiquida: 0.2, // parte del capitale che il piano lascia sempre libera (oltre al fondo nave)
+  passiPiano: 100_000, // limite di calcolo della ricerca del piano
+}

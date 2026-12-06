@@ -4,9 +4,11 @@
 import { calcolaLotto, costoLotto, quantitaCandidate, POLITICHE_MOTORE, valoreMotore,
   type DecisioneMotore, type LottoMotore, type ObiettivoMotore } from './motoreOccasioni.ts'
 import type { Esposizione } from './logicaTrading.ts'
+import type { Limite } from './ottimizza.ts'
+import { MOTORE_OCCASIONI } from '../configMotore.ts'
 
 export interface CandidatoPiano { typeId:number; gruppo:string; motore:DecisioneMotore }
-export interface PartePiano { typeId:number; gruppo:string; lotto:LottoMotore }
+export interface PartePiano { typeId:number; gruppo:string; lotto:LottoMotore; limitatoDa?:Limite }
 export interface PianoMotore {
   parti:PartePiano[]; investito:number; profitto:number; profittoGreedy:number
   esatto:boolean; passi:number; obiettivo:ObiettivoMotore
@@ -21,7 +23,7 @@ export function valorePiano(p:PartePiano[],obiettivo:ObiettivoMotore):number {
   return profitto
 }
 export function pianoMotore(candidati:CandidatoPiano[], cash:number, esposizioni:Esposizione[],
-  slotLiberi:number|null, massimoOggetti:number|null=null, passiMassimi=100_000,
+  slotLiberi:number|null, massimoOggetti:number|null=null, passiMassimi=MOTORE_OCCASIONI.passiPiano,
   avanza?:(passi:number,massimo:number)=>void):PianoMotore {
   const attivi=[...new Map(candidati.filter(x=>x.motore.ammissibile).map(x=>[x.typeId,x])).values()]
   const obiettivo=attivi[0]?.motore.contesto.obiettivo??'profitto'
@@ -37,7 +39,8 @@ export function pianoMotore(candidati:CandidatoPiano[], cash:number, esposizioni
   if (attivi.some(x=>x.motore.contesto.profilo!==profilo||x.motore.contesto.obiettivo!==obiettivo))
     throw new RangeError('Un piano deve avere un solo obiettivo e una sola politica')
   const impegnato=esposizioni.reduce((s,x)=>s+x.capitaleACosto,0), patrimonio=cash+impegnato
-  const disponibile=Math.max(0,Math.min(cash*.8,patrimonio*.8-impegnato))
+  const investibile=1-MOTORE_OCCASIONI.quotaLiquida
+  const disponibile=Math.max(0,Math.min(cash*investibile,patrimonio*investibile-impegnato))
   const massimoParti=Math.min(Math.floor(slotLiberi/2),massimoOggetti??Infinity)
   if (!massimoParti||!disponibile) return vuoto()
   const tipo=new Map<number,number>(),gruppo=new Map<string,number>()
@@ -50,6 +53,7 @@ export function pianoMotore(candidati:CandidatoPiano[], cash:number, esposizioni
   const limite=(c:CandidatoPiano)=>Math.max(0,Math.min(disponibile,
     patrimonio*politica.quotaOggetto-(tipo.get(c.typeId)??0),limiteGruppo(c.gruppo)))
   const opzioni=new Map<number,PartePiano[]>()
+  const tetti=new Map<number,number>() // quantità massima per i limiti di oggetto, categoria e capitale
   for (const c of attivi) {
     let lo=0,hi=c.motore.massimo
     while(lo<hi) {
@@ -57,6 +61,7 @@ export function pianoMotore(candidati:CandidatoPiano[], cash:number, esposizioni
       if(costoLotto(c.motore,q).capitaleNecessario<=limite(c))lo=q;else hi=q-1
     }
     const min=c.motore.minimoEconomico
+    tetti.set(c.typeId,lo)
     if(lo<min)continue
     const qs=quantitaCandidate(c.motore,lo)
     const lista=[...qs].filter(q=>q>=min&&q<=lo).flatMap(q=>{
@@ -106,6 +111,25 @@ export function pianoMotore(candidati:CandidatoPiano[], cash:number, esposizioni
     cerca(i+1)
   }
   cerca(0)
+  // Che cosa ha fermato la quantità di ogni parte: il flusso (o i tempi), un limite di quota, il
+  // capitale rimasto, oppure l'obiettivo (un lotto più grande non migliorava il piano).
+  const perTipo=new Map(attivi.map(c=>[c.typeId,c]))
+  const capitaleUsato=somma(migliore,l=>l.costi.capitaleNecessario)
+  for(const x of migliore){
+    const c=perTipo.get(x.typeId)!,q=x.lotto.quantita
+    if(q>=(c.motore.massimoFlusso??c.motore.massimo)){x.limitatoDa='volumi';continue}
+    if(q>=c.motore.massimo){x.limitatoDa='oggetto';continue} // il capitale per oggetto della ricerca
+    const tetto=tetti.get(x.typeId)??q
+    if(q>=tetto){
+      const quotaOggetto=patrimonio*politica.quotaOggetto-(tipo.get(c.typeId)??0)
+      const quotaGruppo=limiteGruppo(c.gruppo)
+      x.limitatoDa=disponibile<=Math.min(quotaOggetto,quotaGruppo)?'capitale':quotaGruppo<quotaOggetto?'categoria':'oggetto'
+      continue
+    }
+    let piuGrande:number
+    try{piuGrande=costoLotto(c.motore,q+1).capitaleNecessario-x.lotto.costi.capitaleNecessario}catch{piuGrande=Infinity}
+    x.limitatoDa=capitaleUsato+piuGrande>disponibile+1e-8?'capitale':'resa-marginale'
+  }
   return {parti:migliore,investito:somma(migliore,l=>l.costi.capitaleNecessario),
     profitto:somma(migliore,l=>l.alGiorno.prudente),profittoGreedy:somma(greedy,l=>l.alGiorno.prudente),
     esatto:!interrotta,passi,obiettivo}

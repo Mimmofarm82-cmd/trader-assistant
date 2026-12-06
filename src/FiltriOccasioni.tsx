@@ -2,6 +2,8 @@
 // tempo massimo per comprare e per rivendere, e ricerca di un prodotto per nome.
 // I valori restano salvati in questo browser (tranne il nome, che serve una volta).
 import { RICERCA } from './config'
+import { useImpostazioni } from './lib/impostazioni'
+import { POLITICHE_MOTORE } from './lib/motoreOccasioni'
 import { lingua, t } from './lib/lingua'
 import type { FiltriRicerca } from './lib/occasioni'
 
@@ -114,6 +116,7 @@ export default function FiltriOccasioni({
   cambiaNome: (s: string) => void
   erroreNome: string | null
 }) {
+  const imp = useImpostazioni()
   const attivi = filtriAttivi(valori)
   const campo = (c: Campo, etichetta: string, aiuto?: string) => {
     const male = sbagliati.includes(c)
@@ -191,8 +194,8 @@ export default function FiltriOccasioni({
       </div>
 
       <div className="filtri">
-        {campo('margineMin', t('Margine minimo (%)'), t('almeno {n}', { n: `${RICERCA.margineMinimo * 100}%` }))}
-        {campo('pezziGiornoMin', t('Pezzi venduti al giorno, minimo'), t('almeno {n}', { n: RICERCA.volumeMinimoGiornaliero }))}
+        {campo('margineMin', t('Margine minimo (%)'), t('almeno {n}', { n: `${Math.round(Math.max(RICERCA.margineMinimo, POLITICHE_MOTORE[imp.profilo].margine) * 100)}%` }))}
+        {campo('pezziGiornoMin', t('Pezzi venduti al giorno, minimo'), t('nessun limite'))}
       </div>
 
       <div className="filtri">
