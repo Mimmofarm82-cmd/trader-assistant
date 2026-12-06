@@ -4,9 +4,7 @@
 // 3. Acquisti fatti: lo storico dalle transazioni del portafoglio (CCP ne tiene 30 giorni,
 //    il programma le conserva in questo browser).
 import { useCallback, useEffect, useState } from 'react'
-import { useMieiOrdini } from './lib/mieiOrdini'
-import { caricaSkill, ordiniMassimi } from './lib/skill'
-import SchedaVendita from './SchedaVendita'
+import SchedaVendita, { useOrdiniLiberi } from './SchedaVendita'
 import { esiPost, formattaBreve, formattaIsk, formattaNumero } from './lib/esi'
 import { locale, t } from './lib/lingua'
 import { aggiornaStorico, type Transazione } from './lib/profitti'
@@ -112,16 +110,7 @@ function RigaRiempimento({ r, nuovo }: { r: Riempimento; nuovo: boolean }) {
 
 function DaRivendereElenco({ characterId, lista }: { characterId: number; lista: DaRivendere[] }) {
   const [tasse, setTasse] = useState<Map<number, Tasse>>(new Map())
-  // Ordini di mercato liberi: quanti ne permettono le skill meno quelli aperti adesso
-  const aperti = useMieiOrdini()?.ordini.length ?? null
-  const [massimi, setMassimi] = useState<number | null>(null)
-  useEffect(() => {
-    caricaSkill(characterId)
-      .then((s) => setMassimi(ordiniMassimi(s)))
-      .catch(() => setMassimi(null))
-  }, [characterId])
-  const ordiniLiberi =
-    massimi !== null && aperti !== null ? { liberi: Math.max(0, massimi - aperti), massimi } : null
+  const ordiniLiberi = useOrdiniLiberi(characterId)
   useEffect(() => {
     const luoghi = [...new Set(lista.map((x) => x.luogoId))].filter((l) => !tasse.has(l))
     if (!luoghi.length) return

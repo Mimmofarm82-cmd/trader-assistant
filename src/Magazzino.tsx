@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { HUB } from './config'
-import { formattaBreve as breve, formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
+import { formattaBreve as breve, formattaNumero } from './lib/esi'
 import { scaricaCsv } from './lib/esporta'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { t } from './lib/lingua'
 import { caricaMagazzino, type Magazzino as Dati } from './lib/magazzino'
-import { apriNelGioco, testoFinestraInviata } from './lib/mercato'
-import Rotta from './Rotta'
+import ConsigliMagazzino from './ConsigliMagazzino'
 
 export default function Magazzino({ characterId }: { characterId: number }) {
   const imp = useImpostazioni()
@@ -14,7 +13,6 @@ export default function Magazzino({ characterId }: { characterId: number }) {
   const [dati, setDati] = useState<Dati | null | undefined>(undefined) // null = manca il permesso
   const [errore, setErrore] = useState<string | null>(null)
   const [caricamento, setCaricamento] = useState(false)
-  const [messaggio, setMessaggio] = useState<string | null>(null)
 
   const carica = useCallback(async () => {
     setCaricamento(true)
@@ -31,15 +29,6 @@ export default function Magazzino({ characterId }: { characterId: number }) {
   useEffect(() => {
     carica()
   }, [carica])
-
-  const apri = async (id: number) => {
-    try {
-      await apriNelGioco(id)
-      setMessaggio(testoFinestraInviata())
-    } catch (e) {
-      setMessaggio((e as Error).message)
-    }
-  }
 
   const scarica = () => {
     if (!dati) return
@@ -59,7 +48,7 @@ export default function Magazzino({ characterId }: { characterId: number }) {
         </button>
       </div>
       <p className="tenue piccolo">
-        {t('Cosa hai nelle stazioni e nelle strutture, quanto vale e quale merce è ferma: non è in nessun tuo ordine di vendita.')}
+        {t('Cosa hai nelle stazioni e nelle strutture, quanto vale e cosa conviene farne: venderla, raffinarla o usarla per costruire.')}
       </p>
       <div className="filtri">
         <label>
@@ -77,11 +66,6 @@ export default function Magazzino({ characterId }: { characterId: number }) {
       {errore && (
         <div className="errore" role="alert">
           {errore}
-        </div>
-      )}
-      {messaggio && (
-        <div className="messaggio" role="status">
-          {messaggio}
         </div>
       )}
       {dati === undefined && !errore && <p className="tenue">{t('Calcolo…')}</p>}
@@ -113,48 +97,7 @@ export default function Magazzino({ characterId }: { characterId: number }) {
             </p>
           )}
 
-          <div className="pannello blocco">
-            <h3>{t('Merce ferma da vendere')}</h3>
-            {dati.ferma.length === 0 ? (
-              <p className="tenue">{t('Niente merce ferma: tutto quello che vale qualcosa è già in vendita.')}</p>
-            ) : (
-              <ul className="elenco preferiti-elenco">
-                {dati.ferma.map((f) => (
-                  <li key={`${f.typeId}:${f.luogo}`} className="preferito">
-                    <img src={iconaOggetto(f.typeId)} alt="" width={40} height={40} />
-                    <div className="preferito-corpo">
-                      <div className="piano-testa">
-                        <strong>
-                          {f.nome} × {formattaNumero(f.quantita)}
-                        </strong>
-                        <span className="positivo">{formattaIsk(Math.max(f.subito, f.ordine))}</span>
-                      </div>
-                      <div className="piano-dati piccolo">
-                        <span>{f.luogo}</span>
-                        {f.nelHub ? (
-                          <span className="stato-ok">✔ {t('è già a {hub}: puoi venderla subito', { hub: hub.nome })}</span>
-                        ) : (
-                          <span className="tenue">{t('non è a {hub}: va portata lì o venduta sul posto', { hub: hub.nome })}</span>
-                        )}
-                      </div>
-                      <div className="piano-dati piccolo tenue">
-                        <span>{t('subito: {isk}', { isk: formattaIsk(f.subito) })}</span>
-                        <span>{t('con ordine: {isk}', { isk: formattaIsk(f.ordine) })}</span>
-                      </div>
-                      <div className="azioni">
-                        <button onClick={() => apri(f.typeId)}>{t('Apri nel gioco')}</button>
-                        {f.luogoId >= 30_000_000 && <Rotta destinazione={f.luogoId} nome={f.luogo} />}
-                        {!f.nelHub && <Rotta destinazione={hub.stazione} nome={hub.nome} />}
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className="tenue piccolo">
-              {t('Le 25 più preziose. Navi montate, moduli montati e copie di blueprint non sono contati come merce.')}
-            </p>
-          </div>
+          <ConsigliMagazzino characterId={characterId} dati={dati} />
 
           <div className="pannello blocco">
             <h3>{t('Dove sono le tue cose')}</h3>

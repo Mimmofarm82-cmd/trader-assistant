@@ -46,7 +46,8 @@ export interface MerceFerma {
 
 export interface Magazzino {
   luoghi: Luogo[]
-  ferma: MerceFerma[]
+  ferma: MerceFerma[] // le 25 più preziose
+  fermaTutta: MerceFerma[] // tutta, dalla più preziosa
   totaleSubito: number
   totaleOrdine: number
   oggetti: number
@@ -151,6 +152,7 @@ export async function caricaMagazzino(characterId: number, hub: Hub): Promise<Ma
   return {
     luoghi: [...luoghi.values()].sort((a, b) => valore(b) - valore(a)),
     ferma: [...ferma.values()].sort((a, b) => valore(b) - valore(a)).slice(0, 25),
+    fermaTutta: [...ferma.values()].sort((a, b) => valore(b) - valore(a)),
     totaleSubito: [...luoghi.values()].reduce((s, l) => s + l.subito, 0),
     totaleOrdine: [...luoghi.values()].reduce((s, l) => s + l.ordine, 0),
     oggetti: asset.length,

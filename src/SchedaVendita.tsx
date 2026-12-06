@@ -3,6 +3,8 @@
 // ordini liberi), già calcolati. Si possono cambiare quantità e prezzo: i conti si rifanno.
 // Mettere l'ordine lo fai tu nel gioco.
 import { useEffect, useState } from 'react'
+import { useMieiOrdini } from './lib/mieiOrdini'
+import { caricaSkill, ordiniMassimi } from './lib/skill'
 import { apriECopia, copiaQuantita } from './lib/copia'
 import { formattaIsk } from './lib/esi'
 import { mediaSettimana } from './lib/erroriPrezzo'
@@ -23,7 +25,19 @@ export interface DatiVendita {
   regioneId: number
   pezzi: number
   prezzoConsigliato: number | null // appena sotto il venditore più economico
-  prezzoAcquisto: number // quanto l'hai pagato, per pezzo
+  prezzoAcquisto: number | null // quanto l'hai pagato, per pezzo (null se non lo so)
+}
+
+/** Ordini di mercato liberi: quanti ne permettono le skill meno quelli aperti adesso. */
+export function useOrdiniLiberi(characterId: number): { liberi: number; massimi: number } | null {
+  const aperti = useMieiOrdini()?.ordini.length ?? null
+  const [massimi, setMassimi] = useState<number | null>(null)
+  useEffect(() => {
+    caricaSkill(characterId)
+      .then((s) => setMassimi(ordiniMassimi(s)))
+      .catch(() => setMassimi(null))
+  }, [characterId])
+  return massimi !== null && aperti !== null ? { liberi: Math.max(0, massimi - aperti), massimi } : null
 }
 
 export default function SchedaVendita({
@@ -71,8 +85,8 @@ export default function SchedaVendita({
   const broker = tasse ? totale * tasse.broker : null
   const vendita = tasse ? totale * tasse.vendita : null
   const incasso = totale - (broker ?? 0) - (vendita ?? 0)
-  const costo = q * d.prezzoAcquisto
-  const guadagno = incasso - costo
+  const costo = d.prezzoAcquisto === null ? null : q * d.prezzoAcquisto
+  const guadagno = costo === null ? null : incasso - costo
   const rispettoMedia = media && pronta ? p / media - 1 : null
 
   return (
@@ -133,10 +147,14 @@ export default function SchedaVendita({
           <dd>{vendita === null ? '…' : '−' + formattaIsk(vendita)}</dd>
           <dt className="sv-forte">{t('Incasso')}</dt>
           <dd className="sv-forte positivo">{formattaIsk(incasso)}</dd>
-          <dt>{t('Pagati all’acquisto')}</dt>
-          <dd>−{formattaIsk(costo)}</dd>
-          <dt className="sv-forte">{guadagno >= 0 ? t('Guadagno') : t('Perdita')}</dt>
-          <dd className={`sv-forte ${guadagno >= 0 ? 'positivo' : 'negativo'}`}>{formattaIsk(Math.abs(guadagno))}</dd>
+          {costo !== null && guadagno !== null && (
+            <>
+              <dt>{t('Pagati all’acquisto')}</dt>
+              <dd>−{formattaIsk(costo)}</dd>
+              <dt className="sv-forte">{guadagno >= 0 ? t('Guadagno') : t('Perdita')}</dt>
+              <dd className={`sv-forte ${guadagno >= 0 ? 'positivo' : 'negativo'}`}>{formattaIsk(Math.abs(guadagno))}</dd>
+            </>
+          )}
         </dl>
       )}
 

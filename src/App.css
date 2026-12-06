@@ -2726,7 +2726,8 @@ details.subito p {
   border-color: var(--errore);
 }
 
-.scheda-vendita .sv-conti {
+.scheda-vendita .sv-conti,
+.dettagli-scheda > .sv-conti {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 4px 12px;
@@ -2734,11 +2735,13 @@ details.subito p {
   font-variant-numeric: tabular-nums;
 }
 
-.scheda-vendita .sv-conti dt {
+.scheda-vendita .sv-conti dt,
+.dettagli-scheda > .sv-conti dt {
   color: var(--tenue);
 }
 
-.scheda-vendita .sv-conti dd {
+.scheda-vendita .sv-conti dd,
+.dettagli-scheda > .sv-conti dd {
   margin: 0;
   text-align: right;
   white-space: nowrap;
@@ -2750,7 +2753,8 @@ details.subito p {
   margin-top: -2px;
 }
 
-.scheda-vendita .sv-conti .sv-forte {
+.scheda-vendita .sv-conti .sv-forte,
+.dettagli-scheda > .sv-conti .sv-forte {
   font-weight: 700;
   color: var(--testo);
   border-top: 1px solid var(--bordo);
@@ -2778,4 +2782,38 @@ details.subito p {
 
 .filtri-occasioni .fo-largo {
   flex-basis: 100%;
+}
+
+/* «Cosa conviene fare» con il magazzino */
+.consigli-magazzino > h3 {
+  margin-bottom: 4px;
+}
+.icona-riga {
+  vertical-align: middle;
+  border-radius: 4px;
+}
+.dettagli-scheda {
+  margin-top: 8px;
+}
+.dettagli-scheda > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.passi-gioco {
+  margin: 6px 0 10px;
+  padding-left: 22px;
+  line-height: 1.5;
+}
+.passi-gioco > li {
+  margin-bottom: 6px;
+}
+.passi-gioco .collegamento {
+  min-height: 44px;
+}
+.materiali-ottenuti {
+  margin: 4px 0 0;
+  padding-left: 20px;
+  columns: 2 200px;
 }

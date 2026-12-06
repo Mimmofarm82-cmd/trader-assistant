@@ -290,6 +290,9 @@ export const INDUSTRIA = {
   quanti: 10,
   quotaMercato: 0.1, // parte delle vendite giornaliere che puoi prenderti
   vendutiMinimi: 2, // pezzi venduti al giorno, almeno
+  // PROVVISORIO: nei consigli del magazzino scarto i prodotti il cui prezzo di vendita è oltre
+  // 1,5 volte la media di 7 giorni (un venditore fuori mercato, non un guadagno vero)
+  prezzoMassimoSuMedia: 1.5,
 }
 
 // Raffinazione del minerale (scheda Industria → Minerale). La resa base delle stazioni NPC
