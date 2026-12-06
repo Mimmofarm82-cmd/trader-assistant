@@ -37,6 +37,7 @@ import GiroGuidato from './GiroGuidato'
 import Automazioni from './Automazioni'
 import BarraOrdini from './BarraOrdini'
 import PopupOrdini from './PopupOrdini'
+import CampanellaNotifiche from './CampanellaNotifiche'
 import { useCoseDaFare } from './lib/daFare'
 import { AIUTO } from './lib/aiuto'
 import Inizio, { GRUPPI } from './Inizio'
@@ -70,6 +71,7 @@ function App() {
         </h1>
         <div className="testata-azioni">
           <SceltaLingua />
+          {sessione && <CampanellaNotifiche />}
           {sessione && <SceltaPersonaggio sessione={sessione} />}
           {sessione && (
             <button
