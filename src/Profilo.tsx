@@ -2,10 +2,7 @@ import { useEffect, useState } from 'react'
 import { HUB, SKILL } from './config'
 import { esiGet } from './lib/esi'
 import { cambiaImpostazioni, cercaSistema, salti, useImpostazioni } from './lib/impostazioni'
-import { attivaNotifiche, percheNoNotifiche, suonaAvviso } from './lib/avvisi'
 import { t, tx } from './lib/lingua'
-import Backup from './Backup'
-import SpazioDati from './SpazioDati'
 import Omega from './Omega'
 import StandingCommissioni from './Standing'
 import {
@@ -244,37 +241,12 @@ export default function Profilo({ characterId }: { characterId: number }) {
         )}
       </div>
 
-      <div className="pannello blocco">
-        <h3>{t('Avvisi quando vieni superato')}</h3>
-        <label className="interruttore">
-          <input
-            type="checkbox"
-            checked={imp.avvisoSonoro}
-            onChange={(e) => cambiaImpostazioni({ avvisoSonoro: e.target.checked })}
-          />
-          {t('Suono')}
-        </label>
-        <button onClick={suonaAvviso}>{t('Prova il suono')}</button>
-        <label className="interruttore">
-          <input
-            type="checkbox"
-            checked={imp.notifiche}
-            onChange={async (e) => {
-              if (!e.target.checked) return cambiaImpostazioni({ notifiche: false })
-              const ok = await attivaNotifiche()
-              cambiaImpostazioni({ notifiche: ok })
-              if (!ok) setErrore(percheNoNotifiche())
-            }}
-          />
-          {t('Notifiche sul computer e sul telefono (anche mentre guardi il gioco)')}
-        </label>
-        <p className="tenue piccolo">
-          {t('Funzionano finché il programma resta aperto, anche in secondo piano o ridotto a icona. Sul telefono il sistema lo mette in pausa poco dopo che cambi app: per riceverle tienilo aperto, meglio come app installata.')}
-        </p>
-      </div>
-
-      <Backup />
-      <SpazioDati />
+      <p className="tenue piccolo">
+        {t('Suoni, notifiche, copia di sicurezza e spazio nel browser sono in Impostazioni (⚙️ in alto).')}{' '}
+        <button className="collegamento" onClick={() => cambiaImpostazioni({ gruppo: 'impostazioni' })}>
+          {t('Apri Impostazioni')}
+        </button>
+      </p>
     </section>
   )
 }

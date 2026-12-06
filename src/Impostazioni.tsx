@@ -1,0 +1,84 @@
+// Pagina «Impostazioni» (⚙️ in alto): avvisi e notifiche in un posto solo, copia di sicurezza,
+// spazio nel browser e aiuto. Le preferenze di trading restano vicino a dove si usano.
+import { useState } from 'react'
+import Backup from './Backup'
+import { avviaGiro } from './GiroGuidato'
+import { AvvisoOccasioni } from './Occasioni'
+import SpazioDati from './SpazioDati'
+import { attivaNotifiche, percheNoNotifiche, suonaAvviso } from './lib/avvisi'
+import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
+import { t } from './lib/lingua'
+
+export default function Impostazioni() {
+  const imp = useImpostazioni()
+  const [errore, setErrore] = useState<string | null>(null)
+
+  const notifiche = async (accese: boolean) => {
+    setErrore(null)
+    if (!accese) return cambiaImpostazioni({ notifiche: false })
+    const ok = await attivaNotifiche()
+    cambiaImpostazioni({ notifiche: ok })
+    if (!ok) setErrore(percheNoNotifiche())
+  }
+
+  const promemoria = async (acceso: boolean) => {
+    if (acceso && !imp.notifiche) {
+      // Il promemoria arriva come notifica: se sono spente, le chiedo ora
+      const ok = await attivaNotifiche()
+      if (ok) cambiaImpostazioni({ notifiche: true })
+    }
+    cambiaImpostazioni({ promemoriaOrari: acceso })
+  }
+
+  return (
+    <section className="impostazioni">
+      <h2>⚙️ {t('Impostazioni')}</h2>
+
+      <div className="pannello blocco" id="avvisi">
+        <h3>{t('Avvisi e notifiche')}</h3>
+        <p className="tenue piccolo">
+          {t('Valgono per tutto il programma: ordini superati, acquisti riempiti, lavori finiti, preferiti, occasioni e orari migliori.')}
+        </p>
+        <label className="interruttore">
+          <input type="checkbox" checked={imp.avvisoSonoro} onChange={(e) => cambiaImpostazioni({ avvisoSonoro: e.target.checked })} />
+          {t('Suono')}
+        </label>
+        <button onClick={suonaAvviso}>{t('Prova il suono')}</button>
+        <label className="interruttore">
+          <input type="checkbox" checked={imp.notifiche} onChange={(e) => notifiche(e.target.checked)} />
+          {t('Notifiche sul computer e sul telefono (anche mentre guardi il gioco)')}
+        </label>
+        {errore && (
+          <div className="errore" role="alert">
+            {errore}
+          </div>
+        )}
+        <label className="interruttore">
+          <input type="checkbox" checked={imp.promemoriaOrari} onChange={(e) => promemoria(e.target.checked)} />
+          {t('Avvisami quando inizia una delle mie tre fasce migliori')}
+        </label>
+        <p className="tenue piccolo">
+          {t('Funzionano finché il programma resta aperto, anche in secondo piano o ridotto a icona. Sul telefono il sistema lo mette in pausa poco dopo che cambi app: per riceverle tienilo aperto, meglio come app installata.')}
+        </p>
+      </div>
+
+      <AvvisoOccasioni />
+
+      <Backup />
+      <SpazioDati />
+
+      <div className="pannello blocco">
+        <h3>{t('Aiuto')}</h3>
+        <div className="azioni">
+          <button onClick={avviaGiro}>
+            <span aria-hidden="true">🧭</span> {t('Fai il giro dei menù')}
+          </button>
+          <button onClick={() => cambiaImpostazioni({ gruppo: 'inizio' })}>
+            <span aria-hidden="true">📚</span> {t('Guide passo passo e glossario (in Inizio)')}
+          </button>
+        </div>
+        <p className="tenue piccolo">{t('In ogni pagina il pulsante «?» spiega cosa vedi e cosa fare dopo.')}</p>
+      </div>
+    </section>
+  )
+}

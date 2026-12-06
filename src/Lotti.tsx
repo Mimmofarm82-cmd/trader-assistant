@@ -3,7 +3,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { HUB } from './config'
 import { formattaData, formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { dataOra, nomiOggetti, scaricaCsv } from './lib/esporta'
-import { useImpostazioni } from './lib/impostazioni'
+import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { locale, t } from './lib/lingua'
 import { costruisciLotti, type Contabilita, type Lotto, type OrigineDichiarata, type OrigineLotto } from './lib/lotti'
 import { prezziFuzzwork } from './lib/magazzino'
@@ -225,7 +225,12 @@ export default function Lotti({ characterId, attiva }: { characterId: number; at
             )}
           </ul>
 
-          <ValoreDiLiquidazione characterId={characterId} lotti={conti.lotti} stazione={hub.stazione} nome={nome} />
+          <p className="piccolo">
+            {t('Quanto incasseresti vendendo subito la merce rimasta e come liberare gli ISK fermi:')}{' '}
+            <button className="collegamento" onClick={() => cambiaImpostazioni({ gruppo: 'patrimonio', schedaPatrimonio: 'liquidazione' })}>
+              {t('Patrimonio → Piano di liquidazione')}
+            </button>
+          </p>
 
           <div className="filtri">
             <div className="schede piccole" role="radiogroup" aria-label={t('Quali lotti')}>
@@ -394,7 +399,7 @@ function SchedaLotto({
 }
 
 /** «Quanto incasserei vendendo adesso?»: consuma i compratori veri, dal migliore al peggiore. */
-function ValoreDiLiquidazione({
+export function ValoreDiLiquidazione({
   characterId,
   lotti,
   stazione,

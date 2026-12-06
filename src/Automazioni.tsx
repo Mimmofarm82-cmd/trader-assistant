@@ -77,6 +77,8 @@ export default function Automazioni({ characterId, saldo }: { characterId: numbe
               notifica(
                 nuovi.length === 1 ? t('Errore di prezzo a {hub}', { hub: hub.nome }) : t('{n} errori di prezzo a {hub}', { n: nuovi.length, hub: hub.nome }),
                 nuovi.map((e) => e.nome).join(', '),
+                undefined,
+                '#/inizio',
               )
           }
           pubblica(
@@ -185,7 +187,7 @@ export default function Automazioni({ characterId, saldo }: { characterId: numbe
         {
           ...base,
           dettaglio: t('Cerca le occasioni e ti dico come investirli.'),
-          vai: { etichetta: t('Cerca le occasioni'), dove: { gruppo: 'commercio', schedaCommercio: 'stazione' } },
+          vai: { etichetta: t('Cerca le occasioni'), dove: { gruppo: 'trading', schedaTrading: 'stazione' } },
         },
       ])
       return
@@ -221,7 +223,7 @@ export default function Automazioni({ characterId, saldo }: { characterId: numbe
           prezzo: x.o.prezzoAcquisto,
           quantita: x.pezzi,
         })),
-        vai: { etichetta: t('Vedi le occasioni'), dove: { gruppo: 'commercio', schedaCommercio: 'stazione' } },
+        vai: { etichetta: t('Vedi le occasioni'), dove: { gruppo: 'trading', schedaTrading: 'stazione' } },
       },
     ])
   }, [saldo, ultime, ordiniLiberi])

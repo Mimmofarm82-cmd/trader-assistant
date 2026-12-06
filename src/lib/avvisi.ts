@@ -54,10 +54,11 @@ export function percheNoNotifiche(): string | null {
  * Notifica sul computer o sul telefono. Persistente: resta finché non la chiudi (dove il sistema lo permette).
  * Toccandola si apre il programma.
  */
-export function notifica(titolo: string, testo: string, persistente?: { tag: string }): void {
+export function notifica(titolo: string, testo: string, persistente?: { tag: string }, dove?: string): void {
   if (!('Notification' in window) || Notification.permission !== 'granted') return
   const opzioni: NotificationOptions & { vibrate?: number[] } = {
     body: testo,
+    data: { dove: dove ?? null }, // la pagina da aprire toccando la notifica (#/ordini/ordini…)
     tag: persistente?.tag ?? 'trader-assistant-superato',
     requireInteraction: !!persistente,
     icon: '/icona-192.png',
@@ -66,7 +67,12 @@ export function notifica(titolo: string, testo: string, persistente?: { tag: str
   }
   const semplice = () => {
     try {
-      new Notification(titolo, opzioni)
+      const n = new Notification(titolo, opzioni)
+      n.onclick = () => {
+        window.focus()
+        if (dove) window.location.hash = dove
+        n.close()
+      }
     } catch {
       /* notifiche non disponibili */
     }

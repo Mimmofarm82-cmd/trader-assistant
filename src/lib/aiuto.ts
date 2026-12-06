@@ -7,43 +7,43 @@ export const AIUTO: Record<string, () => string[]> = {
     t('In cima c’è «Cosa fare adesso»: tutto quello che aspetta un tuo clic nel gioco, già pronto con prezzo e quantità. Il numero rosso sul menù Inizio dice quante cose sono urgenti.'),
     t('Questa pagina ti mostra tutti i menù: premi un riquadro per aprirlo.'),
     t('Sotto trovi le guide passo passo per ogni attività e il glossario con le parole di EVE spiegate semplici.'),
-    t('Il pulsante «?» accanto alla spiegazione del menù è in ogni scheda: aprilo quando non sai come leggere qualcosa.'),
+    t('Il pulsante «?» accanto alla spiegazione del menù è in ogni pagina: aprilo quando non sai come leggere qualcosa.'),
   ],
-  'commercio/stazione': () => [
+  'trading/stazione': () => [
     t('Cosa mostra: gli oggetti da comprare e rivendere nella stessa stazione, ordinati per profitto atteso, con le tue tasse già tolte.'),
     t('Come leggerla: il margine è il guadagno percentuale; il volume dice quanti pezzi si vendono al giorno; il rischio sale se il prezzo cambia tanto o se si vende poco.'),
     t('Cosa fare: scegli un oggetto, premi «Apri nel gioco», copia il prezzo e metti l’ordine di acquisto. Poi seguilo in «I miei ordini».'),
     t('🟢 vuol dire prezzi letti adesso dagli ordini di CCP; 📒 ti dice com’è andata le volte che hai già trattato quell’oggetto: se ci hai perso scende in classifica, se ci hai guadagnato sale.'),
   ],
-  'commercio/trasporto': () => [
+  'trading/trasporto': () => [
     t('Cosa mostra: cosa comprare in un hub e portare in un altro per rivenderlo, tenendo conto del budget e della stiva della tua nave.'),
     t('Come leggerla: il carico consigliato riempie un viaggio; il profitto per salto ti dice se vale la strada. Sotto ci sono i singoli oggetti.'),
     t('Cosa fare: compra nell’hub di partenza, vola fino all’arrivo e vendi come hai scelto. Attenzione ai sistemi lowsec lungo la rotta.'),
   ],
-  'commercio/preferiti': () => [
+  'trading/preferiti': () => [
     t('Cosa mostra: gli oggetti che segui, con prezzi e margine aggiornati.'),
     t('Come leggerla: ogni 5 minuti controllo i prezzi e ti avviso quando il margine supera la soglia che scegli, anche se sei in un’altra scheda.'),
     t('Cosa fare: aggiungi un oggetto scrivendone il nome qui o premendo ☆ su un’occasione.'),
   ],
-  'commercio/calcolatore': () => [
+  'trading/calcolatore': () => [
     t('Cosa mostra: quanto guadagni comprando e rivendendo un oggetto, con le tue tasse, e come si è mosso il suo prezzo negli ultimi 90 giorni.'),
     t('Come leggerla: scegli come compri e come vendi (con un ordine o subito): il conto cambia perché cambiano le commissioni.'),
     t('Cosa fare: usalo per controllare un’occasione prima di comprare, o per capire a che prezzo rivendere senza perdere.'),
   ],
-  'commercio/radar': () => [
+  'trading/radar': () => [
     t('Cosa mostra: cambiamenti insoliti di prezzo, scambi, spread e concorrenza per la merce che hai, i tuoi ordini aperti e i preferiti.'),
     t('Come leggerla: ogni avviso dice il valore di adesso, il valore solito (mediana) e il periodo di confronto. «Non valutabile» vuol dire che i dati sono pochi o vecchi: meglio nessun avviso che uno inventato.'),
     t('Cosa fare: controlla nel gioco prima di decidere. Insolito non vuol dire truffa: può essere una notizia, una patch o un grosso compratore.'),
   ],
-  'commercio/strategie': () => [
+  'trading/strategie': () => [
     t('Cosa mostra: le tue regole per scegliere le occasioni, fatte di condizioni come «margine almeno 10%» o «rischio al massimo medio».'),
     t('Come leggerla: «Devono valere tutte» vuol dire E, «Basta che ne valga una» vuol dire O. Ogni occasione tenuta mostra quali condizioni ha passato.'),
     t('Cosa fare: crea una strategia, premi «Usa nelle occasioni» e rifai la ricerca. Puoi esportarla in un file e importarla su un altro computer.'),
   ],
-  mercato: () => [
+  'trading/mercato': () => [
     t('Cosa mostra: i prodotti che si vendono di più nella regione dell’hub scelto, negli ultimi 30 giorni, con i dati di vendita veri di CCP.'),
     t('Come leggerla: «Pezzi venduti» mette in cima quello che si vende in grandi quantità; «ISK scambiati» quello che muove più soldi. La freccia dice se questa settimana si vende più o meno del solito.'),
-    t('Cosa fare: scegli una categoria per vedere solo quella e premi «Grafico 30 giorni» per vedere vendite e prezzo giorno per giorno. Per decidere cosa comprare e rivendere usa Commercio → Stazione.'),
+    t('Cosa fare: scegli una categoria per vedere solo quella e premi «Grafico 30 giorni» per vedere vendite e prezzo giorno per giorno. Per decidere cosa comprare e rivendere usa Trading → Occasioni in stazione.'),
   ],
   'ordini/ordini': () => [
     t('Cosa mostra: i tuoi ordini aperti e se qualcuno ti ha superato. Controllo ogni 5 minuti.'),
@@ -102,8 +102,8 @@ export const AIUTO: Record<string, () => string[]> = {
     t('Cosa fare: se vendi oggetti estratti, prodotti o ricevuti in dono, indica da dove arrivano: così non sembrano guadagni di trading. Puoi scaricare il dettaglio per Excel.'),
   ],
   'risultati/statistiche': () => [
-    t('Cosa mostra: l’andamento settimana per settimana, quanto spendi in tasse, gli oggetti migliori e peggiori e gli orari in cui vendi di più.'),
-    t('Come leggerla: gli oggetti su cui perdi sono quelli da smettere di trattare; gli orari ti dicono quando conviene sistemare gli ordini.'),
+    t('Cosa mostra: l’andamento settimana per settimana, quanto spendi in tasse e gli oggetti migliori e peggiori.'),
+    t('Come leggerla: gli oggetti su cui perdi sono quelli da smettere di trattare.'),
     t('Cosa fare: puoi scaricare tutti i dati per Excel.'),
   ],
   'risultati/traguardi': () => [
@@ -111,9 +111,9 @@ export const AIUTO: Record<string, () => string[]> = {
     t('Come leggerla: la barra ti dice quanto manca all’obiettivo; dopo qualche giorno di vendite in attivo stimo anche quando ci arriverai.'),
     t('Cosa fare: scegli un obiettivo in milioni di ISK; se non sai quale, parti dal doppio di quello che hai oggi.'),
   ],
-  'personaggio/base': () => [
+  'personaggio/profilo': () => [
     t('Cosa mostra: la tua base, il tuo hub preferito, gli standing e le skill che contano per il commercio.'),
-    t('Come leggerla: la base serve all’industria per i costi del sistema; l’hub preferito è quello che uso nelle altre schede.'),
+    t('Come leggerla: la base serve all’industria per i costi del sistema; l’hub preferito è quello che uso nelle altre pagine (lo vedi in alto).'),
     t('Cosa fare: salva la base e l’hub una volta sola: valgono per tutto il programma.'),
   ],
   'personaggio/piano': () => [
@@ -121,9 +121,37 @@ export const AIUTO: Record<string, () => string[]> = {
     t('Come leggerla: «Il consiglio» è la prossima skill che ti fa guadagnare di più; sotto ci sono tutte le skill dell’attività e in fondo la tua coda di allenamento.'),
     t('Cosa fare: aggiungi la skill consigliata alla coda nel gioco.'),
   ],
-  'personaggio/magazzino': () => [
+  'patrimonio/magazzino': () => [
     t('Cosa mostra: cosa hai nelle stazioni e nelle strutture, quanto vale e quale merce è ferma, cioè non è in vendita.'),
     t('Come leggerla: la merce già nel tuo hub si vende subito; quella altrove va portata lì o venduta sul posto.'),
     t('Cosa fare: metti in vendita la merce ferma più preziosa: sono ISK che non lavorano.'),
+  ],
+  'ordini/rivendere': () => [
+    t('Cosa mostra: la merce comprata con i tuoi ordini di acquisto, da rimettere in vendita. Il numero sul menù dice quanti riempimenti non hai ancora visto.'),
+    t('Cosa fare: premi «Prepara la vendita»: copio il prezzo e ti dico la rotta fino alla stazione d’acquisto. Mettere in vendita lo fai tu nel gioco.'),
+  ],
+  'patrimonio/capitale': () => [
+    t('Cosa mostra: il saldo liquido, il fondo che proteggi per nave e fitting, gli ISK fermi negli ordini di acquisto e la merce non venduta al prezzo pagato.'),
+    t('Come leggerla: il «Capitale spendibile» è quanto puoi usare per nuovi acquisti; il prezzo a cui speri di vendere la merce non conta come capitale.'),
+    t('Cosa fare: scrivi il fondo da proteggere; per dividere il capitale fra le occasioni usa «Come dividere il budget» in Trading → Occasioni in stazione.'),
+  ],
+  'patrimonio/liquidazione': () => [
+    t('Cosa mostra: quanto incasseresti vendendo subito la merce rimasta ai compratori veri, e un piano per liberare gli ISK fermi.'),
+    t('Come leggerla: consumo gli ordini di acquisto dal migliore al peggiore, dopo la tassa di vendita; i pezzi senza compratori raggiungibili sono indicati a parte.'),
+    t('Cosa fare: scegli per ogni oggetto se mantenere, cambiare prezzo o vendere; vendere lo fai tu nel gioco.'),
+  ],
+  'risultati/previsioni': () => [
+    t('Cosa mostra: le previsioni del programma confrontate con quello che è successo davvero, e cosa ha imparato dai tuoi riempimenti.'),
+    t('Come leggerla: più previsioni vengono confrontate, più l’affidabilità sale; con pochi dati resta bassa.'),
+    t('Cosa fare: niente di speciale: continua a usare il programma, le stime si tarano da sole.'),
+  ],
+  'risultati/orari': () => [
+    t('Cosa mostra: i giorni e le ore in cui vendi di più, dallo storico salvato.'),
+    t('Come leggerla: più il riquadro è pieno, più hai incassato in quella fascia; le tre fasce migliori hanno il bordo.'),
+    t('Cosa fare: sistema gli ordini poco prima delle tue fasce migliori; puoi farti avvisare quando iniziano.'),
+  ],
+  impostazioni: () => [
+    t('Cosa mostra: suoni e notifiche per tutto il programma, la copia di sicurezza, lo spazio nel browser e l’aiuto.'),
+    t('Cosa fare: accendi le notifiche una volta sola e fai ogni tanto una copia di sicurezza.'),
   ],
 }

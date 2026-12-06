@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import './App.css'
 import {
   avviaLogin,
@@ -44,10 +44,19 @@ import PopupOrdini from './PopupOrdini'
 import CampanellaNotifiche from './CampanellaNotifiche'
 import { useCoseDaFare } from './lib/daFare'
 import { AIUTO } from './lib/aiuto'
-import Inizio, { GRUPPI } from './Inizio'
+import Inizio from './Inizio'
+import CapitaleDisponibile from './Capitale'
+import Liquidazione from './Liquidazione'
+import Impostazioni from './Impostazioni'
+import OrariMigliori, { PromemoriaOrari } from './OrariMigliori'
+import PrevisioniRealta from './PrevisioniRealta'
+import Apprendimento from './Apprendimento'
+import { BarraInBasso, MenuLaterale, SottoMenu, useIndirizzo, type Contatori } from './Navigazione'
+import { MENU, nomePagina } from './lib/menu'
+import { percorso, posizioneDa, type Gruppo } from './lib/navigazione'
+import { HUB } from './config'
 import { caricaSkill, type Skill } from './lib/skill'
-import { PromemoriaOrari } from './OrariMigliori'
-import { cambiaImpostazioni, useImpostazioni, type Impostazioni } from './lib/impostazioni'
+import { useImpostazioni } from './lib/impostazioni'
 import { altriPersonaggi, cambiaPersonaggio, parcheggia, riprendi } from './lib/personaggi'
 
 function App() {
@@ -74,6 +83,7 @@ function App() {
           Trader <span>Assistant</span>
         </h1>
         <div className="testata-azioni">
+          {sessione && <TestataPersonaggio />}
           <SceltaLingua />
           {sessione && <CampanellaNotifiche />}
           {sessione && <SceltaPersonaggio sessione={sessione} />}
@@ -118,6 +128,36 @@ function App() {
         )}
       </p>
     </div>
+  )
+}
+
+/** In alto a destra: l'hub in uso, il profilo del personaggio e le impostazioni. */
+function TestataPersonaggio() {
+  const imp = useImpostazioni()
+  const { gruppo } = posizioneDa(imp as unknown as Record<string, unknown>)
+  const hub = HUB[imp.hubIndice] ?? HUB[0]
+  return (
+    <>
+      <a
+        className="pulsante-testata"
+        href={percorso({ gruppo: 'personaggio', pagina: 'profilo' })}
+        aria-current={gruppo === 'personaggio' ? 'page' : undefined}
+        data-giro="personaggio"
+        title={t('Profilo, skill e hub del personaggio')}
+      >
+        <span aria-hidden="true">👤</span> <span className="voce-testo">{t('Hub: {hub}', { hub: hub.nome })}</span>
+      </a>
+      <a
+        className="pulsante-testata"
+        href={percorso({ gruppo: 'impostazioni', pagina: null })}
+        aria-current={gruppo === 'impostazioni' ? 'page' : undefined}
+        data-giro="impostazioni"
+        aria-label={t('Impostazioni')}
+        title={t('Impostazioni')}
+      >
+        <span aria-hidden="true">⚙️</span>
+      </a>
+    </>
   )
 }
 
@@ -234,280 +274,161 @@ function Benvenuto() {
 function Personaggio({ sessione }: { sessione: Sessione }) {
   const { saldo, errore, aggiornato, variazione, aggiorna: aggiornaSaldo } = usePortafoglio(sessione.characterId)
   const imp = useImpostazioni()
-  const gruppo = imp.gruppo
-  const gruppoAttivo = GRUPPI.find((g) => g.id === gruppo)
+  const { gruppo, pagina } = posizioneDa(imp as unknown as Record<string, unknown>)
   const urgenti = useCoseDaFare().filter((c) => c.priorita === 1).length
   const nuoviAcquisti = useAcquisti().nuovi // ordini di acquisto riempiti che non hai ancora visto
-  const schedaAttiva: Record<string, string> = {
-    commercio: imp.schedaCommercio,
-    ordini: imp.schedaOrdini,
-    industria: imp.schedaIndustria,
-    mining: imp.schedaMining,
-    risultati: imp.schedaRisultati,
-    personaggio: imp.schedaPersonaggio,
-  }
   const [aiutoAperto, setAiutoAperto] = useState(false)
-  const chiaveAiuto = gruppo in schedaAttiva ? `${gruppo}/${schedaAttiva[gruppo]}` : gruppo
-  const menu = useRef<HTMLElement>(null)
-  // Sul telefono la barra dei menù scorre di lato: il menù scelto resta in vista
-  useEffect(() => {
-    const scelto = menu.current?.querySelector<HTMLElement>('[aria-selected="true"]')
-    const barra = menu.current
-    if (scelto && barra) barra.scrollTo({ left: scelto.offsetLeft - barra.offsetLeft - 16, behavior: 'smooth' })
-  }, [gruppo])
+  const chiaveAiuto = pagina ? `${gruppo}/${pagina}` : gruppo
   const [daFare, setDaFare] = useState(0)
+  const [avvisoIndirizzo, chiudiAvvisoIndirizzo] = useIndirizzo()
+  const contatori: Contatori = { inizio: urgenti, ordini: daFare, 'ordini/ordini': daFare, 'ordini/rivendere': nuoviAcquisti }
+  const id = sessione.characterId
+  const qui = (g: Gruppo, p?: string) => gruppo === g && (p === undefined || pagina === p)
+  // Il titolo della finestra dice dove sei (utile anche con più schede del browser)
+  useEffect(() => {
+    document.title = `${nomePagina(gruppo, pagina)} · Trader Assistant`
+  }, [gruppo, pagina])
+  // Cambiando pagina si riparte dall'alto
+  useEffect(() => {
+    window.scrollTo({ top: 0 })
+  }, [gruppo, pagina])
 
   return (
-    <>
-      <div className="pannello">
-        <div className="personaggio">
-          <img src={ritratto(sessione.characterId)} alt={t('Ritratto di {nome}', { nome: sessione.characterName })} />
-          <div>
-            <h2>{sessione.characterName}</h2>
-            <div className="etichetta">{t('Portafoglio')}</div>
-            <div className="isk" aria-live="polite">
-              {saldo === null ? '…' : formattaIsk(saldo)}
-              {variazione !== null && (
-                <span className={`variazione ${variazione > 0 ? 'positivo' : 'negativo'}`}>
-                  {variazione > 0 ? '+' : '−'}
-                  {formattaIsk(Math.abs(variazione))}
-                </span>
-              )}
+    <div className="corpo">
+      <MenuLaterale contatori={contatori} />
+      <main className="contenuto" id="contenuto">
+        {gruppo === 'inizio' && (
+          <div className="pannello">
+            <div className="personaggio">
+              <img src={ritratto(id)} alt={t('Ritratto di {nome}', { nome: sessione.characterName })} />
+              <div>
+                <h2>{sessione.characterName}</h2>
+                <div className="etichetta">{t('Portafoglio')}</div>
+                <div className="isk" aria-live="polite">
+                  {saldo === null ? '…' : formattaIsk(saldo)}
+                  {variazione !== null && (
+                    <span className={`variazione ${variazione > 0 ? 'positivo' : 'negativo'}`}>
+                      {variazione > 0 ? '+' : '−'}
+                      {formattaIsk(Math.abs(variazione))}
+                    </span>
+                  )}
+                </div>
+                {aggiornato && (
+                  <div className="tenue piccolo saldo-ora">
+                    <span className="pallino-vivo" aria-hidden="true" />
+                    {t('Aggiornato alle {ora}, da solo ogni 2 minuti circa', {
+                      ora: aggiornato.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+                    })}
+                    <button className="collegamento" onClick={aggiornaSaldo}>
+                      {t('Aggiorna ora')}
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
-            {aggiornato && (
-              <div className="tenue piccolo saldo-ora">
-                <span className="pallino-vivo" aria-hidden="true" />
-                {t('Aggiornato alle {ora}, da solo ogni 2 minuti circa', {
-                  ora: aggiornato.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-                })}
-                <button className="collegamento" onClick={aggiornaSaldo}>
-                  {t('Aggiorna ora')}
-                </button>
+            {errore && (
+              <div className="errore" role="alert">
+                {errore}
               </div>
             )}
           </div>
-        </div>
-        {errore && (
-          <div className="errore" role="alert">
-            {errore}
+        )}
+        {gruppo !== 'inizio' && (
+          <div className="saldo-breve tenue piccolo" aria-live="polite">
+            {t('Portafoglio')}: <b className="isk-piccolo">{saldo === null ? '…' : formattaIsk(saldo)}</b>
+            {errore && <span className="negativo"> · {errore}</span>}
           </div>
         )}
-      </div>
 
-      <Bentornato characterId={sessione.characterId} daFare={daFare} />
+        {avvisoIndirizzo && (
+          <div className="avviso-indirizzo pannello" role="alert">
+            <p>{avvisoIndirizzo}</p>
+            <button onClick={chiudiAvvisoIndirizzo}>{t('Chiudi')}</button>
+          </div>
+        )}
 
-      <nav ref={menu} className="schede menu-principale" role="tablist" aria-label={t('Sezioni')}>
-        {GRUPPI.map((g) => (
-          <button
-            key={g.id}
-            role="tab"
-            data-giro={g.id}
-            aria-selected={gruppo === g.id}
-            className={gruppo === g.id ? 'attiva' : ''}
-            onClick={() => cambiaImpostazioni({ gruppo: g.id })}
-          >
-            <span className="icona-menu" aria-hidden="true">
-              {g.icona}
-            </span>
-            {t(g.etichetta)}
-            {g.id === 'inizio' && urgenti > 0 && (
-              <span className="badge" aria-label={t('{n} cose da fare adesso', { n: urgenti })}>
-                {urgenti}
-              </span>
-            )}
-            {g.id === 'ordini' && daFare > 0 && (
-              <span className="badge" aria-label={t('{n} da sistemare', { n: daFare })}>
-                {daFare}
-              </span>
-            )}
-          </button>
-        ))}
-      </nav>
-      {gruppoAttivo && (
-        <Aiuto descrizione={gruppoAttivo.descrizione()} chiave={chiaveAiuto} aperto={aiutoAperto} cambia={setAiutoAperto} />
-      )}
+        {gruppo === 'inizio' && <Bentornato characterId={id} daFare={daFare} />}
 
-      {gruppo === 'commercio' && (
-        <Sottoschede
-          etichetta={t('Commercio')}
-          voci={[
-            { id: 'stazione', icona: '🏪', etichetta: t('Occasioni in stazione') },
-            { id: 'trasporto', icona: '🚚', etichetta: t('Tra due hub') },
-            { id: 'preferiti', icona: '⭐', etichetta: t('Preferiti') },
-            { id: 'calcolatore', icona: '🧮', etichetta: t('Calcolatore prezzi') },
-            { id: 'radar', icona: '📡', etichetta: t('Radar') },
-            { id: 'strategie', icona: '🎯', etichetta: t('Strategie') },
-          ]}
-          attiva={imp.schedaCommercio}
-          scegli={(id) => cambiaImpostazioni({ schedaCommercio: id as Impostazioni['schedaCommercio'] })}
-        />
-      )}
-      {gruppo === 'ordini' && (
-        <Sottoschede
-          etichetta={t('I miei ordini')}
-          voci={[
-            { id: 'ordini', icona: '📋', etichetta: t('Ordini') },
-            {
-              id: 'acquisti',
-              icona: '📥',
-              etichetta: nuoviAcquisti ? `${t('Acquisti')} (${nuoviAcquisti})` : t('Acquisti'),
-            },
-            { id: 'contratti', icona: '📜', etichetta: t('Contratti') },
-          ]}
-          attiva={imp.schedaOrdini}
-          scegli={(id) => cambiaImpostazioni({ schedaOrdini: id as Impostazioni['schedaOrdini'] })}
-        />
-      )}
-      {gruppo === 'industria' && (
-        <Sottoschede
-          etichetta={t('Industria')}
-          voci={[
-            { id: 'classifica', icona: '🏆', etichetta: t('Cosa costruire') },
-            { id: 'calcolatore', icona: '🧮', etichetta: t('Calcolatore produzione') },
-            { id: 'lavori', icona: '⏳', etichetta: t('Lavori in corso') },
-            { id: 'mappa', icona: '🗺️', etichetta: t('Mappa economica') },
-          ]}
-          attiva={imp.schedaIndustria}
-          scegli={(id) => cambiaImpostazioni({ schedaIndustria: id as Impostazioni['schedaIndustria'] })}
-        />
-      )}
-      {gruppo === 'mining' && (
-        <Sottoschede
-          etichetta={t('Mining')}
-          voci={[
-            { id: 'minerale', icona: '💎', etichetta: t('Cosa minare') },
-            { id: 'mining', icona: '⛏️', etichetta: t('Il mio mining') },
-            { id: 'cosafarne', icona: '⚗️', etichetta: t('Cosa farne') },
-          ]}
-          attiva={imp.schedaMining}
-          scegli={(id) => cambiaImpostazioni({ schedaMining: id as Impostazioni['schedaMining'] })}
-        />
-      )}
-      {gruppo === 'risultati' && (
-        <Sottoschede
-          etichetta={t('Risultati')}
-          voci={[
-            { id: 'profitti', icona: '💰', etichetta: t('Profitti') },
-            { id: 'lotti', icona: '📒', etichetta: t('Lotti') },
-            { id: 'statistiche', icona: '📊', etichetta: t('Statistiche') },
-            { id: 'traguardi', icona: '🏅', etichetta: t('Traguardi') },
-          ]}
-          attiva={imp.schedaRisultati}
-          scegli={(id) => cambiaImpostazioni({ schedaRisultati: id as Impostazioni['schedaRisultati'] })}
-        />
-      )}
-      {gruppo === 'personaggio' && (
-        <Sottoschede
-          etichetta={t('Personaggio')}
-          voci={[
-            { id: 'base', icona: '🪪', etichetta: t('Profilo e skill') },
-            { id: 'piano', icona: '🎯', etichetta: t('Piano skill') },
-            { id: 'magazzino', icona: '📦', etichetta: t('Magazzino') },
-          ]}
-          attiva={imp.schedaPersonaggio}
-          scegli={(id) => cambiaImpostazioni({ schedaPersonaggio: id as Impostazioni['schedaPersonaggio'] })}
-        />
-      )}
+        <div className="titolo-pagina">
+          <span aria-hidden="true">{MENU[gruppo].icona}</span> {MENU[gruppo].etichetta()}
+        </div>
+        <Aiuto descrizione={MENU[gruppo].descrizione()} chiave={chiaveAiuto} aperto={aiutoAperto} cambia={setAiutoAperto} />
+        <SottoMenu contatori={contatori} />
 
-      {aiutoAperto && <AiutoPannello chiave={chiaveAiuto} />}
+        {aiutoAperto && <AiutoPannello chiave={chiaveAiuto} />}
 
-      {gruppo === 'inizio' && <Inizio daFare={daFare} characterId={sessione.characterId} saldo={saldo} aggiornato={aggiornato} />}
-      {gruppo === 'mercato' && <StatisticheMercato />}
+        {gruppo === 'inizio' && <Inizio daFare={daFare} characterId={id} saldo={saldo} aggiornato={aggiornato} />}
 
-      {/* Le schede restano montate: gli ordini continuano il controllo ogni 5 minuti */}
-      <div hidden={!(gruppo === 'commercio' && imp.schedaCommercio === 'stazione')}>
-        <Occasioni characterId={sessione.characterId} saldo={saldo} />
-      </div>
-      <div hidden={!(gruppo === 'commercio' && imp.schedaCommercio === 'trasporto')}>
-        <Trasporto characterId={sessione.characterId} saldo={saldo} />
-      </div>
-      {/* Sempre montata: controlla i preferiti ogni 5 minuti e avvisa anche da un'altra scheda */}
-      <Preferiti
-        characterId={sessione.characterId}
-        attiva={gruppo === 'commercio' && imp.schedaCommercio === 'preferiti'}
-      />
-      {gruppo === 'commercio' && imp.schedaCommercio === 'calcolatore' && <Calcolatore characterId={sessione.characterId} />}
-      {gruppo === 'commercio' && imp.schedaCommercio === 'radar' && <Radar attiva />}
-      {gruppo === 'commercio' && imp.schedaCommercio === 'strategie' && <Strategie />}
-      <div hidden={!(gruppo === 'ordini' && imp.schedaOrdini === 'ordini')}>
-        <Ordini
-          characterId={sessione.characterId}
-          attiva={gruppo === 'ordini' && imp.schedaOrdini === 'ordini'}
-          onDaFare={setDaFare}
-        />
-      </div>
-      {gruppo === 'ordini' && imp.schedaOrdini === 'acquisti' && (
-        <Acquisti characterId={sessione.characterId} attiva={gruppo === 'ordini' && imp.schedaOrdini === 'acquisti'} />
-      )}
-      {gruppo === 'ordini' && imp.schedaOrdini === 'contratti' && <Contratti characterId={sessione.characterId} />}
-      <div hidden={gruppo !== 'industria'}>
-        <Industria characterId={sessione.characterId} saldo={saldo} />
-      </div>
-      {/* Sempre montata: avvisa quando un lavoro di industria finisce, anche da un'altra scheda */}
-      <Lavori characterId={sessione.characterId} attiva={gruppo === 'industria' && imp.schedaIndustria === 'lavori'} />
+        {/* Trading. Alcune pagine restano montate: continuano i loro controlli anche da un'altra pagina */}
+        <div hidden={!qui('trading', 'stazione')}>
+          <Occasioni characterId={id} saldo={saldo} />
+        </div>
+        {qui('trading', 'mercato') && <StatisticheMercato />}
+        <div hidden={!qui('trading', 'trasporto')}>
+          <Trasporto characterId={id} saldo={saldo} />
+        </div>
+        {/* Sempre montata: controlla i preferiti ogni 5 minuti e avvisa anche da un'altra pagina */}
+        <Preferiti characterId={id} attiva={qui('trading', 'preferiti')} />
+        {qui('trading', 'radar') && <Radar attiva />}
+        {qui('trading', 'calcolatore') && <Calcolatore characterId={id} />}
+        {qui('trading', 'strategie') && <Strategie />}
+
+        {/* I miei ordini: «Ordini» resta montata, controlla gli ordini ogni 5 minuti */}
+        <div hidden={!qui('ordini', 'ordini')}>
+          <Ordini characterId={id} attiva={qui('ordini', 'ordini')} onDaFare={setDaFare} />
+        </div>
+        {qui('ordini', 'rivendere') && <Acquisti characterId={id} attiva />}
+        {qui('ordini', 'contratti') && <Contratti characterId={id} />}
+
+        {/* Patrimonio */}
+        {qui('patrimonio', 'capitale') && <CapitaleDisponibile characterId={id} saldo={saldo} />}
+        {qui('patrimonio', 'magazzino') && <Magazzino characterId={id} />}
+        {qui('patrimonio', 'liquidazione') && <Liquidazione characterId={id} />}
+
+        {/* Mining */}
+        {qui('mining', 'minerale') && <MineraleConSkill characterId={id} />}
+        {qui('mining', 'mining') && <Mining characterId={id} />}
+        {qui('mining', 'cosafarne') && <CosaFarne characterId={id} />}
+
+        {/* Industria */}
+        <div hidden={gruppo !== 'industria'}>
+          <Industria characterId={id} saldo={saldo} />
+        </div>
+        {/* Sempre montata: avvisa quando un lavoro di industria finisce, anche da un'altra pagina */}
+        <Lavori characterId={id} attiva={qui('industria', 'lavori')} />
+
+        {/* Risultati */}
+        <div hidden={!qui('risultati', 'profitti')}>
+          <Profitti characterId={id} attiva={qui('risultati', 'profitti')} />
+        </div>
+        {qui('risultati', 'lotti') && <Lotti characterId={id} attiva />}
+        <div hidden={!qui('risultati', 'statistiche')}>
+          <Statistiche characterId={id} attiva={qui('risultati', 'statistiche')} />
+        </div>
+        {qui('risultati', 'previsioni') && (
+          <section className="previsioni-pagina">
+            <PrevisioniRealta characterId={id} attiva />
+            <Apprendimento attiva />
+          </section>
+        )}
+        {qui('risultati', 'orari') && <OrariMigliori versione={null} />}
+        <div hidden={!qui('risultati', 'traguardi')}>
+          <Traguardi characterId={id} attiva={qui('risultati', 'traguardi')} />
+        </div>
+
+        {/* Personaggio */}
+        {qui('personaggio', 'profilo') && <Profilo characterId={id} />}
+        {qui('personaggio', 'piano') && <PianoSkill characterId={id} />}
+
+        {gruppo === 'impostazioni' && <Impostazioni />}
+      </main>
+
+      <BarraInBasso contatori={contatori} />
       <PromemoriaOrari />
       <GiroGuidato />
       <BarraOrdini />
       <PopupOrdini />
-      <Automazioni characterId={sessione.characterId} saldo={saldo} />
-      {gruppo === 'mining' && imp.schedaMining === 'minerale' && <MineraleConSkill characterId={sessione.characterId} />}
-      {gruppo === 'mining' && imp.schedaMining === 'mining' && <Mining characterId={sessione.characterId} />}
-      {gruppo === 'mining' && imp.schedaMining === 'cosafarne' && <CosaFarne characterId={sessione.characterId} />}
-      <div hidden={!(gruppo === 'risultati' && imp.schedaRisultati === 'profitti')}>
-        <Profitti
-          characterId={sessione.characterId}
-          attiva={gruppo === 'risultati' && imp.schedaRisultati === 'profitti'}
-        />
-      </div>
-      {gruppo === 'risultati' && imp.schedaRisultati === 'lotti' && (
-        <Lotti characterId={sessione.characterId} attiva={gruppo === 'risultati' && imp.schedaRisultati === 'lotti'} />
-      )}
-      <div hidden={!(gruppo === 'risultati' && imp.schedaRisultati === 'statistiche')}>
-        <Statistiche
-          characterId={sessione.characterId}
-          attiva={gruppo === 'risultati' && imp.schedaRisultati === 'statistiche'}
-        />
-      </div>
-      <div hidden={!(gruppo === 'risultati' && imp.schedaRisultati === 'traguardi')}>
-        <Traguardi
-          characterId={sessione.characterId}
-          attiva={gruppo === 'risultati' && imp.schedaRisultati === 'traguardi'}
-        />
-      </div>
-      {gruppo === 'personaggio' && imp.schedaPersonaggio === 'base' && <Profilo characterId={sessione.characterId} />}
-      {gruppo === 'personaggio' && imp.schedaPersonaggio === 'piano' && <PianoSkill characterId={sessione.characterId} />}
-      {gruppo === 'personaggio' && imp.schedaPersonaggio === 'magazzino' && <Magazzino characterId={sessione.characterId} />}
-    </>
-  )
-}
-
-function Sottoschede({
-  etichetta,
-  voci,
-  attiva,
-  scegli,
-}: {
-  etichetta: string
-  voci: { id: string; icona: string; etichetta: string }[]
-  attiva: string
-  scegli: (id: string) => void
-}) {
-  return (
-    <div className="schede piccole sottoschede" role="tablist" aria-label={etichetta}>
-      {voci.map((v) => (
-        <button
-          key={v.id}
-          role="tab"
-          aria-selected={attiva === v.id}
-          className={attiva === v.id ? 'attiva' : ''}
-          onClick={() => scegli(v.id)}
-        >
-          <span className="icona-menu" aria-hidden="true">
-            {v.icona}
-          </span>
-          {v.etichetta}
-        </button>
-      ))}
+      <Automazioni characterId={id} saldo={saldo} />
     </div>
   )
 }

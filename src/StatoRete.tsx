@@ -27,11 +27,11 @@ export default function StatoRete() {
               ? t('Lo spazio del browser è pieno: le ultime modifiche non sono state salvate.')
               : t('Il browser non ha salvato le ultime modifiche.')}
           </b>{' '}
-          {t('Restano in uso finché la pagina è aperta. In Personaggio → Spazio e dati puoi fare una copia di sicurezza e spostare i personaggi parcheggiati per liberare spazio.')}
+          {t('Restano in uso finché la pagina è aperta. In Impostazioni → Spazio e dati puoi fare una copia di sicurezza e spostare i personaggi parcheggiati per liberare spazio.')}
           <div className="azioni">
             <button
               onClick={() => {
-                cambiaImpostazioni({ gruppo: 'personaggio', schedaPersonaggio: 'base' })
+                cambiaImpostazioni({ gruppo: 'impostazioni' })
                 chiudiSegnale()
                 setTimeout(() => document.getElementById('spazio-dati')?.scrollIntoView({ behavior: 'smooth' }), 100)
               }}

@@ -79,7 +79,7 @@ export function consiglioFermo(o: OrdineAnalizzato): string {
       n: formattaNumero(o.davantiLontani),
     })
   if (o.riempimentoGiorni !== null && o.riempimentoGiorni > 3)
-    return t('Se ne scambiano pochi rispetto ai tuoi pezzi (ci vorrebbe {tempo}): riduci la quantità o scegli un oggetto più venduto in «Statistiche mercato».', {
+    return t('Se ne scambiano pochi rispetto ai tuoi pezzi (ci vorrebbe {tempo}): riduci la quantità o scegli un oggetto più venduto in «Analisi del mercato».', {
       tempo: testoTempo(o.riempimentoGiorni),
     })
   return o.acquisto

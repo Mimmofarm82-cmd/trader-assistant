@@ -145,6 +145,8 @@ export function PromemoriaOrari() {
             giorno: nomeGiorno(fascia.giorno),
             fascia: testoFascia(fascia.ora),
           }),
+          undefined,
+          '#/ordini/ordini',
         )
     }
     controlla()

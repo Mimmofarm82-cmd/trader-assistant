@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { GRUPPI } from './Inizio'
+import { MENU, testoDentro } from './lib/menu'
+import { PRINCIPALI } from './lib/navigazione'
 import { cambiaImpostazioni, type Gruppo } from './lib/impostazioni'
 import { t } from './lib/lingua'
 
@@ -16,15 +17,6 @@ interface Tappa {
   testo: () => string[]
 }
 
-const DENTRO: Partial<Record<Gruppo, () => string>> = {
-  commercio: () => t('Dentro: Occasioni in stazione, Tra due hub, Preferiti e Calcolatore prezzi.'),
-  ordini: () => t('Dentro: Ordini e Contratti. Il numero rosso sul menù dice quanti ordini sono da sistemare.'),
-  industria: () => t('Dentro: Cosa costruire, Calcolatore produzione e Lavori in corso.'),
-  mining: () => t('Dentro: Cosa minare, Il mio mining e Cosa farne.'),
-  risultati: () => t('Dentro: Profitti, Statistiche e Traguardi.'),
-  personaggio: () => t('Dentro: Profilo e skill, Piano skill e Magazzino.'),
-}
-
 function tappe(): Tappa[] {
   return [
     {
@@ -34,12 +26,12 @@ function tappe(): Tappa[] {
         t('Puoi saltare il giro quando vuoi e rifarlo dalla pagina Inizio.'),
       ],
     },
-    ...GRUPPI.filter((g) => g.id !== 'inizio').map(
-      (g): Tappa => ({
-        bersaglio: g.id,
-        gruppo: g.id,
-        titolo: () => `${g.icona} ${t(g.etichetta)}`,
-        testo: () => [g.descrizione(), DENTRO[g.id]?.() ?? ''].filter(Boolean),
+    ...[...PRINCIPALI.filter((g) => g !== 'inizio'), 'personaggio' as const, 'impostazioni' as const].map(
+      (id): Tappa => ({
+        bersaglio: id,
+        gruppo: id,
+        titolo: () => `${MENU[id].icona} ${MENU[id].etichetta()}`,
+        testo: () => [MENU[id].descrizione(), testoDentro(id)].filter(Boolean),
       }),
     ),
     {

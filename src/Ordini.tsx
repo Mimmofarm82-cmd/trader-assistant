@@ -77,6 +77,8 @@ export default function Ordini({
             notifica(
               appena.length === 1 ? t('Superato su 1 ordine') : t('Superato su {n} ordini', { n: appena.length }),
               appena.map((o) => o.nome).join(', '),
+              undefined,
+              '#/ordini/ordini',
             )
         }
       }
@@ -93,6 +95,8 @@ export default function Ordini({
               ? t('1 ordine fermo')
               : t('{n} ordini fermi', { n: movimenti.appenaFermi.length }),
             movimenti.appenaFermi.map((o) => o.nome).join(', '),
+            undefined,
+            '#/ordini/ordini',
           )
       }
       // Acquisti riempiti (li preparo per la vendita) e vendite avvenute: popup che restano finché non premi «OK»
@@ -116,7 +120,7 @@ export default function Ordini({
           if (!arrivati.length) return
           const imp = leggiImpostazioni()
           if (imp.avvisoSonoro) suonaAvviso()
-          if (imp.notifiche) arrivati.forEach((p) => notifica(titoloPopup(p), testoPopup(p), { tag: p.id }))
+          if (imp.notifiche) arrivati.forEach((p) => notifica(titoloPopup(p), testoPopup(p), { tag: p.id }, p.tipo === 'acquisto' ? '#/ordini/rivendere' : '#/ordini/ordini'))
         })
         .catch(() => {}) // è un aiuto in più: se non riesce restano gli ordini
       setOrdini(nuovi)

@@ -20,8 +20,18 @@ import type { TestiFiltri } from '../FiltriOccasioni'
 import { TEMPO_PREDEFINITO, tempoValido, type TempoDisponibile } from './tempoTrading'
 import { segnalaScrittura } from './spazio'
 
-export type Gruppo = 'inizio' | 'commercio' | 'mercato' | 'ordini' | 'industria' | 'mining' | 'risultati' | 'personaggio'
-export const GRUPPI_VALIDI: Gruppo[] = ['inizio', 'commercio', 'mercato', 'ordini', 'industria', 'mining', 'risultati', 'personaggio']
+import {
+  migraMenu,
+  type Gruppo,
+  type PaginaIndustria,
+  type PaginaMining,
+  type PaginaOrdini,
+  type PaginaPatrimonio,
+  type PaginaPersonaggio,
+  type PaginaRisultati,
+  type PaginaTrading,
+} from './navigazione'
+export type { Gruppo } from './navigazione'
 
 export interface Impostazioni {
   base: { sistemaId: number; nome: string; regioneId: number; regioneNome: string } | null
@@ -42,13 +52,14 @@ export interface Impostazioni {
   modoVendita: ModoVendita
   // Schede: il programma riapre dove eri rimasto
   gruppo: Gruppo
-  schedaCommercio: 'stazione' | 'trasporto' | 'preferiti' | 'calcolatore' | 'radar' | 'strategie'
-  schedaOrdini: 'ordini' | 'acquisti' | 'contratti'
+  schedaTrading: PaginaTrading
+  schedaOrdini: PaginaOrdini
   filtroOrdini: 'tutti' | 'acquisto' | 'vendita' // «I tuoi ordini»: quali mostrare
-  schedaRisultati: 'profitti' | 'lotti' | 'statistiche' | 'traguardi'
-  schedaIndustria: 'classifica' | 'calcolatore' | 'lavori' | 'mappa'
-  schedaMining: 'minerale' | 'mining' | 'cosafarne'
-  schedaPersonaggio: 'base' | 'piano' | 'magazzino'
+  schedaRisultati: PaginaRisultati
+  schedaIndustria: PaginaIndustria
+  schedaMining: PaginaMining
+  schedaPatrimonio: PaginaPatrimonio
+  schedaPersonaggio: PaginaPersonaggio
   attivitaSkill: Attivita // «Piano skill»: cosa vuoi fare nel gioco
   promemoriaOrari: boolean // avviso all'inizio delle ore in cui vendi di più
   avvisoOccasioni: boolean // cerca da solo le occasioni e avvisa quando ne compare una buona
@@ -86,13 +97,14 @@ const PREDEFINITE: Impostazioni = {
   stiva: TRASPORTO.stivaPredefinita,
   modoVendita: 'subito',
   gruppo: 'inizio', // chi arriva per la prima volta parte dalla pagina Inizio
-  schedaCommercio: 'stazione',
+  schedaTrading: 'stazione',
   schedaOrdini: 'ordini',
   filtroOrdini: 'tutti',
   schedaRisultati: 'profitti',
   schedaIndustria: 'classifica',
   schedaMining: 'minerale',
-  schedaPersonaggio: 'base',
+  schedaPatrimonio: 'capitale',
+  schedaPersonaggio: 'profilo',
   attivitaSkill: 'trading',
   promemoriaOrari: false,
   avvisoOccasioni: false,
@@ -124,7 +136,7 @@ function migra(v: Record<string, unknown>): Partial<Impostazioni> {
     else if (affari === 'guida') x.gruppo = 'inizio'
     else x.gruppo = 'commercio'
   }
-  if (affari && ['stazione', 'trasporto', 'preferiti', 'calcolatore'].includes(affari) && !x.schedaCommercio) x.schedaCommercio = affari
+  if (affari && ['stazione', 'trasporto', 'preferiti', 'calcolatore'].includes(affari) && !x.schedaTrading) x.schedaTrading = affari
   delete x.schedaAffari
   const ind = x.schedaIndustria as string | undefined
   if (ind && ['minerale', 'mining', 'cosafarne'].includes(ind)) {
@@ -132,12 +144,9 @@ function migra(v: Record<string, unknown>): Partial<Impostazioni> {
     x.schedaMining = ind
     x.schedaIndustria = 'classifica'
   }
-  if (!GRUPPI_VALIDI.includes(x.gruppo as Gruppo)) delete x.gruppo
-  if (x.schedaIndustria !== undefined && !['classifica', 'calcolatore', 'lavori', 'mappa'].includes(String(x.schedaIndustria)))
-    delete x.schedaIndustria
+  // 06/12/2026: menù Trading, Patrimonio, Personaggio e Impostazioni in alto (vedi navigazione.ts)
+  migraMenu(x)
   if (x.oggettoMappa !== undefined && !(Number.isInteger(x.oggettoMappa) && (x.oggettoMappa as number) > 0)) delete x.oggettoMappa
-  if (x.schedaCommercio !== undefined && !['stazione', 'trasporto', 'preferiti', 'calcolatore', 'radar', 'strategie'].includes(String(x.schedaCommercio)))
-    delete x.schedaCommercio
   if (x.scenarioTrading !== undefined && !(String(x.scenarioTrading) in SCENARI_TRADING)) delete x.scenarioTrading
   if (x.tempoTrading !== undefined) x.tempoTrading = tempoValido(x.tempoTrading)
   if (x.fondiPersonali !== undefined) {

@@ -33,7 +33,7 @@ const PASSI_TRADING: Passo[] = [
       t('Jita 4-4 è la più grande: più compratori e venditori, ma anche più concorrenza. Amarr, Dodixie, Rens e Hek sono più tranquille.'),
       t('Porta il personaggio in quella stazione: ordini e modifiche li fai stando attraccato lì.'),
     ],
-    vai: { etichetta: () => t('Apri «Occasioni in stazione»'), dove: { gruppo: 'commercio', schedaCommercio: 'stazione' } },
+    vai: { etichetta: () => t('Apri «Occasioni in stazione»'), dove: { gruppo: 'trading', schedaTrading: 'stazione' } },
   },
   {
     id: 'skill',
@@ -52,7 +52,7 @@ const PASSI_TRADING: Passo[] = [
       t('All’inizio scegli oggetti che si vendono tanto ogni giorno e costano poco: sbagliare costa meno e la merce non resta ferma.'),
       t('Non mettere più di un quarto del capitale su un solo oggetto: «Come dividere il budget» ti fa i conti.'),
     ],
-    vai: { etichetta: () => t('Apri «Occasioni in stazione»'), dove: { gruppo: 'commercio', schedaCommercio: 'stazione' } },
+    vai: { etichetta: () => t('Apri «Occasioni in stazione»'), dove: { gruppo: 'trading', schedaTrading: 'stazione' } },
   },
   {
     id: 'acquisto',
@@ -117,7 +117,7 @@ const PASSI_TRASPORTO: Passo[] = [
       t('Scegli l’hub dove compri e quello dove vendi, il budget e la stiva. Ti propongo il carico che rende di più in un viaggio.'),
       t('Guarda il guadagno per salto: un viaggio lungo che rende poco non vale il tempo.'),
     ],
-    vai: { etichetta: () => t('Apri «Tra due hub»'), dove: { gruppo: 'commercio', schedaCommercio: 'trasporto' } },
+    vai: { etichetta: () => t('Apri «Tra due hub»'), dove: { gruppo: 'trading', schedaTrading: 'trasporto' } },
   },
   {
     id: 'compra',
@@ -198,14 +198,14 @@ const PASSI_INDUSTRIA: Passo[] = [
       t('Vai nella scheda «Facilities»: per ogni posto vicino vedi indice di costo e tassa.'),
       t('Scegli un posto con indice basso e vicino a dove vendi.'),
     ],
-    vai: { etichetta: () => t('Apri Profilo e skill'), dove: { gruppo: 'personaggio', schedaPersonaggio: 'base' } },
+    vai: { etichetta: () => t('Apri Profilo e skill'), dove: { gruppo: 'personaggio', schedaPersonaggio: 'profilo' } },
   },
   {
     id: 'scegli',
     titolo: () => t('Trova cosa costruire'),
     testo: () => [
       t('In «Cosa costruire» trovi gli oggetti che rendono di più, già tolti materiali, tasse e costo del lavoro. Con «solo le blueprint che ho» vedi solo quelli che puoi già fare.'),
-      t('All’inizio scegli oggetti che si vendono tanto ogni giorno e con una blueprint economica: munizioni, droni, moduli T1 comuni. Controlla le vendite in «Statistiche mercato».'),
+      t('All’inizio scegli oggetti che si vendono tanto ogni giorno e con una blueprint economica: munizioni, droni, moduli T1 comuni. Controlla le vendite in «Analisi del mercato».'),
       t('Un guadagno alto su un oggetto che si vende poco resta solo sulla carta.'),
     ],
     vai: { etichetta: () => t('Apri «Cosa costruire»'), dove: { gruppo: 'industria', schedaIndustria: 'classifica' } },
@@ -315,7 +315,7 @@ const PASSI_INDUSTRIA: Passo[] = [
       t('Molti di questi componenti si fanno con i materiali delle lune, trasformati con le reazioni (parte 3).'),
       t('I T2 costano di più ma si vendono meglio: controlla sempre quanti se ne vendono al giorno prima di costruirne tanti.'),
     ],
-    vai: { etichetta: () => t('Apri «Statistiche mercato»'), dove: { gruppo: 'mercato' } },
+    vai: { etichetta: () => t('Apri «Analisi del mercato»'), dove: { gruppo: 'trading', schedaTrading: 'mercato' } },
   },
   {
     id: 'reazioni',

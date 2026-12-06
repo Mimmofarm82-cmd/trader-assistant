@@ -44,7 +44,7 @@ export default function PopupOrdini() {
               <button
                 onClick={() => {
                   chiudiPopup(p.id)
-                  cambiaImpostazioni({ gruppo: 'ordini', schedaOrdini: 'acquisti' })
+                  cambiaImpostazioni({ gruppo: 'ordini', schedaOrdini: 'rivendere' })
                 }}
               >
                 {t('Prepara la vendita')}

@@ -64,6 +64,8 @@ export default function Lavori({ characterId, attiva }: { characterId: number; a
       notifica(
         t('Industria: lavoro finito'),
         nuovi.map((l) => `${nomeAttivita(l.attivita)}: ${l.nome}`).join(', '),
+        undefined,
+        '#/industria/lavori',
       )
   }, [dati, adesso, imp.avvisoSonoro, imp.notifiche])
 
@@ -257,7 +259,7 @@ export default function Lavori({ characterId, attiva }: { characterId: number; a
             </div>
           )}
           {!imp.avvisoSonoro && !imp.notifiche && (
-            <p className="tenue piccolo">{t('Suono e notifiche sono spenti: li accendi nella scheda Ordini.')}</p>
+            <p className="tenue piccolo">{t('Suono e notifiche sono spenti: li accendi in Impostazioni.')}</p>
           )}
           <p className="tenue piccolo">{t('CCP aggiorna questi dati ogni 5 minuti circa.')}</p>
         </>

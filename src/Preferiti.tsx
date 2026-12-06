@@ -45,6 +45,8 @@ export default function Preferiti({ characterId, attiva }: { characterId: number
             notifica(
               t('Preferiti: buon margine'),
               nuovi.map((x) => `${x.nome}: ${percentuale(x.margine!)}`).join(', '),
+              undefined,
+              '#/trading/preferiti',
             )
         }
       }
@@ -181,7 +183,7 @@ export default function Preferiti({ characterId, attiva }: { characterId: number
         </div>
       )}
       {!imp.avvisoSonoro && !imp.notifiche && (
-        <p className="tenue piccolo">{t('Suono e notifiche sono spenti: li accendi nella scheda Ordini.')}</p>
+        <p className="tenue piccolo">{t('Suono e notifiche sono spenti: li accendi in Impostazioni.')}</p>
       )}
 
       {pref.ids.length === 0 ? (

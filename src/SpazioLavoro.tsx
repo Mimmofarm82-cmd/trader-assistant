@@ -97,8 +97,8 @@ const ICONA: Record<IdPannello, string> = {
 const PAGINA: Record<IdPannello, Partial<Impostazioni>> = {
   capitale: { gruppo: 'risultati', schedaRisultati: 'lotti' },
   ordini: { gruppo: 'ordini', schedaOrdini: 'ordini' },
-  occasioni: { gruppo: 'commercio', schedaCommercio: 'stazione' },
-  preferiti: { gruppo: 'commercio', schedaCommercio: 'preferiti' },
+  occasioni: { gruppo: 'trading', schedaTrading: 'stazione' },
+  preferiti: { gruppo: 'trading', schedaTrading: 'preferiti' },
   mining: { gruppo: 'mining', schedaMining: 'mining' },
   lavori: { gruppo: 'industria', schedaIndustria: 'lavori' },
 }

@@ -3177,3 +3177,297 @@ button.pericolo {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---------- menù (fase 6): barra a sinistra sul computer, barra in basso sul telefono ---------- */
+.titolo-pagina {
+  margin: 16px 0 4px;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.saldo-breve {
+  text-align: right;
+  margin: 0 0 4px;
+}
+
+.avviso-indirizzo {
+  border-color: var(--isk);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.avviso-indirizzo p {
+  margin: 0;
+}
+
+.pulsante-testata {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  justify-content: center;
+  padding: 0 12px;
+  border: 1px solid var(--bordo);
+  border-radius: 8px;
+  background: var(--pannello);
+  color: var(--testo);
+  text-decoration: none;
+}
+
+.pulsante-testata[aria-current='page'] {
+  border-color: var(--accento);
+  color: var(--accento);
+}
+
+.menu-laterale ul,
+.sottomenu ul,
+.finestra-altro ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.menu-laterale a,
+.sottomenu a,
+.barra-in-basso a,
+.barra-in-basso button,
+.finestra-altro a {
+  color: var(--testo);
+  text-decoration: none;
+}
+
+.menu-laterale a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+}
+
+.menu-laterale a:hover,
+.sottomenu a:hover {
+  background: var(--pannello);
+}
+
+.menu-laterale a[aria-current='page'] {
+  border-color: var(--accento);
+  color: var(--accento);
+  background: var(--pannello);
+  font-weight: 600;
+}
+
+.menu-laterale .voce-testo {
+  flex: 1;
+}
+
+.sottomenu ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 8px 0 12px;
+  padding: 6px;
+  border: 1px solid var(--bordo);
+  border-radius: 10px;
+  background: var(--pannello);
+}
+
+.sottomenu a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+}
+
+.sottomenu a[aria-current='page'] {
+  border-color: var(--accento);
+  color: var(--accento);
+  background: var(--fondo);
+  font-weight: 600;
+}
+
+.sottomenu-tendina {
+  display: none;
+  margin: 8px 0 12px;
+}
+
+.sottomenu-tendina select {
+  width: 100%;
+  min-height: 44px;
+}
+
+.barra-in-basso {
+  display: none;
+}
+
+/* Computer: menù a sinistra, contenuto più largo */
+@media (min-width: 900px) {
+  .app {
+    max-width: 1180px;
+  }
+
+  .corpo {
+    display: grid;
+    grid-template-columns: 210px minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+
+  .menu-laterale {
+    position: sticky;
+    top: 12px;
+  }
+
+  .contenuto {
+    max-width: 900px;
+  }
+
+  .app > .sostieni,
+  .app > .nota,
+  .app > .errore {
+    margin-left: 234px;
+  }
+}
+
+/* Telefono e tablet stretto: barra in basso, pagine in un elenco a tendina */
+@media (max-width: 899px) {
+  .menu-laterale,
+  .sottomenu {
+    display: none;
+  }
+
+  .sottomenu-tendina {
+    display: block;
+  }
+
+  .barra-in-basso {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--bordo);
+    background: var(--pannello);
+  }
+
+  .barra-in-basso a,
+  .barra-in-basso button {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 52px;
+    margin: 0;
+    padding: 2px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    font: inherit;
+    font-size: 0.72rem;
+    line-height: 1.1;
+    text-align: center;
+  }
+
+  .barra-in-basso .icona-menu {
+    margin: 0;
+    font-size: 1.2rem;
+  }
+
+  .barra-in-basso .voce-testo {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .barra-in-basso [aria-current='page'] {
+    color: var(--accento);
+    border-color: var(--accento);
+  }
+
+  .barra-in-basso .badge {
+    position: absolute;
+    top: 0;
+    right: 4px;
+    margin: 0;
+  }
+
+  .app:has(.barra-in-basso) {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+
+  /* La barra degli ordini sta sopra quella dei menù, senza coprirla */
+  .app:has(.barra-in-basso) .barra-ordini {
+    bottom: calc(62px + env(safe-area-inset-bottom));
+    padding-bottom: 8px;
+    border-radius: 10px 10px 0 0;
+  }
+
+  .app:has(.barra-in-basso):has(.barra-ordini) {
+    padding-bottom: calc(200px + env(safe-area-inset-bottom));
+  }
+
+  .pulsante-testata .voce-testo {
+    display: none;
+  }
+}
+
+.finestra-altro {
+  width: min(480px, calc(100% - 24px));
+  max-height: calc(100dvh - 48px);
+  padding: 12px;
+  border: 1px solid var(--bordo);
+  border-radius: 12px;
+  background: var(--pannello);
+  color: var(--testo);
+}
+
+.finestra-altro::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.finestra-altro-testa {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.finestra-altro-testa h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.finestra-altro a {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 52px;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+}
+
+.finestra-altro a > span:last-child {
+  display: flex;
+  flex-direction: column;
+}
+
+.finestra-altro a[aria-current='page'] {
+  border-color: var(--accento);
+}
+
+.finestra-altro .icona-menu {
+  font-size: 1.4rem;
+}

@@ -237,7 +237,7 @@ export default function Occasioni({
       }),
       valore: p.atteso,
       apri: { typeId: o.typeId, prezzo: o.prezzoAcquisto, quantita: o.pezziAlGiorno },
-      vai: { etichetta: t('Vedi l’occasione'), dove: { gruppo: 'commercio', schedaCommercio: 'stazione' } },
+      vai: { etichetta: t('Vedi l’occasione'), dove: { gruppo: 'trading', schedaTrading: 'stazione' } },
     }))
     pubblica('occasioni', cose)
     const nuove = buone.filter((x) => !giaAvvisata(x.o.typeId))
@@ -248,6 +248,8 @@ export default function Occasioni({
         notifica(
           nuove.length === 1 ? t('Nuova occasione') : t('{n} nuove occasioni', { n: nuove.length }),
           nuove.map((x) => `${x.o.nome}: ${formattaIsk(x.p.atteso)}`).join(', '),
+          undefined,
+          '#/trading/stazione',
         )
     }
   }, [valutate, occasioni, imp.avvisoOccasioni, imp.sogliaOccasioni, imp.avvisoSonoro, imp.notifiche])
@@ -490,8 +492,8 @@ export default function Occasioni({
           </label>
           <p className="tenue piccolo">
             {strategia
-              ? t('La strategia «{n}» ha escluso {e} occasioni fra quelle che avevano passato i controlli. Le crei e modifichi in Commercio → Strategie.', { n: strategia.nome, e: esclusiStrategia })
-              : t('Le strategie si creano in Commercio → Strategie.')}
+              ? t('La strategia «{n}» ha escluso {e} occasioni fra quelle che avevano passato i controlli. Le crei e modifichi in Trading → Strategie.', { n: strategia.nome, e: esclusiStrategia })
+              : t('Le strategie si creano in Trading → Strategie.')}
           </p>
         </div>
         <div>
@@ -681,7 +683,7 @@ function OrdineOSubito({ o, tasse }: { o: Occasione; tasse: Tasse }) {
 }
 
 /** Interruttore e soglia per l'avviso delle nuove occasioni */
-function AvvisoOccasioni() {
+export function AvvisoOccasioni() {
   const imp = useImpostazioni()
   const [testo, setTesto] = useState(() => String(imp.sogliaOccasioni / 1_000_000).replace('.', ','))
   const valore = Number(testo.trim().replace(',', '.'))
@@ -717,7 +719,7 @@ function AvvisoOccasioni() {
               minuti: RICERCA.aggiornaOgniMinuti,
             })
           : t('Spento: cerco solo quando premi il pulsante.')}{' '}
-        {t('Suono e notifiche si accendono nella scheda Ordini.')}
+        {t('Suono e notifiche si accendono in Impostazioni.')}
       </p>
     </div>
   )

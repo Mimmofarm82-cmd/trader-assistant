@@ -11,7 +11,7 @@ type Classifica = 'pezzi' | 'isk'
 const percentuale = (n: number) =>
   new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0, signDisplay: 'exceptZero' }).format(n)
 
-/** Menu «Statistiche mercato»: gli oggetti che si vendono di più in un hub, per pezzi o per ISK. */
+/** Menu «Analisi del mercato»: gli oggetti che si vendono di più in un hub, per pezzi o per ISK. */
 export default function StatisticheMercato() {
   const imp = useImpostazioni()
   const hub = HUB[imp.hubIndice] ?? HUB[0]
@@ -60,7 +60,7 @@ export default function StatisticheMercato() {
 
   return (
     <section className="statistiche-mercato">
-      <h2>📊 {t('Statistiche mercato')}</h2>
+      <h2>📊 {t('Analisi del mercato')}</h2>
       <p className="tenue">
         {t('I prodotti che si vendono di più nella regione di un hub, negli ultimi 30 giorni. Dati di vendita veri di CCP.')}
       </p>
