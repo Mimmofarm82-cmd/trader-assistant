@@ -3016,6 +3016,7 @@ details.subito p {
   min-width: 0;
   flex: 1 1 200px;
 }
-.campi-libera input {
+.campi-libera input,
+.campi-libera select {
   min-height: 44px;
 }

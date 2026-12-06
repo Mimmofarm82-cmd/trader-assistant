@@ -37,3 +37,11 @@ export function prezzoValido(prezzo: number): boolean {
 export function testoPerIlGioco(prezzo: number): string {
   return prezzo.toFixed(2)
 }
+
+/** Il prezzo valido nel gioco più vicino, verso il basso o verso l'alto. */
+export function prezzoAlTick(prezzo: number, verso: 'giu' | 'su'): number {
+  if (!(prezzo > 0)) return 0.01
+  const s = scatto(prezzo)
+  const passi = verso === 'giu' ? Math.floor(prezzo / s + 1e-9) : Math.ceil(prezzo / s - 1e-9)
+  return arrotonda(Math.max(0.01, passi * s))
+}

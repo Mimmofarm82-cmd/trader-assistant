@@ -5,6 +5,8 @@ import { capitaleDisponibile, type OrdineCapitale } from './lib/capitale'
 import { useRiempiUnaVolta } from './lib/riempiUnaVolta'
 import { esiGet, formattaData, formattaIsk, formattaNumero } from './lib/esi'
 import { dividi, QUOTA_MASSIMA } from './lib/divisione'
+import type { Limite } from './lib/ottimizza'
+import { testoTempo } from './lib/velocita'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { locale, t } from './lib/lingua'
 import { costruisciLotti } from './lib/lotti'
@@ -17,6 +19,15 @@ import { caricaSkill, ordiniMassimi } from './lib/skill'
 const milioni = (n: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(n / 1_000_000) + ' M'
 
 /** Propone quanto mettere su ogni occasione con il capitale che vuoi investire. */
+const nomeLimite = (l: Limite) =>
+  ({
+    volumi: t('scenario dei volumi'),
+    oggetto: t('quota per oggetto'),
+    categoria: t('quota per categoria'),
+    capitale: t('capitale disponibile'),
+    'resa-marginale': t('resa che cala'),
+  })[l]
+
 export default function Divisione({
   characterId,
   saldo,
@@ -208,7 +219,7 @@ export default function Divisione({
         {t('Il piano conserva il 20% liquido e limita le nuove proposte per categoria. Gli ordini liberi devono essere verificati.')}{' '}
         {t('Conto anche quello che hai già in gioco: ISK negli ordini di acquisto e merce non venduta, al prezzo pagato.')}{' '}
         {t(
-          'Prima le occasioni che rendono di più per ogni ISK, al massimo il {quota} del capitale su un oggetto solo, e solo quante ne puoi seguire con gli ordini liberi (ogni oggetto ne usa due: acquisto e vendita).',
+          'Provo più quantità per ogni occasione e scelgo la combinazione con il profitto atteso al giorno più alto: al massimo il {quota} del capitale su un oggetto solo, e solo quante ne puoi seguire con gli ordini liberi (ogni oggetto ne usa due: acquisto e vendita). Non è obbligatorio investire tutto.',
           { quota: new Intl.NumberFormat(locale, { style: 'percent' }).format(QUOTA_MASSIMA) },
         )}
         {ordiniLiberi !== null && ' ' + t('Ordini liberi adesso: {n}.', { n: ordiniLiberi })}
@@ -234,6 +245,8 @@ export default function Divisione({
                   <th scope="col">{t('ISK da investire')}</th>
                   <th scope="col">{t('Pezzi da comprare')}</th>
                   <th scope="col">{t('Profitto atteso al giorno')}</th>
+                  <th scope="col">{t('Durata del giro')}</th>
+                  <th scope="col">{t('Quantità fermata da')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -243,6 +256,8 @@ export default function Divisione({
                     <td>{milioni(x.isk)}</td>
                     <td>{formattaNumero(x.pezzi)}</td>
                     <td className="positivo">{formattaIsk(x.profitto)}</td>
+                    <td>{testoTempo(x.giorni)}</td>
+                    <td>{nomeLimite(x.limitatoDa)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -261,6 +276,15 @@ export default function Divisione({
               {t('Restano molti ISK liberi: le occasioni di adesso non reggono di più. Alza il budget per oggetto e cerca di nuovo per trovarne altre.')}
             </p>
           )}
+          <p className="tenue piccolo">
+            {d.esatto
+              ? t('Il piano migliore fra le quantità provate.')
+              : t("Miglior piano trovato: la ricerca si è fermata al limite di calcolo, potrebbe esisterne uno un po' migliore.")}{' '}
+            {d.profitto > d.profittoGreedy + 1
+              ? t('Il metodo semplice (prima le occasioni che rendono di più per ISK) darebbe {isk} al giorno.', { isk: formattaIsk(d.profittoGreedy) })
+              : t('Il metodo semplice (prima le occasioni che rendono di più per ISK) dà lo stesso risultato.')}{' '}
+            {t('Sono stime con lo scenario dei volumi scelto, non guadagni garantiti.')}
+          </p>
           {d.fermatoDagliOrdini && (
             <p className="tenue piccolo">{t('Mi sono fermato perché gli ordini liberi sono finiti.')}</p>
           )}

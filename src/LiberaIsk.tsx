@@ -9,6 +9,7 @@ import { alternativeLiberare, type Alternativa } from './lib/liberare'
 import { luogo as luogoDi, type RisultatoLiquidazione } from './lib/liquidazione'
 import { apriNelGioco, migliorVenditaAltrui, testoFinestraInviata } from './lib/mercato'
 import { leggiCalibrazioni } from './lib/osservazioni'
+import { prezzoDiPareggio } from './lib/soglie'
 import { scambiDi, testoTempo, type Scambi } from './lib/velocita'
 
 export interface OrdineMioBreve {
@@ -71,6 +72,7 @@ export default function LiberaIsk({ typeId, luogo, pezzi, costo, nome, r, tasse,
   const prezzoNuovo = Number(prezzoTesto.replace(',', '.'))
   const prezzoValido = prezzoTesto === '' || (Number.isFinite(prezzoNuovo) && prezzoNuovo > 0)
 
+  const pareggio = prezzoDiPareggio(costo, pezzi, tasse.vendita)
   const cal = leggiCalibrazioni().get(`${typeId}:${luogo}`)
   const fattore = fattoreCalibrato(cal)
 
@@ -152,7 +154,9 @@ export default function LiberaIsk({ typeId, luogo, pezzi, costo, nome, r, tasse,
               p: formattaIsk(ordine.price),
               n: formattaNumero(ordine.volume_remain),
             })
-          : t('Non hai un ordine di vendita per questo oggetto qui.')}
+          : t('Non hai un ordine di vendita per questo oggetto qui.')}{' '}
+        {pareggio !== null &&
+          t('Prezzo di pareggio: {p} (sotto, vendendo tutto vai in perdita sul costo dei lotti, tassa compresa).', { p: formattaIsk(pareggio) })}
       </p>
       {errore && (
         <div className="errore" role="alert">

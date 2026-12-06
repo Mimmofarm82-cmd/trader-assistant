@@ -33,6 +33,7 @@ import { testoPerIlGioco } from './lib/prezzi'
 import { tasseDelPersonaggio, type Tasse } from './lib/tasse'
 import ModuloOrdine from './ModuloOrdine'
 import TempoDisponibile from './TempoDisponibile'
+import SoglieOccasione from './SoglieOccasione'
 import { adattaAlTempo } from './lib/tempoTrading'
 import { giorniPerRiempire, testoTempo } from './lib/velocita'
 
@@ -533,6 +534,7 @@ export default function Occasioni({
             o={o}
             p={p}
             obiettivo={imp.obiettivo}
+            budget={budget}
             posizione={i + 1}
             esperienza={esperienze.get(o.typeId)}
             hub={HUB[hubIndice] ?? HUB[0]}
@@ -667,6 +669,7 @@ export function Scheda({
   o,
   p,
   obiettivo,
+  budget,
   posizione,
   esperienza,
   hub,
@@ -677,6 +680,7 @@ export function Scheda({
   o: Occasione
   p: Punteggio
   obiettivo: Obiettivo
+  budget: number
   posizione: number
   esperienza?: Esperienza
   hub: Hub
@@ -819,6 +823,7 @@ export function Scheda({
             </ul>
           )}
         </details>
+        <SoglieOccasione o={o} budget={budget} />
         <div className="ordine-riga dati">
           <span>{tx('Compra a {prezzo}', { prezzo: <b>{formattaIsk(o.prezzoAcquisto)}</b> })}</span>
           <span>{tx('Vendi a {prezzo}', { prezzo: <b>{formattaIsk(o.prezzoVendita)}</b> })}</span>

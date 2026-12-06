@@ -13,6 +13,7 @@ import { aggiornaStorico, type Transazione, type VoceRegistro } from './lib/prof
 import { esiGet } from './lib/esi'
 import { tasseDelPersonaggio } from './lib/tasse'
 import LiberaIsk, { type OrdineMioBreve } from './LiberaIsk'
+import SimulaScenario from './SimulaScenario'
 
 export const nomeOrigine = (o: OrigineLotto) =>
   ({
@@ -533,6 +534,9 @@ function ValoreDiLiquidazione({
           <p className="tenue piccolo">
             {t('È una stima a tranche: un solo ordine di vendita a un prezzo unico non incassa per forza questa cifra, e gli ordini cambiano di minuto in minuto. Controlla sempre nella finestra del mercato del gioco.')}
           </p>
+          {contesto && (
+            <SimulaScenario characterId={characterId} r={r} tassaVendita={contesto.tasse.vendita} costoDi={costoDi} nome={nome} />
+          )}
         </>
       )}
     </div>

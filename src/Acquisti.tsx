@@ -4,7 +4,9 @@
 // 3. Acquisti fatti: lo storico dalle transazioni del portafoglio (CCP ne tiene 30 giorni,
 //    il programma le conserva in questo browser).
 import { useCallback, useEffect, useState } from 'react'
+import Rotta from './Rotta'
 import SchedaVendita, { useOrdiniLiberi } from './SchedaVendita'
+import { testoPerIlGioco } from './lib/prezzi'
 import { esiPost, formattaBreve, formattaIsk, formattaNumero } from './lib/esi'
 import { locale, t } from './lib/lingua'
 import { aggiornaStorico, type Transazione } from './lib/profitti'
@@ -159,6 +161,7 @@ function RigaDaRivendere({
           ? t('Lì non vende nessuno: scegli tu il prezzo.')
           : t('Prezzo consigliato: {prezzo} ISK (appena sotto il più economico).', { prezzo: senzaIsk(x.prezzoVendita) })}
       </div>
+      <PreparaVendita x={x} />
       <SchedaVendita
         d={{
           typeId: x.typeId,
@@ -178,6 +181,54 @@ function RigaDaRivendere({
         </button>
       </div>
     </li>
+  )
+}
+
+/**
+ * «Prepara la vendita»: CCP non permette di aprire l'inventario da fuori, quindi il programma fa
+ * quello che può (rotta fino alla stazione d'acquisto, prezzo copiato) e ti dice i passi nel gioco.
+ */
+function PreparaVendita({ x }: { x: DaRivendere }) {
+  const [aperta, setAperta] = useState(false)
+  const [copiato, setCopiato] = useState<boolean | null>(null)
+  const prepara = async () => {
+    setAperta(true)
+    if (x.prezzoVendita === null) return setCopiato(null)
+    try {
+      await navigator.clipboard.writeText(testoPerIlGioco(x.prezzoVendita))
+      setCopiato(true)
+    } catch {
+      setCopiato(false)
+    }
+  }
+  return (
+    <div className="prepara-vendita">
+      <button className="primario" onClick={prepara} aria-expanded={aperta}>
+        {t('Prepara la vendita')}
+      </button>
+      {aperta && (
+        <div className="piccolo">
+          {copiato === true && <p role="status">{t('Prezzo copiato: {prezzo} ISK.', { prezzo: senzaIsk(x.prezzoVendita ?? 0) })}</p>}
+          {copiato === false && <p role="status">{t('Non riesco a copiare: scrivi il prezzo a mano.')}</p>}
+          <ol>
+            <li>
+              {t('Se non sei a {luogo}, imposta la rotta e vola lì:', { luogo: x.luogo })}{' '}
+              <Rotta destinazione={x.luogoId} nome={x.luogo} />
+            </li>
+            <li>{t('Apri l’inventario della stazione (Item hangar) e cerca {nome}.', { nome: x.nome })}</li>
+            <li>{t('Tasto destro sull’oggetto → «Sell This Item», poi «Advanced» in basso.')}</li>
+            <li>
+              {x.prezzoVendita === null || copiato !== true
+                ? t('Scrivi il prezzo e la quantità ({pezzi}), poi conferma.', { pezzi: formattaNumero(x.pezzi) })
+                : t('Nel campo del prezzo premi Ctrl+V, controlla la quantità ({pezzi}) e conferma.', { pezzi: formattaNumero(x.pezzi) })}
+            </li>
+          </ol>
+          <p className="tenue">
+            {t('CCP non permette ai programmi di aprire l’inventario: questi passi li fai tu nel gioco.')}
+          </p>
+        </div>
+      )}
+    </div>
   )
 }
 

@@ -157,3 +157,30 @@ test('liberare ISK senza un ordine: «metti in vendita» paga la commissione nuo
   assert.equal(a[0].giorni!.max, Infinity) // senza dati di scambio non prometto tempi
   assert.equal(a.find((x) => x.id === 'subito')!.pezzi, 0)
 })
+
+import { simulaPatrimonio, SCENARIO_NEUTRO } from '../src/lib/scenari.ts'
+
+test('simulatore: scenario neutro uguale alla liquidazione, ribassi per categoria e oggetto, dati reali intatti', () => {
+  const libro = [book(1, 10, 60), book(2, 8, 40)]
+  const [l] = liquida([{ typeId: 34, luogo: 60003760, sistema: 30000142, pezzi: 100 }], libro, 0.05)
+  const pos = [{ typeId: 34, luogo: 60003760, categoria: 'Materiali', pezzi: 100, costo: 700, liquidazione: l }]
+  const copia = JSON.stringify(pos)
+  const lim = { riserva: 0.2, quotaOggetto: 0.25 }
+  const n = simulaPatrimonio(pos, SCENARIO_NEUTRO, 10_000, 0.05, lim)
+  assert.equal(n.liquidabileScenario, l.netto) // riconcilia con la posizione singola
+  assert.equal(n.liquidabileOggi, l.netto)
+  const s = simulaPatrimonio(pos, { ...SCENARIO_NEUTRO, ribasso: 0.1, perCategoria: { Materiali: 0.1 }, compratoriRidotti: 0.5 }, 10_000, 0.05, lim)
+  const e = s.posizioni[0]
+  assert.ok(Math.abs(e.ribasso - 0.19) < 1e-12) // 1 − 0,9 × 0,9
+  assert.equal(e.vendibili, 50) // metà dei compratori
+  assert.equal(e.bloccati, 50)
+  assert.equal(e.capitaleBloccato, 350)
+  assert.equal(e.incasso, Math.round((30 * 10 + 20 * 8) * 0.81 * 0.95 * 100) / 100)
+  assert.equal(JSON.stringify(pos), copia) // nessun dato reale cambia
+})
+
+test('simulatore: segnala riserva insufficiente e posizione troppo grande', () => {
+  const [l] = liquida([{ typeId: 34, luogo: 60003760, sistema: 30000142, pezzi: 100 }], [book(1, 100, 100)], 0)
+  const r = simulaPatrimonio([{ typeId: 34, luogo: 60003760, categoria: 'X', pezzi: 100, costo: 5000, liquidazione: l }], SCENARIO_NEUTRO, 1000, 0, { riserva: 0.2, quotaOggetto: 0.25 })
+  assert.deepEqual(r.vincoli.map((v) => v.tipo), ['riserva', 'oggetto'])
+})
