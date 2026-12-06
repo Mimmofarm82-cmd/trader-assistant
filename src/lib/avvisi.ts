@@ -32,10 +32,16 @@ export async function attivaNotifiche(): Promise<boolean> {
   return (await Notification.requestPermission()) === 'granted'
 }
 
-export function notifica(titolo: string, testo: string): void {
+/** Notifica di Windows. Persistente: resta sullo schermo finché non la chiudi (dove il sistema lo permette). */
+export function notifica(titolo: string, testo: string, persistente?: { tag: string }): void {
   try {
     if ('Notification' in window && Notification.permission === 'granted') {
-      new Notification(titolo, { body: testo, tag: 'trader-assistant-superato' })
+      new Notification(
+        titolo,
+        persistente
+          ? { body: testo, tag: persistente.tag, requireInteraction: true }
+          : { body: testo, tag: 'trader-assistant-superato' },
+      )
     }
   } catch {
     /* notifiche non disponibili */

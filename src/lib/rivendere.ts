@@ -124,7 +124,7 @@ export function useAcquisti() {
 export async function controllaAcquisti(
   characterId: number,
   ordini: OrdineAnalizzato[],
-): Promise<{ lista: DaRivendere[]; nuovi: DaRivendere[] }> {
+): Promise<{ lista: DaRivendere[]; nuovi: DaRivendere[]; riempiti: Riempimento[] }> {
   const adesso = Date.now()
   const prima = leggi<Record<string, Foto> | null>(CHIAVE_FOTO, null)
   const acquisti = ordini.filter((o) => o.acquisto)
@@ -169,22 +169,21 @@ export async function controllaAcquisti(
   scrivi(CHIAVE_FOTO, foto)
 
   // Registro dei riempimenti, per la scheda «Acquisti» (ultimi 30 giorni)
-  if (arrivati.length) {
-    const nuoviRiempimenti: Riempimento[] = arrivati.map(({ id, f, pezzi, completo }) => ({
-      quando: adesso,
-      ordineId: id,
-      typeId: f.typeId,
-      nome: f.nome,
-      pezzi,
-      prezzo: f.prezzo,
-      luogo: f.luogo,
-      completo,
-    }))
+  const nuoviRiempimenti: Riempimento[] = arrivati.map(({ id, f, pezzi, completo }) => ({
+    quando: adesso,
+    ordineId: id,
+    typeId: f.typeId,
+    nome: f.nome,
+    pezzi,
+    prezzo: f.prezzo,
+    luogo: f.luogo,
+    completo,
+  }))
+  if (nuoviRiempimenti.length)
     scrivi(
       CHIAVE_RIEMPITI,
       [...nuoviRiempimenti, ...leggiRiempimenti()].filter((r) => adesso - r.quando < RIEMPITI_GIORNI * 86_400_000).slice(0, 500),
     )
-  }
 
   // Unisco agli acquisti già da rivendere (stesso oggetto nello stesso luogo)
   const vendite = ordini.filter((o) => !o.acquisto)
@@ -241,5 +240,5 @@ export async function controllaAcquisti(
   )
   scrivi(CHIAVE_LISTA, lista)
   avvisaTutti()
-  return { lista, nuovi }
+  return { lista, nuovi, riempiti: nuoviRiempimenti }
 }

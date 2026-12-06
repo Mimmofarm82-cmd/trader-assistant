@@ -8,6 +8,7 @@ import { apriNelGioco, testoFinestraInviata, caricaOrdini, type OrdineAnalizzato
 import { attesaRimasta, leggiModifiche, registraModifica } from './lib/modifiche'
 import { pubblica } from './lib/daFare'
 import { controllaAcquisti, segnaRivenduto, useAcquisti } from './lib/rivendere'
+import { aggiungiPopup, controllaVendite, testoPopup, titoloPopup, type PopupOrdine } from './lib/popupOrdini'
 import { mmss, useAdesso } from './lib/orologio'
 import { testoPerIlGioco } from './lib/prezzi'
 import { aggiornaMovimenti, consiglioFermo, eFermo, testoFermo } from './lib/ordiniFermi'
@@ -90,17 +91,28 @@ export default function Ordini({
             movimenti.appenaFermi.map((o) => o.nome).join(', '),
           )
       }
-      // Acquisti riempiti: li preparo per la vendita e avviso
-      controllaAcquisti(characterId, nuovi)
-        .then(({ nuovi: arrivati }) => {
+      // Acquisti riempiti (li preparo per la vendita) e vendite avvenute: popup che restano finché non premi «OK»
+      Promise.all([
+        controllaAcquisti(characterId, nuovi).catch(() => null),
+        controllaVendite(characterId, nuovi).catch(() => [] as PopupOrdine[]),
+      ])
+        .then(([acquisti, vendite]) => {
+          const comprati: PopupOrdine[] = (acquisti?.riempiti ?? []).map((r) => ({
+            id: `a:${r.ordineId}:${r.quando}`,
+            quando: r.quando,
+            tipo: 'acquisto',
+            typeId: r.typeId,
+            nome: r.nome,
+            pezzi: r.pezzi,
+            prezzo: r.prezzo,
+            luogo: r.luogo,
+            completo: r.completo,
+          }))
+          const arrivati = aggiungiPopup([...comprati, ...vendite])
           if (!arrivati.length) return
           const imp = leggiImpostazioni()
           if (imp.avvisoSonoro) suonaAvviso()
-          if (imp.notifiche)
-            notifica(
-              t('Acquisto riempito: da rivendere'),
-              arrivati.map((x) => `${formattaNumero(x.pezzi)} × ${x.nome}`).join(', '),
-            )
+          if (imp.notifiche) arrivati.forEach((p) => notifica(titoloPopup(p), testoPopup(p), { tag: p.id }))
         })
         .catch(() => {}) // è un aiuto in più: se non riesce restano gli ordini
       setOrdini(nuovi)
