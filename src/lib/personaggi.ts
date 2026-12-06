@@ -11,6 +11,7 @@ export const PERSONALI = [
   'ta.origini', 'ta.osservazioni', 'ta.copertura',
   // Dati degli ordini di un personaggio (riempimenti, popup, ordini fermi): prima erano in comune
   'ta.acquisti-aperti', 'ta.da-rivendere', 'ta.riempimenti', 'ta.riempimenti-visti', 'ta.popup-ordini', 'ta.vendite-aperte', 'ta.movimenti',
+  'ta.da-fare-nascoste',
 ]
 const PREFISSO = 'ta.pg.'
 

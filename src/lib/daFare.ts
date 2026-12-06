@@ -32,15 +32,82 @@ export interface Cosa {
 
 const cose = new Map<Fonte, Cosa[]>()
 const ascoltatori = new Set<() => void>()
+const avvisaTutti = () => ascoltatori.forEach((f) => f())
 
 /** Sostituisce le cose di una fonte (lista vuota = niente da fare per quella fonte). */
 export function pubblica(fonte: Fonte, elenco: Cosa[]): void {
   cose.set(fonte, elenco)
-  ascoltatori.forEach((f) => f())
+  avvisaTutti()
 }
 
+// ---------- «Non ora»: cose che hai deciso di non fare adesso ----------
+// Restano nascoste finché non le rimetti tu (o finché spariscono da sole, per esempio quando
+// l'ordine si chiude). Salvate nel browser, per personaggio; dopo 30 giorni si dimenticano.
+const CHIAVE_NASCOSTE = 'ta.da-fare-nascoste'
+const DURATA_NASCOSTE = 30 * 86_400_000
+
+function leggiNascoste(): Record<string, number> {
+  try {
+    const v = JSON.parse(localStorage.getItem(CHIAVE_NASCOSTE) ?? '{}') as unknown
+    if (!v || typeof v !== 'object') return {}
+    const limite = Date.now() - DURATA_NASCOSTE
+    return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([, q]) => typeof q === 'number' && q > limite)) as Record<string, number>
+  } catch {
+    return {}
+  }
+}
+
+function scriviNascoste(n: Record<string, number>): void {
+  try {
+    localStorage.setItem(CHIAVE_NASCOSTE, JSON.stringify(n))
+  } catch {
+    // spazio pieno: la cosa resta visibile, niente di grave
+  }
+  avvisaTutti()
+}
+
+/** «Non ora»: toglie la cosa dalla lista senza dire che l'hai fatta. */
+export function nascondi(id: string): void {
+  scriviNascoste({ ...leggiNascoste(), [id]: Date.now() })
+}
+
+/** Rimette in lista una cosa nascosta. */
+export function rimetti(id: string): void {
+  const n = leggiNascoste()
+  delete n[id]
+  scriviNascoste(n)
+}
+
+/** Rimette in lista tutte le cose nascoste. */
+export function rimettiTutte(): void {
+  scriviNascoste({})
+}
+
+const ordina = (a: Cosa, b: Cosa) => a.priorita - b.priorita || (b.valore ?? 0) - (a.valore ?? 0)
+
+/** Le cose da fare, senza quelle che hai messo in «Non ora». */
 export function tutteLeCose(): Cosa[] {
-  return [...cose.values()].flat().sort((a, b) => a.priorita - b.priorita || (b.valore ?? 0) - (a.valore ?? 0))
+  const n = leggiNascoste()
+  return [...cose.values()].flat().filter((c) => !(c.id in n)).sort(ordina)
+}
+
+/** Le cose che ci sarebbero da fare ma hai messo in «Non ora». */
+export function coseNascoste(): Cosa[] {
+  const n = leggiNascoste()
+  return [...cose.values()].flat().filter((c) => c.id in n).sort(ordina)
+}
+
+export function useCoseNascoste(): Cosa[] {
+  const [elenco, setElenco] = useState(coseNascoste)
+  useEffect(() => {
+    const f = () => setElenco(coseNascoste())
+    ascoltatori.add(f)
+    f()
+    return () => {
+      ascoltatori.delete(f)
+    }
+  }, [])
+  return elenco
 }
 
 export function useCoseDaFare(): Cosa[] {

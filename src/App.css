@@ -1959,6 +1959,33 @@ select.lingua {
   margin-bottom: 4px;
 }
 
+.cosa-nascoste {
+  margin-top: 12px;
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.cosa-nascoste-elenco {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+
+.cosa-nascoste-elenco li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--bordo);
+  border-radius: 8px;
+}
+
 .cosa-fare-elenco {
   list-style: none;
   padding: 0;

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useCoseDaFare, type Cosa } from './lib/daFare'
+import { nascondi, rimetti, rimettiTutte, useCoseDaFare, useCoseNascoste, type Cosa } from './lib/daFare'
 import { cambiaImpostazioni } from './lib/impostazioni'
 import { t } from './lib/lingua'
 import { apriECopia, copiaQuantita } from './lib/copia'
@@ -16,6 +16,8 @@ const PRIORITA: Record<Cosa['priorita'], () => string> = {
  */
 export default function CosaFareAdesso() {
   const cose = useCoseDaFare()
+  const nascoste = useCoseNascoste()
+  const [vediNascoste, setVediNascoste] = useState(false)
   return (
     <section className="pannello blocco cosa-fare" aria-labelledby="cosa-fare-titolo">
       <h2 id="cosa-fare-titolo">
@@ -33,6 +35,35 @@ export default function CosaFareAdesso() {
             <Voce key={c.id} c={c} />
           ))}
         </ol>
+      )}
+      {nascoste.length > 0 && (
+        <div className="cosa-nascoste">
+          <button aria-expanded={vediNascoste} onClick={() => setVediNascoste((v) => !v)}>
+            {vediNascoste
+              ? t('Chiudi le cose messe in «Non ora»')
+              : nascoste.length === 1
+                ? t('1 cosa messa in «Non ora»: mostrala')
+                : t('{n} cose messe in «Non ora»: mostrale', { n: nascoste.length })}
+          </button>
+          {vediNascoste && (
+            <>
+              <p className="tenue piccolo">
+                {t('Le hai tolte perché adesso non conviene farle. Restano qui finché non le rimetti, o finché spariscono da sole (per esempio quando l’ordine si chiude).')}
+              </p>
+              <ul className="cosa-nascoste-elenco">
+                {nascoste.map((c) => (
+                  <li key={c.id}>
+                    <span>
+                      <span aria-hidden="true">{c.icona}</span> {c.titolo}
+                    </span>
+                    <button onClick={() => rimetti(c.id)}>↩ {t('Rimetti in lista')}</button>
+                  </li>
+                ))}
+              </ul>
+              {nascoste.length > 1 && <button onClick={rimettiTutte}>↩ {t('Rimettile tutte')}</button>}
+            </>
+          )}
+        </div>
       )}
     </section>
   )
@@ -87,6 +118,9 @@ function Voce({ c }: { c: Cosa }) {
               ✔ {t('Fatto')}
             </button>
           )}
+          <button onClick={() => nascondi(c.id)} title={t('Toglie questa cosa dalla lista senza farla: per esempio quando adesso non conviene. La ritrovi in fondo, tra le cose in «Non ora».')}>
+            ✕ {t('Non ora')}
+          </button>
         </div>
         {messaggio && (
           <p className="messaggio" role="status">
