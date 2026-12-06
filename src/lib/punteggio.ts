@@ -17,6 +17,7 @@ import {
 } from '../config'
 import { formattaBreve } from './esi'
 import type { Esperienza } from './esperienza'
+import type { Adattamento } from './tempoTrading'
 import { t } from './lingua'
 
 export interface Misure {
@@ -48,6 +49,7 @@ export interface Punteggio {
   perIntervento: number // ISK per intervento
   fattori: Fattore[] // solo quelli che tolgono qualcosa, dal più pesante
   bonus: { valore: number; spiegazione: string } | null // ci hai già guadagnato: sale in classifica
+  tempo?: Adattamento // «Poco lavoro»: quanto del profitto resta con il tuo tempo e i tuoi accessi
 }
 
 const limita = (x: number, min: number) => Math.max(min, Math.min(1, x))
@@ -153,6 +155,7 @@ export function calcolaPunteggio(
 /** Il numero con cui ordinare, secondo l'obiettivo scelto. */
 export function valorePerObiettivo(p: Punteggio, obiettivo: Obiettivo): number {
   if (obiettivo === 'rendimento') return p.rendimento
-  if (obiettivo === 'pocoLavoro') return p.perIntervento
+  // Poco lavoro: profitto atteso tenendo conto dei cambi di prezzo che riesci davvero a fare
+  if (obiettivo === 'pocoLavoro') return p.tempo ? p.atteso * p.tempo.fattore : p.perIntervento
   return p.atteso
 }

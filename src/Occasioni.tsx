@@ -6,6 +6,7 @@ import {
   PROFILI,
   RICERCA,
   SCENARI_TRADING,
+  TEMPO_TRADING,
   type Hub,
   type NomeProfilo,
   type Obiettivo,
@@ -31,6 +32,8 @@ import { mmss, useAdesso } from './lib/orologio'
 import { testoPerIlGioco } from './lib/prezzi'
 import { tasseDelPersonaggio, type Tasse } from './lib/tasse'
 import ModuloOrdine from './ModuloOrdine'
+import TempoDisponibile from './TempoDisponibile'
+import { adattaAlTempo } from './lib/tempoTrading'
 import { giorniPerRiempire, testoTempo } from './lib/velocita'
 
 /**
@@ -56,6 +59,7 @@ const giro = (o: Occasione) => {
   return x.compra + x.vendi
 }
 
+const numeroBreve = (n: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(n)
 const percentuale = (n: number) =>
   new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(n)
 
@@ -152,7 +156,10 @@ export default function Occasioni({
         const x = tempi(o)
         return x.compra <= compraMax && x.vendi <= vendiMax
       })
-      .map((o) => ({ o, p: calcolaPunteggio(o.misure, imp.profilo, esperienze.get(o.typeId)) }))
+      .map((o) => {
+        const p = calcolaPunteggio(o.misure, imp.profilo, esperienze.get(o.typeId))
+        return { o, p: imp.obiettivo === 'pocoLavoro' ? { ...p, tempo: adattaAlTempo(p.interventi, imp.tempoTrading, TEMPO_TRADING) } : p }
+      })
     // Per il rendimento ignoro gli oggetti che renderebbero troppo poco in assoluto.
     const massimo = Math.max(0, ...elenco.map((x) => x.p.atteso))
       return elenco
@@ -173,7 +180,7 @@ export default function Occasioni({
       (Object.keys(SCENARI_TRADING) as ScenarioTrading[]).map((k) => [k, valuta(k)]),
     ) as Record<ScenarioTrading, { o: Occasione; p: Punteggio }[]>
     return { scelte: confronto[imp.scenarioTrading], confronto }
-  }, [imp.scenarioTrading, nonNascoste, escludiRischiose, imp.profilo, imp.obiettivo, esperienze, perNome, compraMax, vendiMax])
+  }, [imp.scenarioTrading, nonNascoste, escludiRischiose, imp.profilo, imp.obiettivo, imp.tempoTrading, esperienze, perNome, compraMax, vendiMax])
   const visibili = occasioni ? valutate : undefined
 
   // Le ultime occasioni servono anche a «Cosa fare adesso» (reinvestire gli ISK liberi)
@@ -426,6 +433,7 @@ export default function Occasioni({
             ))}
           </div>
           <p className="tenue piccolo">{OBIETTIVI[imp.obiettivo].descrizione}</p>
+          {imp.obiettivo === 'pocoLavoro' && <TempoDisponibile />}
         </div>
         <div>
           <span className="etichetta">{t('Scenario dei volumi (provvisorio)')}</span>
@@ -736,7 +744,7 @@ export function Scheda({
             {testoTempo(giro(o))} <span className="tenue piccolo">{t('per comprare e rivendere tutto')}</span>
           </div>
         )}
-        {obiettivo === 'pocoLavoro' && (
+        {obiettivo === 'pocoLavoro' && !p.tempo && (
           <div className="metrica">
             {formattaIsk(p.perIntervento)}{' '}
             <span className="tenue piccolo">
@@ -744,9 +752,43 @@ export function Scheda({
             </span>
           </div>
         )}
+        {obiettivo === 'pocoLavoro' && p.tempo && (
+          <>
+            <div className="metrica">
+              {formattaIsk(p.atteso * p.tempo.fattore)}{' '}
+              <span className="tenue piccolo">{t('al giorno con il tempo che hai')}</span>
+            </div>
+            <div className="tenue piccolo">
+              {p.tempo.adatta
+                ? t('Chiede circa {s} cambi di prezzo al giorno, tu ne fai {q}: adatto. Giro completo: {giro}.', {
+                    s: numeroBreve(p.tempo.servono),
+                    q: numeroBreve(p.tempo.possibili),
+                    giro: testoTempo(giro(o)),
+                  })
+                : t('Chiede circa {s} cambi di prezzo al giorno, tu ne fai {q}: tengo il {quota} del profitto atteso. Giro completo: {giro}.', {
+                    s: numeroBreve(p.tempo.servono),
+                    q: numeroBreve(p.tempo.possibili),
+                    quota: percentuale(p.tempo.fattore),
+                    giro: testoTempo(giro(o)),
+                  })}{' '}
+              {t("I cambi al giorno sono una stima dai cambi di prezzo dell'ultima ora.")}
+            </div>
+          </>
+        )}
         <div className="profitto">
           {formattaIsk(p.atteso)} <span className="tenue piccolo">{t('al giorno · profitto atteso')}</span>
         </div>
+        {o.calibrazione && (
+          <div className="tenue piccolo">
+            📈{' '}
+            {t('Tarata sui tuoi ordini in questa stazione: quota personale ×{f} (affidabilità {a}: {n} ordini, {g} giorni).', {
+              f: new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(o.calibrazione.fattore),
+              a: o.calibrazione.affidabilita === 'alta' ? t('alta') : t('media'),
+              n: o.calibrazione.ordini,
+              g: new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(o.calibrazione.giorni),
+            })}
+          </div>
+        )}
         <details className="perche">
           <summary>
             {p.atteso > o.profittoGiornaliero

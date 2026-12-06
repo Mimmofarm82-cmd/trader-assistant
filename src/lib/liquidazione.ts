@@ -16,7 +16,7 @@ interface Luogo {
 
 const luoghi = new Map<number, Promise<Luogo>>()
 
-function luogo(id: number): Promise<Luogo> {
+export function luogo(id: number): Promise<Luogo> {
   let p = luoghi.get(id)
   if (!p) {
     p = (async () => {
@@ -39,6 +39,8 @@ export interface RisultatoLiquidazione {
   nonCalcolati: number[] // oggetti per cui CCP non ha risposto: copertura parziale
   oltreIlLimite: number // oggetti non calcolati perché troppi
   ora: Date
+  /** Rifà il conto con gli stessi compratori letti (per esempio per vendere solo una parte). */
+  rifai: (richieste: { typeId: number; luogo: number; pezzi: number }[]) => Liquidazione[]
 }
 
 /** Pezzi rimasti per oggetto e stazione, dai lotti di trading (luogo dell'acquisto). */
@@ -102,9 +104,15 @@ export async function calcolaLiquidazione(
     }
   })
 
-  const valide: Richiesta[] = daFare
-    .filter((r) => info.has(r.luogo) && !nonCalcolati.has(r.typeId))
-    .map((r) => ({ ...r, sistema: info.get(r.luogo)!.sistema }))
-  const righe = liquida(valide, book, tassaVendita, propri, (da, a) => distanze.get(`${da}:${a}`))
-  return { righe, nonCalcolati: [...nonCalcolati], oltreIlLimite: Math.max(0, tipi.length - MASSIMO_OGGETTI), ora: new Date() }
+  const valide = (rr: { typeId: number; luogo: number; pezzi: number }[]): Richiesta[] =>
+    rr.filter((r) => info.has(r.luogo) && !nonCalcolati.has(r.typeId)).map((r) => ({ ...r, sistema: info.get(r.luogo)!.sistema }))
+  const conto = (rr: { typeId: number; luogo: number; pezzi: number }[]) =>
+    liquida(valide(rr), book, tassaVendita, propri, (da, a) => distanze.get(`${da}:${a}`))
+  return {
+    righe: conto(daFare),
+    nonCalcolati: [...nonCalcolati],
+    oltreIlLimite: Math.max(0, tipi.length - MASSIMO_OGGETTI),
+    ora: new Date(),
+    rifai: conto,
+  }
 }

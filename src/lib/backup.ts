@@ -7,7 +7,11 @@
 //   e si vedono quando entra con il suo login EVE;
 // - ogni ripristino restituisce i valori di prima, per poterlo annullare.
 // Funzioni pure su una «memoria» come localStorage, così si provano con node --test.
-import { PERSONALI } from './personaggi.ts'
+// Dati personali che vanno nel backup: lo storico e i risultati, non lo stato passeggero degli ordini
+export const PERSONALI = [
+  'ta.transazioni', 'ta.registro', 'ta.patrimonio', 'ta.traguardi', 'ta.usi', 'ta.previsioni', 'ta.modifiche', 'ta.visita',
+  'ta.origini', 'ta.osservazioni', 'ta.riempimenti',
+] as const
 
 export const FORMATO = 'trader-assistant-backup'
 export const SCHEMA = 1
@@ -147,6 +151,10 @@ const CONTROLLI: Record<string, (v: unknown) => boolean> = {
   'ta.usi': isOggetto,
   'ta.modifiche': isOggetto,
   'ta.visita': (v) => v === null || isOggetto(v),
+  'ta.osservazioni': (v) =>
+    isOggetto(v) && Object.keys(v).length <= MASSIMO_RECORD &&
+    Object.values(v).every((o) => isOggetto(o) && intero(o.id) && intero(o.typeId) && numero(o.inizio) && numero(o.ultimaVista)),
+  'ta.riempimenti': elenco((x) => numero(x.quando) && intero(x.typeId) && numero(x.pezzi)),
   'ta.origini': (v) =>
     isOggetto(v) && Object.entries(v).every(([k, o]) => /^\d+$/.test(k) && ['estratto', 'prodotto', 'dono'].includes(o as string)),
   'ta.impostazioni': isOggetto,
@@ -231,6 +239,7 @@ const ID: Record<string, { id: Id; ordina: (a: Record<string, unknown>, b: Recor
   'ta.registro': { id: (x) => String(x.id), ordina: (a, b) => String(b.date).localeCompare(String(a.date)) },
   'ta.previsioni': { id: (x) => `${x.quando}-${x.typeId}`, ordina: (a, b) => (b.quando as number) - (a.quando as number) },
   'ta.patrimonio': { id: (x) => String(x.t), ordina: (a, b) => (a.t as number) - (b.t as number) },
+  'ta.riempimenti': { id: (x) => `${x.ordineId}:${x.quando}:${x.pezzi}`, ordina: (a, b) => (a.quando as number) - (b.quando as number) },
 }
 
 function unisciChiave(

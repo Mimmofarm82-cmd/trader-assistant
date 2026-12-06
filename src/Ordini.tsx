@@ -14,6 +14,7 @@ import { testoPerIlGioco } from './lib/prezzi'
 import { aggiornaMovimenti, consiglioFermo, eFermo, testoFermo } from './lib/ordiniFermi'
 import { testoTempo } from './lib/velocita'
 import ModificaOAspetta from './ModificaOAspetta'
+import { aggiornaOsservazioni } from './lib/osservazioni'
 
 // CCP aggiorna i tuoi ordini circa ogni 20 minuti e il mercato ogni 5:
 // controllare più spesso non darebbe dati più freschi.
@@ -63,6 +64,8 @@ export default function Ordini({
     segnaControllo(true)
     try {
       const nuovi = await caricaOrdini(characterId, leggiModifiche())
+      // Imparare dai riempimenti: un'osservazione per ordine, anche per quelli aperti o annullati
+      aggiornaOsservazioni(characterId, nuovi).catch(() => undefined)
       // Avviso solo per i sorpassi nuovi (non al primo caricamento).
       const superatiOra = new Set(nuovi.filter((o) => o.stato === 'superato').map((o) => o.id))
       if (giaSegnalati.current) {

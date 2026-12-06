@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { SCENARI_TRADING, type ScenarioTrading } from './config'
+import { SCENARI_TRADING, TEMPO_TRADING, type ScenarioTrading } from './config'
+import { oggettiOggi } from './lib/tempoTrading'
 import { capitaleDisponibile, type OrdineCapitale } from './lib/capitale'
 import { useRiempiUnaVolta } from './lib/riempiUnaVolta'
 import { esiGet, formattaData, formattaIsk, formattaNumero } from './lib/esi'
@@ -97,20 +98,22 @@ export default function Divisione({
   const valore = cap ? Math.min(richiesto, cap.spendibile) : richiesto
   const ridotto = cap !== null && valido && richiesto > cap.spendibile
   const esposizioni = cap?.esposizioni ?? []
+  // «Poco lavoro»: non più oggetti di quanti ne segui con il tempo di oggi
+  const massimoOggetti = imp.obiettivo === 'pocoLavoro' ? oggettiOggi(imp.tempoTrading, TEMPO_TRADING) : null
   const d = useMemo(
-    () => (valido && valore > 0 ? dividi(occasioni, valore, ordiniLiberi, esposizioni) : null),
+    () => (valido && valore > 0 ? dividi(occasioni, valore, ordiniLiberi, esposizioni, massimoOggetti) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [occasioni, valore, valido, ordiniLiberi, cap],
+    [occasioni, valore, valido, ordiniLiberi, cap, massimoOggetti],
   )
   // Confronto fra scenari: lo STESSO capitale diviso davvero in ognuno (riserva, commissioni, limiti,
   // ordini liberi), non la somma di occasioni indipendenti.
   const perScenario = useMemo(
     () =>
       valido && valore > 0 && confronto
-        ? (Object.keys(SCENARI_TRADING) as ScenarioTrading[]).map((k) => ({ k, d: dividi(confronto[k], valore, ordiniLiberi, esposizioni) }))
+        ? (Object.keys(SCENARI_TRADING) as ScenarioTrading[]).map((k) => ({ k, d: dividi(confronto[k], valore, ordiniLiberi, esposizioni, massimoOggetti) }))
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [confronto, valore, valido, ordiniLiberi, cap],
+    [confronto, valore, valido, ordiniLiberi, cap, massimoOggetti],
   )
 
   return (
@@ -212,7 +215,9 @@ export default function Divisione({
       </p>
       {d && d.parti.length === 0 && (
         <p className="tenue">
-          {ordiniLiberi === null
+          {massimoOggetti === 0
+            ? t('Oggi non hai abbastanza tempo per seguire un oggetto: cambia il tempo disponibile in «Poco lavoro».')
+            : ordiniLiberi === null
             ? t('Ordini disponibili non verificati: il piano resta in attesa, non presume slot illimitati.')
             : ordiniLiberi === 0
             ? t('Non hai ordini liberi: chiudi qualche ordine o allena Trade e Retail.')
@@ -258,6 +263,13 @@ export default function Divisione({
           )}
           {d.fermatoDagliOrdini && (
             <p className="tenue piccolo">{t('Mi sono fermato perché gli ordini liberi sono finiti.')}</p>
+          )}
+          {d.fermatoDalTempo && massimoOggetti !== null && (
+            <p className="tenue piccolo">
+              {t('Con il tempo che hai oggi segui al massimo {n} oggetti: tengo i più redditizi, gli altri ISK restano liberi.', {
+                n: massimoOggetti,
+              })}
+            </p>
           )}
         </>
       )}

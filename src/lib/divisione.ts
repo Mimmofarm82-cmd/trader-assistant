@@ -20,10 +20,11 @@ export interface Divisione {
   liberi: number
   profitto: number
   fermatoDagliOrdini: boolean // c'erano altre occasioni ma gli ordini liberi erano finiti
+  fermatoDalTempo: boolean // c'erano altre parti ma il tempo di oggi basta per meno oggetti
 }
 
 export function dividi(occasioni: { o: Occasione; p: Punteggio }[], capitale: number,
-  ordiniLiberi: number | null, esposizioni: Esposizione[] = []): Divisione {
+  ordiniLiberi: number | null, esposizioni: Esposizione[] = [], massimoOggetti: number | null = null): Divisione {
   const candidati = occasioni.filter(({ o, p }) => o.valutazioneTrading?.ammissibile && o.tariffeTrading && p.atteso > 0)
   const costo = (o: Occasione, q: number) => costiGiro(o.prezzoAcquisto, o.prezzoVendita, q, o.tariffeTrading!, LOGICA_TRADING)
   const piano = allocaCapitale(candidati.map(({ o, p }) => ({ typeId: o.typeId,
@@ -31,7 +32,7 @@ export function dividi(occasioni: { o: Occasione; p: Punteggio }[], capitale: nu
     quantitaMassima: o.pezziAlGiorno, priorita: p.rendimento,
     costoTotale: (q: number) => costo(o, q).capitaleNecessario,
   })), capitale, esposizioni, ordiniLiberi, CAPITALE_TRADING)
-  const parti: Parte[] = piano.parti.flatMap((x) => {
+  const tutte: Parte[] = piano.parti.flatMap((x) => {
     const trovato = candidati.find(({ o }) => o.typeId === x.typeId)
     if (!trovato) return []
     const { o, p } = trovato
@@ -43,12 +44,16 @@ export function dividi(occasioni: { o: Occasione; p: Punteggio }[], capitale: nu
     const scontoRischio = Math.min(1, p.atteso / o.profittoGiornaliero)
     return [{ o, isk: x.capitale, pezzi: x.quantita, profitto: c.netto / giorni * scontoRischio }]
   })
+  // Col tempo che hai oggi tengo solo gli oggetti più redditizi: gli ISK degli altri restano liberi,
+  // nessun limite di capitale o di ordini viene superato.
+  const parti = massimoOggetti === null ? tutte : [...tutte].sort((a, b) => b.profitto - a.profitto).slice(0, massimoOggetti)
   const investito = parti.reduce((s, p) => s + p.isk, 0)
   return {
     parti,
     investito,
     liberi: capitale - investito,
     profitto: parti.reduce((a, x) => a + x.profitto, 0),
+    fermatoDalTempo: parti.length < tutte.length,
     fermatoDagliOrdini: ordiniLiberi !== null && candidati.length > Math.floor(ordiniLiberi / CAPITALE_TRADING.slotPerOggetto),
   }
 }

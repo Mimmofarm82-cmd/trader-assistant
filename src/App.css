@@ -2994,3 +2994,28 @@ details.subito p {
 .capitale h4 {
   margin-bottom: 4px;
 }
+
+/* ---------- liberare gli ISK ---------- */
+.libera-isk {
+  min-width: 0;
+  padding: 8px 0;
+}
+.libera-isk h4 {
+  margin: 0 0 6px;
+}
+.campi-libera {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 8px 0;
+}
+.campi-libera label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+.campi-libera input {
+  min-height: 44px;
+}

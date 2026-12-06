@@ -55,6 +55,7 @@ export interface OrdineAnalizzato {
   prezzoConsigliato: number | null
   davanti: number // pezzi degli altri che vengono serviti prima di te
   venditeGiorno: number | null // pezzi venduti al giorno nella regione
+  quotaLato: number | null // parte di quelle vendite che va al tuo lato (acquisto o vendita)
   davantiLontani: number // pezzi di compratori di altre stazioni il cui raggio arriva fino a te
   riempimentoGiorni: number | null // tempo stimato per riempire quello che resta dell'ordine
   riempimentoDopoModifica: number | null // lo stesso tempo se metti il prezzo consigliato
@@ -282,6 +283,7 @@ export async function caricaOrdini(
       return {
         o, acquisto, prezzo, rimanenti, emesso, ultimaModifica, stato, migliore, consigliato, davanti, riempimentoDopoModifica,
         venditeGiorno: scambi?.venditeGiorno ?? null,
+        quotaLato: scambi ? (acquisto ? scambi.quotaAcquisti : 1 - scambi.quotaAcquisti) : null,
         davantiLontani,
         riempimentoGiorni,
         prezzoSubito,
@@ -309,6 +311,7 @@ export async function caricaOrdini(
         prezzoConsigliato: a.consigliato,
         davanti: a.davanti,
         venditeGiorno: a.venditeGiorno,
+        quotaLato: a.quotaLato,
         davantiLontani: a.davantiLontani,
         riempimentoGiorni: a.riempimentoGiorni,
         riempimentoDopoModifica: a.riempimentoDopoModifica,

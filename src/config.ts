@@ -141,6 +141,28 @@ export const SCENARI_TRADING: Record<ScenarioTrading, { quotaStazione: number; q
 }
 export const SCENARIO_RIFERIMENTO: ScenarioTrading = 'prudente'
 
+// Imparare dai riempimenti: valori PROVVISORI, documentati e verificabili.
+// La quota osservata si mescola con l'ipotesi dello scenario: peso = giorni / (giorni + giorniFiducia),
+// così pochi giorni di dati spostano poco la stima. Il fattore resta fra minimo e massimo.
+export const APPRENDIMENTO = {
+  giorniFiducia: 10,
+  fattoreMinimo: 0.2,
+  fattoreMassimo: 2.5,
+  giorniMassimiPerOrdine: 90, // un ordine dura al massimo 90 giorni
+  attesaStoricoMs: 2 * 3_600_000, // CCP aggiorna lo storico degli ordini ogni ora
+  // Affidabilità: criteri espliciti, non percentuali
+  media: { ordini: 3, giorni: 5 },
+  alta: { ordini: 5, giorni: 14 },
+  massimoOsservazioni: 2000,
+}
+
+// Trading secondo il tempo disponibile: valori PROVVISORI.
+export const TEMPO_TRADING = {
+  minutiPerOggetto: 5, // per mettere o sistemare gli ordini di un oggetto in una sessione
+  tolleranza: { bassa: 0.5, media: 1, alta: 2 }, // cambi di prezzo che accetti per ogni accesso
+  fattoreMinimo: 0.25,
+}
+
 // PROVVISORI. Gli slot vengono riservati per entrambi i lati, anche se il primo
 // acquisto può chiudersi prima della vendita: scelta prudente, non obbligo del gioco.
 export const CAPITALE_TRADING = {

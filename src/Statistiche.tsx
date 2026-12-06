@@ -9,6 +9,7 @@ import {
 import { esportaCompravendite, esportaGiorni } from './lib/esporta'
 import OrariMigliori from './OrariMigliori'
 import PrevisioniRealta from './PrevisioniRealta'
+import Apprendimento from './Apprendimento'
 import { locale, t } from './lib/lingua'
 import { caricaStatistiche, type Settimana, type StatOggetto, type Statistiche as Dati } from './lib/statistiche'
 
@@ -79,6 +80,7 @@ export default function Statistiche({ characterId, attiva }: { characterId: numb
           <Ordini d={dati} />
           <OrariMigliori versione={dati} />
           <PrevisioniRealta characterId={characterId} attiva={attiva} />
+          <Apprendimento attiva={attiva} />
           <Esporta characterId={characterId} />
         </>
       )}

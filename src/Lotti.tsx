@@ -1,5 +1,5 @@
 // Contabilità per lotto: da dove arriva ogni utile o perdita, verificabile riga per riga.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { HUB } from './config'
 import { formattaData, formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { dataOra, nomiOggetti, scaricaCsv } from './lib/esporta'
@@ -12,6 +12,7 @@ import { calcolaLiquidazione, richiesteDaLotti, type RisultatoLiquidazione } fro
 import { aggiornaStorico, type Transazione, type VoceRegistro } from './lib/profitti'
 import { esiGet } from './lib/esi'
 import { tasseDelPersonaggio } from './lib/tasse'
+import LiberaIsk, { type OrdineMioBreve } from './LiberaIsk'
 
 export const nomeOrigine = (o: OrigineLotto) =>
   ({
@@ -404,10 +405,17 @@ function ValoreDiLiquidazione({
   nome: (id: number) => string
 }) {
   const [r, setR] = useState<RisultatoLiquidazione | null>(null)
+  const [contesto, setContesto] = useState<{ tasse: { vendita: number; broker: number }; miei: OrdineMioBreve[] } | null>(null)
+  const [aperto, setAperto] = useState<string | null>(null)
   const [errore, setErrore] = useState<string | null>(null)
   const [calcolo, setCalcolo] = useState(false)
   const richieste = richiesteDaLotti(lotti, stazione)
   if (!richieste.length) return null
+  // Costo dei pezzi rimasti per oggetto e stazione, con lo stesso criterio delle richieste
+  const costoDi = (typeId: number, luogo: number) =>
+    lotti
+      .filter((l) => l.origine === 'trading' && l.typeId === typeId && (l.stazione ?? stazione) === luogo)
+      .reduce((s, l) => s + (l.costoResiduo ?? 0), 0)
 
   const calcola = async () => {
     setCalcolo(true)
@@ -415,9 +423,10 @@ function ValoreDiLiquidazione({
     try {
       const [tasse, miei] = await Promise.all([
         tasseDelPersonaggio(characterId, stazione),
-        esiGet<{ order_id: number }[]>(`/characters/${characterId}/orders`, true),
+        esiGet<OrdineMioBreve[]>(`/characters/${characterId}/orders`, true),
       ])
       setR(await calcolaLiquidazione(richieste, tasse.vendita, new Set(miei.map((o) => o.order_id))))
+      setContesto({ tasse: { vendita: tasse.vendita, broker: tasse.broker }, miei })
     } catch (e) {
       setErrore((e as Error).message)
     } finally {
@@ -478,19 +487,46 @@ function ValoreDiLiquidazione({
                   <th scope="col">{t('Prezzo medio')}</th>
                   <th scope="col">{t('Incasso netto')}</th>
                   <th scope="col">{t('Compratori usati')}</th>
+                  <th scope="col">{t('Liberare gli ISK')}</th>
                 </tr>
               </thead>
               <tbody>
-                {r.righe.map((x) => (
-                  <tr key={`${x.typeId}:${x.luogo}`}>
-                    <th scope="row">{nome(x.typeId)}</th>
-                    <td>{formattaNumero(x.pezzi)}</td>
-                    <td className={x.senzaCompratori > 0 ? 'negativo' : ''}>{formattaNumero(x.vendibili)}</td>
-                    <td>{x.prezzoMedio === null ? '—' : formattaIsk(x.prezzoMedio)}</td>
-                    <td>{formattaIsk(x.netto)}</td>
-                    <td>{formattaNumero(x.tranche.length)}</td>
-                  </tr>
-                ))}
+                {r.righe.map((x) => {
+                  const k = `${x.typeId}:${x.luogo}`
+                  return (
+                    <Fragment key={k}>
+                      <tr>
+                        <th scope="row">{nome(x.typeId)}</th>
+                        <td>{formattaNumero(x.pezzi)}</td>
+                        <td className={x.senzaCompratori > 0 ? 'negativo' : ''}>{formattaNumero(x.vendibili)}</td>
+                        <td>{x.prezzoMedio === null ? '—' : formattaIsk(x.prezzoMedio)}</td>
+                        <td>{formattaIsk(x.netto)}</td>
+                        <td>{formattaNumero(x.tranche.length)}</td>
+                        <td>
+                          <button aria-expanded={aperto === k} onClick={() => setAperto(aperto === k ? null : k)}>
+                            {aperto === k ? t('Chiudi') : t('Confronta le scelte')}
+                          </button>
+                        </td>
+                      </tr>
+                      {aperto === k && contesto && (
+                        <tr>
+                          <td colSpan={7}>
+                            <LiberaIsk
+                              typeId={x.typeId}
+                              luogo={x.luogo}
+                              pezzi={x.pezzi}
+                              costo={costoDi(x.typeId, x.luogo)}
+                              nome={nome(x.typeId)}
+                              r={r}
+                              tasse={contesto.tasse}
+                              miei={contesto.miei}
+                            />
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  )
+                })}
               </tbody>
             </table>
           </div>

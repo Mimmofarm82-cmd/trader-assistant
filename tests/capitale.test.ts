@@ -118,3 +118,42 @@ test('modifica di un acquisto: variazione di escrow e incrocio con i venditori',
   const v = modificaOAspetta({ ...base, nuovoPrezzo: 89 })
   assert.equal(v.incrocia, true) // vendere a 89 con un compratore a 90: si esegue subito
 })
+
+import { alternativeLiberare, type DatiLiberare } from '../src/lib/liberare.ts'
+
+test('liberare ISK: vendita parziale lascia il lotto residuo, nessuna commissione già pagata riaddebitata', () => {
+  const libro = [book(1, 9, 30), book(2, 8, 40)]
+  const [tutto] = liquida([{ typeId: 34, luogo: 60003760, sistema: 30000142, pezzi: 100 }], libro, 0.05)
+  const [parte] = liquida([{ typeId: 34, luogo: 60003760, sistema: 30000142, pezzi: 30 }], libro, 0.05)
+  const d: DatiLiberare = {
+    pezzi: 100, costo: 1000, ordine: { prezzo: 12, rimanenti: 100 }, migliorVendita: 11.5, migliorAcquisto: 9,
+    prezzoNuovo: 11.49, tutto, parte, broker: 0.03, tassaVendita: 0.05, scontoReinserimento: 0, commissioneMinima: 100,
+    scambiGiorno: 1000, quote: { bassa: 0.0125, alta: 0.1 },
+  }
+  const a = alternativeLiberare(d)
+  const per = Object.fromEntries(a.map((x) => [x.id, x]))
+  assert.equal(per.mantieni.costiUlteriori, 0) // la commissione dell'ordine è già pagata
+  assert.equal(per.mantieni.superato, true)
+  assert.equal(per.mantieni.giorni!.max, Infinity) // superato: può non vendersi
+  assert.equal(per.mantieni.iskSubito, 0) // aspettare non libera ISK adesso
+  assert.ok(per.abbassa.costiUlteriori >= 100)
+  assert.equal(per.abbassa.giorni!.min, 1) // 100 / (1000 × 10%)
+  assert.equal(per.subito.pezzi, 70) // solo 70 pezzi hanno compratori
+  assert.deepEqual(per.subito.restano, { pezzi: 30, costo: 300 })
+  assert.equal(per.subito.iskSubito, per.subito.incassoNetto)
+  assert.equal(per.parte.pezzi, 30)
+  assert.deepEqual(per.parte.restano, { pezzi: 70, costo: 700 })
+  assert.equal(per.parte.utile, Math.round((30 * 9 * 0.95 - 300) * 100) / 100)
+})
+
+test('liberare ISK senza un ordine: «metti in vendita» paga la commissione nuova', () => {
+  const [l] = liquida([{ typeId: 34, luogo: 60003760, sistema: 30000142, pezzi: 10 }], [], 0.05)
+  const a = alternativeLiberare({
+    pezzi: 10, costo: 100, ordine: null, migliorVendita: 20, migliorAcquisto: null, prezzoNuovo: 0, tutto: l, parte: l,
+    broker: 0.03, tassaVendita: 0.05, scontoReinserimento: 0, commissioneMinima: 100, scambiGiorno: null, quote: { bassa: 0.01, alta: 0.1 },
+  })
+  assert.equal(a[0].id, 'metti')
+  assert.equal(a[0].costiUlteriori, 100) // minimo
+  assert.equal(a[0].giorni!.max, Infinity) // senza dati di scambio non prometto tempi
+  assert.equal(a.find((x) => x.id === 'subito')!.pezzi, 0)
+})

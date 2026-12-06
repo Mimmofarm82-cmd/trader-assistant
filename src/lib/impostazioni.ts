@@ -17,6 +17,7 @@ import { t } from './lingua'
 import type { Attivita } from './pianoSkill'
 import type { ModoVendita } from './trasporto'
 import type { TestiFiltri } from '../FiltriOccasioni'
+import { TEMPO_PREDEFINITO, tempoValido, type TempoDisponibile } from './tempoTrading'
 
 export type Gruppo = 'inizio' | 'commercio' | 'mercato' | 'ordini' | 'industria' | 'mining' | 'risultati' | 'personaggio'
 export const GRUPPI_VALIDI: Gruppo[] = ['inizio', 'commercio', 'mercato', 'ordini', 'industria', 'mining', 'risultati', 'personaggio']
@@ -30,6 +31,7 @@ export interface Impostazioni {
   scenarioTrading: ScenarioTrading // scenario dei volumi (provvisorio) usato per le occasioni
   fondiPersonali: Record<string, number> // per personaggio: ISK per ricomprare nave e fitting, mai investiti
   obiettivo: Obiettivo
+  tempoTrading: TempoDisponibile // «Poco lavoro»: tempo di oggi, accessi, oggetti e cambi che accetti
   traguardoIsk: number | null // patrimonio da raggiungere (scheda «Traguardi»)
   lingua?: Lingua // la legge e la cambia src/lib/lingua.ts
   // Scheda «Trasporto»
@@ -75,6 +77,7 @@ const PREDEFINITE: Impostazioni = {
   scenarioTrading: SCENARIO_RIFERIMENTO,
   fondiPersonali: {},
   obiettivo: 'rendimento', // con un budget piccolo conta quanto rende ogni ISK
+  tempoTrading: TEMPO_PREDEFINITO,
   traguardoIsk: null,
   trasportoDa: 0, // Jita
   trasportoA: 2, // Dodixie
@@ -128,6 +131,7 @@ function migra(v: Record<string, unknown>): Partial<Impostazioni> {
   }
   if (!GRUPPI_VALIDI.includes(x.gruppo as Gruppo)) delete x.gruppo
   if (x.scenarioTrading !== undefined && !(String(x.scenarioTrading) in SCENARI_TRADING)) delete x.scenarioTrading
+  if (x.tempoTrading !== undefined) x.tempoTrading = tempoValido(x.tempoTrading)
   if (x.fondiPersonali !== undefined) {
     const f = x.fondiPersonali
     x.fondiPersonali =
