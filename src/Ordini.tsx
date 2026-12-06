@@ -1,6 +1,6 @@
 import { segnaLettura } from './lib/revisione'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { notifica, suonaAvviso } from './lib/avvisi'
+import { notifica, suonaAcquisto, suonaAvviso, suonaVendita } from './lib/avvisi'
 import { cambiaImpostazioni, leggiImpostazioni, useImpostazioni, type Impostazioni } from './lib/impostazioni'
 import { pubblicaOrdini, riassunto, segnaControllo } from './lib/mieiOrdini'
 import { formattaIsk, formattaNumero, iconaOggetto, orariEsi } from './lib/esi'
@@ -121,7 +121,11 @@ export default function Ordini({
           const arrivati = aggiungiPopup([...comprati, ...vendite])
           if (!arrivati.length) return
           const imp = leggiImpostazioni()
-          if (imp.avvisoSonoro) suonaAvviso()
+          // Un suono per tipo, anche se arrivano più ordini insieme; la vendita prima, l'acquisto dopo
+          const suonaV = arrivati.some((p) => p.tipo !== 'acquisto') && imp.suonoVendite
+          const suonaA = arrivati.some((p) => p.tipo === 'acquisto') && imp.suonoAcquisti
+          if (suonaV) suonaVendita()
+          if (suonaA) setTimeout(suonaAcquisto, suonaV ? 700 : 0)
           if (imp.notifiche) arrivati.forEach((p) => notifica(titoloPopup(p), testoPopup(p), { tag: p.id }, p.tipo === 'acquisto' ? '#/ordini/rivendere' : '#/ordini/ordini'))
         })
         .catch(() => {}) // è un aiuto in più: se non riesce restano gli ordini

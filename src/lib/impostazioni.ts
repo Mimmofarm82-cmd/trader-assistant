@@ -37,7 +37,9 @@ export type { Gruppo } from './navigazione'
 export interface Impostazioni {
   base: { sistemaId: number; nome: string; regioneId: number; regioneNome: string } | null
   hubIndice: number
-  avvisoSonoro: boolean
+  avvisoSonoro: boolean // suono degli altri avvisi (ordini superati, lavori finiti…)
+  suonoVendite: boolean // suono proprio quando un tuo ordine di vendita vende
+  suonoAcquisti: boolean // suono proprio quando un tuo ordine d'acquisto compra
   notifiche: boolean
   profilo: NomeProfilo
   scenarioTrading: ScenarioTrading // scenario dei volumi (provvisorio) usato per le occasioni
@@ -88,6 +90,8 @@ const PREDEFINITE: Impostazioni = {
   base: null,
   hubIndice: 0,
   avvisoSonoro: true,
+  suonoVendite: true,
+  suonoAcquisti: true,
   notifiche: false,
   profilo: 'equilibrato',
   scenarioTrading: SCENARIO_RIFERIMENTO,

@@ -5,27 +5,71 @@ import { t } from './lingua'
 
 let contesto: AudioContext | null = null
 
-/** Due note brevi, generate dal browser: nessun file audio esterno. */
-export function suonaAvviso(): void {
+// I browser tengono l'audio spento finché non tocchi la pagina: al primo clic o tasto lo preparo,
+// così i suoni che arrivano dopo (anche con il programma in secondo piano) si sentono.
+function sblocca() {
   try {
     contesto ??= new AudioContext()
-    const c = contesto
-    ;[880, 1175].forEach((freq, i) => {
-      const o = c.createOscillator()
-      const g = c.createGain()
-      o.type = 'sine'
-      o.frequency.value = freq
-      const t = c.currentTime + i * 0.18
-      g.gain.setValueAtTime(0.0001, t)
-      g.gain.exponentialRampToValueAtTime(0.25, t + 0.02)
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16)
-      o.connect(g).connect(c.destination)
-      o.start(t)
-      o.stop(t + 0.17)
-    })
+    if (contesto.state === 'suspended') contesto.resume().catch(() => {})
   } catch {
     /* audio non disponibile */
   }
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', sblocca, { capture: true, passive: true })
+  window.addEventListener('keydown', sblocca, { capture: true })
+}
+
+type Nota = { freq: number; dopo: number; durata: number; forma: OscillatorType; volume: number }
+
+/** Suona le note generate dal browser: nessun file audio esterno. */
+function suona(note: Nota[]): void {
+  try {
+    contesto ??= new AudioContext()
+    const c = contesto
+    if (c.state === 'suspended') c.resume().catch(() => {})
+    for (const n of note) {
+      const o = c.createOscillator()
+      const g = c.createGain()
+      o.type = n.forma
+      o.frequency.value = n.freq
+      const t = c.currentTime + 0.02 + n.dopo
+      g.gain.setValueAtTime(0.0001, t)
+      g.gain.exponentialRampToValueAtTime(n.volume, t + 0.015)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + n.durata)
+      o.connect(g).connect(c.destination)
+      o.start(t)
+      o.stop(t + n.durata + 0.01)
+    }
+  } catch {
+    /* audio non disponibile */
+  }
+}
+
+/** Avviso generico: due note brevi. */
+export function suonaAvviso(): void {
+  suona([
+    { freq: 880, dopo: 0, durata: 0.16, forma: 'sine', volume: 0.25 },
+    { freq: 1175, dopo: 0.18, durata: 0.16, forma: 'sine', volume: 0.25 },
+  ])
+}
+
+/** Vendita: tre note che salgono, squillanti, come monete che cadono. */
+export function suonaVendita(): void {
+  suona([
+    { freq: 1319, dopo: 0, durata: 0.12, forma: 'triangle', volume: 0.3 },
+    { freq: 1568, dopo: 0.09, durata: 0.12, forma: 'triangle', volume: 0.3 },
+    { freq: 2093, dopo: 0.18, durata: 0.35, forma: 'triangle', volume: 0.3 },
+    { freq: 4186, dopo: 0.18, durata: 0.2, forma: 'sine', volume: 0.06 },
+  ])
+}
+
+/** Acquisto: due note che scendono, più basse e morbide. */
+export function suonaAcquisto(): void {
+  suona([
+    { freq: 784, dopo: 0, durata: 0.18, forma: 'sine', volume: 0.3 },
+    { freq: 523, dopo: 0.16, durata: 0.3, forma: 'sine', volume: 0.3 },
+  ])
 }
 
 export async function attivaNotifiche(): Promise<boolean> {

@@ -295,7 +295,12 @@ export const INGLESE: Record<string, string> = {
   'Hai allenato {skill} {allenato}, ma il gioco te ne fa usare solo il livello {lv}: succede con un account {alpha}, quando la skill (o quel livello) richiede {omega}. Con Omega varrebbe {raggio}.':
     'You trained {skill} {allenato}, but the game only lets you use level {lv}: this happens with an {alpha} account when the skill (or that level) requires {omega}. With Omega it would be {raggio}.',
   'Ordini attivi: {attivi} su {massimi} possibili': 'Active orders: {attivi} of {massimi} possible',
-  Suono: 'Sound',
+  'Suono quando vendi (un tuo ordine di vendita ha venduto)': 'Sound when you sell (one of your sell orders sold)',
+  'Prova il suono della vendita': 'Test the sale sound',
+  'Suono quando compri (un tuo ordine d’acquisto ha comprato)': 'Sound when you buy (one of your buy orders bought)',
+  'Prova il suono dell’acquisto': 'Test the purchase sound',
+  'Suono per gli altri avvisi (ordini superati, lavori finiti, occasioni…)': 'Sound for other alerts (outbid orders, finished jobs, opportunities…)',
+  'Il programma controlla i tuoi ordini ogni 5 minuti e CCP aggiorna i dati con qualche minuto di ritardo: il suono arriva qualche minuto dopo la vendita o l’acquisto nel gioco. Se il computer è senza audio o il volume del browser è a zero non lo senti.': 'The app checks your orders every 5 minutes and CCP updates its data a few minutes late: the sound comes a few minutes after the sale or purchase in game. If the computer is muted or the browser volume is zero you won’t hear it.',
   'Prova il suono': 'Test the sound',
   'Il browser non ha dato il permesso per le notifiche.': 'The browser did not allow notifications.',
 

@@ -5,7 +5,7 @@ import Backup from './Backup'
 import { avviaGiro } from './GiroGuidato'
 import { AvvisoOccasioni } from './Occasioni'
 import SpazioDati from './SpazioDati'
-import { attivaNotifiche, percheNoNotifiche, suonaAvviso } from './lib/avvisi'
+import { attivaNotifiche, percheNoNotifiche, suonaAcquisto, suonaAvviso, suonaVendita } from './lib/avvisi'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { t } from './lib/lingua'
 
@@ -40,10 +40,23 @@ export default function Impostazioni() {
           {t('Valgono per tutto il programma: ordini superati, acquisti riempiti, lavori finiti, preferiti, occasioni e orari migliori.')}
         </p>
         <label className="interruttore">
+          <input type="checkbox" checked={imp.suonoVendite} onChange={(e) => cambiaImpostazioni({ suonoVendite: e.target.checked })} />
+          {t('Suono quando vendi (un tuo ordine di vendita ha venduto)')}
+        </label>
+        <button onClick={suonaVendita}>{t('Prova il suono della vendita')}</button>
+        <label className="interruttore">
+          <input type="checkbox" checked={imp.suonoAcquisti} onChange={(e) => cambiaImpostazioni({ suonoAcquisti: e.target.checked })} />
+          {t('Suono quando compri (un tuo ordine d’acquisto ha comprato)')}
+        </label>
+        <button onClick={suonaAcquisto}>{t('Prova il suono dell’acquisto')}</button>
+        <label className="interruttore">
           <input type="checkbox" checked={imp.avvisoSonoro} onChange={(e) => cambiaImpostazioni({ avvisoSonoro: e.target.checked })} />
-          {t('Suono')}
+          {t('Suono per gli altri avvisi (ordini superati, lavori finiti, occasioni…)')}
         </label>
         <button onClick={suonaAvviso}>{t('Prova il suono')}</button>
+        <p className="tenue piccolo">
+          {t('Il programma controlla i tuoi ordini ogni 5 minuti e CCP aggiorna i dati con qualche minuto di ritardo: il suono arriva qualche minuto dopo la vendita o l’acquisto nel gioco. Se il computer è senza audio o il volume del browser è a zero non lo senti.')}
+        </p>
         <label className="interruttore">
           <input type="checkbox" checked={imp.notifiche} onChange={(e) => notifiche(e.target.checked)} />
           {t('Notifiche sul computer e sul telefono (anche mentre guardi il gioco)')}
