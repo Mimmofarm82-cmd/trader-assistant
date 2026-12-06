@@ -8,7 +8,7 @@ const SESSIONE = 'ta.sessione'
 // Dati che appartengono a un personaggio (impostazioni, preferiti e nascosti sono di tutti)
 export const PERSONALI = [
   'ta.transazioni', 'ta.registro', 'ta.patrimonio', 'ta.traguardi', 'ta.usi', 'ta.previsioni', 'ta.modifiche', 'ta.visita',
-  'ta.origini', 'ta.osservazioni',
+  'ta.origini', 'ta.osservazioni', 'ta.copertura',
   // Dati degli ordini di un personaggio (riempimenti, popup, ordini fermi): prima erano in comune
   'ta.acquisti-aperti', 'ta.da-rivendere', 'ta.riempimenti', 'ta.riempimenti-visti', 'ta.popup-ordini', 'ta.vendite-aperte', 'ta.movimenti',
 ]

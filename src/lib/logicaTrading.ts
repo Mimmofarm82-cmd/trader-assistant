@@ -6,6 +6,9 @@
 export interface ParametriTrading {
   quotaStazione: number
   quotaPersonale: number
+  // Quota personale per lato, corretta dai tuoi riempimenti veri (apprendimento): senza, vale quotaPersonale
+  quotaPersonaleAcquisto?: number
+  quotaPersonaleVendita?: number
   quotaFlussoAcquisto: number
   giorniAcquistoMassimi: number
   giorniVenditaMassimi: number
@@ -65,7 +68,13 @@ export interface ValutazioneTrading {
   profittoGiornaliero: number
   profittoStress: number
   costi: CostiGiro | null
-  ipotesi: { quotaStazione: number; quotaPersonale: number; quotaFlussoAcquisto: number }
+  ipotesi: {
+    quotaStazione: number
+    quotaPersonale: number
+    quotaFlussoAcquisto: number
+    quotaPersonaleAcquisto?: number
+    quotaPersonaleVendita?: number
+  }
 }
 
 const GIORNO = 86_400_000
@@ -78,6 +87,8 @@ const centesimiSu = (n: number) => Math.ceil((n - 1e-8) * 100) / 100
 export function parametriValidi(p: ParametriTrading): boolean {
   return positivo(p.quotaStazione) && p.quotaStazione <= 1 &&
     positivo(p.quotaPersonale) && p.quotaPersonale <= 1 &&
+    (p.quotaPersonaleAcquisto === undefined || (positivo(p.quotaPersonaleAcquisto) && p.quotaPersonaleAcquisto <= 1)) &&
+    (p.quotaPersonaleVendita === undefined || (positivo(p.quotaPersonaleVendita) && p.quotaPersonaleVendita <= 1)) &&
     positivo(p.quotaFlussoAcquisto) && p.quotaFlussoAcquisto < 1 &&
     positivo(p.giorniAcquistoMassimi) && positivo(p.giorniVenditaMassimi) &&
     positivo(p.giorniMinimiPerGiro) && intero(p.modificheAcquisto) && intero(p.modificheVendita) &&
@@ -176,7 +187,8 @@ export function valutaTrading(d: DatiTrading, p: ParametriTrading): ValutazioneT
   const r: ValutazioneTrading = { ammissibile: false, motivi: [], quantita: 0, volumeRegione: 0,
     acquistiAlGiornoIpotizzati: 0, venditeAlGiornoIpotizzate: 0, giorniAcquisto: Infinity,
     giorniVendita: Infinity, giorniGiro: Infinity, profittoGiornaliero: 0, profittoStress: 0, costi: null,
-    ipotesi: { quotaStazione: p.quotaStazione, quotaPersonale: p.quotaPersonale, quotaFlussoAcquisto: p.quotaFlussoAcquisto } }
+    ipotesi: { quotaStazione: p.quotaStazione, quotaPersonale: p.quotaPersonale, quotaFlussoAcquisto: p.quotaFlussoAcquisto,
+      quotaPersonaleAcquisto: p.quotaPersonaleAcquisto, quotaPersonaleVendita: p.quotaPersonaleVendita } }
   const scarta = (m: MotivoScarto) => { r.motivi.push(m); return r }
   if (!parametriValidi(p) || !finito(ora) || !positivo(d.budget) ||
       !frazione(d.tasse.broker) || !frazione(d.tasse.vendita)) return scarta('dati')
@@ -200,9 +212,10 @@ export function valutaTrading(d: DatiTrading, p: ParametriTrading): ValutazioneT
   const toccatoAcquisto = attivi.filter((g) => g.basso <= d.acquisto).length / 30
   const toccatoVendita = attivi.filter((g) => g.alto >= d.vendita).length / 30
   // Sono IPOTESI, non fill probability: gli estremi giornalieri non identificano i due lati del flusso.
-  const flussoPersonale = r.volumeRegione * p.quotaStazione * p.quotaPersonale
-  r.acquistiAlGiornoIpotizzati = flussoPersonale * p.quotaFlussoAcquisto * toccatoAcquisto
-  r.venditeAlGiornoIpotizzate = flussoPersonale * (1 - p.quotaFlussoAcquisto) * toccatoVendita
+  // Ogni lato con la sua quota personale: i dati degli acquisti non accelerano le vendite.
+  const flussoStazione = r.volumeRegione * p.quotaStazione
+  r.acquistiAlGiornoIpotizzati = flussoStazione * (p.quotaPersonaleAcquisto ?? p.quotaPersonale) * p.quotaFlussoAcquisto * toccatoAcquisto
+  r.venditeAlGiornoIpotizzate = flussoStazione * (p.quotaPersonaleVendita ?? p.quotaPersonale) * (1 - p.quotaFlussoAcquisto) * toccatoVendita
   const massimoFlusso = Math.floor(Math.min(
     r.acquistiAlGiornoIpotizzati * p.giorniAcquistoMassimi,
     r.venditeAlGiornoIpotizzate * p.giorniVenditaMassimi))

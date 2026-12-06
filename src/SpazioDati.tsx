@@ -23,6 +23,7 @@ const quando = (iso: string) =>
 const NOMI: Record<string, () => string> = {
   'ta.transazioni': () => t('Transazioni'),
   'ta.registro': () => t('Registro del portafoglio'),
+  'ta.copertura': () => t('Periodi letti per intero'),
   'ta.osservazioni': () => t('Riempimenti osservati'),
   'ta.radar-foto': () => t('Fotografie del radar'),
   'ta.impostazioni': () => t('Impostazioni'),

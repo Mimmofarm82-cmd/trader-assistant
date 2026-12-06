@@ -184,3 +184,32 @@ test('simulatore: segnala riserva insufficiente e posizione troppo grande', () =
   const r = simulaPatrimonio([{ typeId: 34, luogo: 60003760, categoria: 'X', pezzi: 100, costo: 5000, liquidazione: l }], SCENARIO_NEUTRO, 1000, 0, { riserva: 0.2, quotaOggetto: 0.25 })
   assert.deepEqual(r.vincoli.map((v) => v.tipo), ['riserva', 'oggetto'])
 })
+
+test('liquidazione: le regioni restano separate (Jita + Amarr = 1.100, non 2.000)', () => {
+  const jita = { typeId: 34, luogo: 60003760, sistema: 30000142, regione: 10000002, pezzi: 100 }
+  const amarr = { typeId: 34, luogo: 60008494, sistema: 30002187, regione: 10000043, pezzi: 100 }
+  const libro = [
+    book(1, 10, 1000, { range: 'region', regione: 10000002 }),
+    book(2, 1, 1000, { location_id: 60008494, system_id: 30002187, range: 'region', regione: 10000043 }),
+  ]
+  const [a, b] = liquida([jita, amarr], libro, 0)
+  assert.equal(a.netto + b.netto, 1100)
+  assert.deepEqual(b.tranche.map((x) => x.ordine), [2])
+})
+
+test('liquidazione: un raggio in salti non supera il confine della regione', () => {
+  const amarr = { typeId: 34, luogo: 60008494, sistema: 30002187, regione: 10000043, pezzi: 10 }
+  // Compratore in un'altra regione «a 2 salti» con raggio 40: non conta
+  const [l] = liquida([amarr], [book(1, 10, 100, { location_id: 60000001, system_id: 30000001, range: '40', regione: 10000002 })], 0, new Set(), () => 2)
+  assert.equal(l.vendibili, 0)
+  // Lo stesso compratore nella regione giusta conta
+  const [m] = liquida([amarr], [book(1, 10, 100, { location_id: 60000001, system_id: 30000001, range: '40', regione: 10000043 })], 0, new Set(), () => 2)
+  assert.equal(m.vendibili, 10)
+})
+
+test('liquidazione: lo stesso ordine non paga due volte fra richieste della stessa regione', () => {
+  const a = { typeId: 34, luogo: 60003760, sistema: 30000142, regione: 10000002, pezzi: 60 }
+  const b = { typeId: 34, luogo: 60003761, sistema: 30000142, regione: 10000002, pezzi: 60 }
+  const [x, y] = liquida([a, b], [book(1, 10, 100, { range: 'region', regione: 10000002 })], 0)
+  assert.equal(x.vendibili + y.vendibili, 100)
+})

@@ -14,6 +14,12 @@ export interface CandidatoPortafoglio {
   quantitaMassima: number // dallo scenario dei volumi
   /** Capitale e profitto al giorno per una quantità; null se a quella quantità il giro non passa i controlli. */
   valuta: (quantita: number) => { capitale: number; profitto: number } | null
+  /**
+   * Solo il capitale che serve per una quantità, anche se il giro non conviene (cresce con la quantità).
+   * Serve a separare «costa troppo» da «non conviene»: con le commissioni minime un lotto piccolo può
+   * non convenire e uno grande sì. Se manca, uso il capitale di valuta() dove c'è.
+   */
+  costo?: (quantita: number) => number | null
 }
 
 export type Limite = 'volumi' | 'oggetto' | 'categoria' | 'capitale' | 'resa-marginale'
@@ -43,6 +49,54 @@ interface Opzione {
 
 const LIVELLI = [0.1, 0.25, 0.5, 0.75, 1]
 export const PASSI_MASSIMI = 200_000
+/** Fino a quante unità provo TUTTE le quantità di un oggetto (oltre: livelli, lotto minimo e vicini). */
+export const TUTTE_FINO_A = 12
+
+/** Il capitale per una quantità: dal costo se c'è, altrimenti da valuta(). null = non calcolabile. */
+const capitaleDi = (c: CandidatoPortafoglio, q: number): number | null => {
+  const v = c.costo ? c.costo(q) : (c.valuta(q)?.capitale ?? null)
+  return v !== null && Number.isFinite(v) && v > 0 ? v : null
+}
+
+/** La quantità più alta il cui capitale entra in «cap» (il costo cresce con la quantità). */
+export function massimoFinanziabile(c: CandidatoPortafoglio, cap: number): number {
+  let lo = 0, hi = c.quantitaMassima
+  while (lo < hi) {
+    const q = lo + Math.ceil((hi - lo) / 2)
+    const k = capitaleDi(c, q)
+    if (k !== null && k <= cap) lo = q
+    else hi = q - 1
+  }
+  return lo
+}
+
+/**
+ * La quantità più piccola fra 1 e «fino» a cui il giro conviene (lotto minimo economico), o null.
+ * Cerco per salti crescenti il primo punto che conviene, poi stringo fra lui e il punto prima.
+ */
+export function lottoMinimo(c: CandidatoPortafoglio, fino: number): number | null {
+  const conviene = (q: number) => {
+    const v = c.valuta(q)
+    return !!v && v.profitto > 0
+  }
+  let prima = 0
+  let q = 1
+  while (q <= fino && !conviene(q)) {
+    prima = q
+    q = Math.max(q + 1, Math.floor(q * 1.25))
+  }
+  if (q > fino) {
+    if (prima < fino && conviene(fino)) q = fino
+    else return null
+  }
+  let lo = prima + 1, hi = q // il primo che conviene sta in (prima, q]
+  while (lo < hi) {
+    const m = lo + Math.floor((hi - lo) / 2)
+    if (conviene(m)) hi = m
+    else lo = m + 1
+  }
+  return conviene(lo) ? lo : q
+}
 
 export function ottimizzaPortafoglio(
   candidati: CandidatoPortafoglio[],
@@ -78,10 +132,11 @@ export function ottimizzaPortafoglio(
       return {
         typeId: c.typeId,
         gruppo: c.gruppo,
-        costo: v ? v.capitale / c.quantitaMassima : 1,
+        costo: (capitaleDi(c, c.quantitaMassima) ?? Infinity) / c.quantitaMassima,
         quantitaMassima: c.quantitaMassima,
         priorita: v && v.capitale > 0 ? v.profitto / v.capitale : 0,
-        costoTotale: (q: number) => c.valuta(q)?.capitale ?? Infinity,
+        // Solo il costo: «non conviene» non vuol dire «costa troppo» (il controllo di convenienza è dopo)
+        costoTotale: (q: number) => capitaleDi(c, q) ?? Infinity,
       }
     }),
     cash, posizioni, slotLiberi, limiti,
@@ -92,14 +147,12 @@ export function ottimizzaPortafoglio(
   const opzioni = new Map<number, Opzione[]>()
   for (const c of unici) {
     const cap = capOggetto(c)
-    let lo = 0, hi = c.quantitaMassima
-    while (lo < hi) {
-      const q = lo + Math.ceil((hi - lo) / 2)
-      const v = c.valuta(q)
-      if (v && v.capitale <= cap) lo = q
-      else hi = q - 1
-    }
+    // 1. quanto si può finanziare (solo costi); 2. quali quantità convengono, fra queste
+    const lo = massimoFinanziabile(c, cap)
     const qs = new Set<number>([lo, ...LIVELLI.map((l) => Math.floor(lo * l))])
+    if (lo <= TUTTE_FINO_A) for (let q = 1; q <= lo; q++) qs.add(q)
+    const minimo = lottoMinimo(c, lo)
+    if (minimo !== null) [minimo, minimo + 1, minimo + 2].forEach((q) => qs.add(q))
     if (greedyQ.has(c.typeId)) qs.add(greedyQ.get(c.typeId)!)
     const lista: Opzione[] = []
     for (const q of [...qs].filter((q) => q >= 1 && q <= lo).sort((a, b) => a - b)) {

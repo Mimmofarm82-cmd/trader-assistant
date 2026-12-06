@@ -64,6 +64,12 @@ const giro = (o: Occasione) => {
   return x.compra + x.vendi
 }
 
+/** Affidabilità per le strategie: un'occasione serve a comprare E vendere, quindi vale il lato con meno dati. */
+function affidabilitaDueLati(c: Occasione['calibrazione']): 'bassa' | 'media' | 'alta' {
+  if (!Array.isArray(c) || c.length < 2) return 'bassa'
+  return c.every((x) => x.affidabilita === 'alta') ? 'alta' : 'media'
+}
+
 const numeroBreve = (n: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(n)
 const percentuale = (n: number) =>
   new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(n)
@@ -179,7 +185,7 @@ export default function Occasioni({
           durata: x.o.valutazioneTrading && Number.isFinite(x.o.valutazioneTrading.giorniGiro) ? x.o.valutazioneTrading.giorniGiro : null,
           profitto: x.p.atteso,
           cambi: x.p.interventi,
-          affidabilita: x.o.calibrazione?.affidabilita ?? 'bassa',
+          affidabilita: affidabilitaDueLati(x.o.calibrazione),
           rischio: x.o.rischio,
         }
         const r = applica(strategia.gruppo, valori)
@@ -842,17 +848,23 @@ export function Scheda({
         <div className="profitto">
           {formattaIsk(p.atteso)} <span className="tenue piccolo">{t('al giorno · profitto atteso')}</span>
         </div>
-        {o.calibrazione && (
-          <div className="tenue piccolo">
-            📈{' '}
-            {t('Tarata sui tuoi ordini in questa stazione: quota personale ×{f} (affidabilità {a}: {n} ordini, {g} giorni).', {
-              f: new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(o.calibrazione.fattore),
-              a: o.calibrazione.affidabilita === 'alta' ? t('alta') : t('media'),
-              n: o.calibrazione.ordini,
-              g: new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(o.calibrazione.giorni),
-            })}
-          </div>
-        )}
+        {Array.isArray(o.calibrazione) &&
+          o.calibrazione.map((c) => {
+            const v = {
+              f: new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(c.fattore),
+              a: c.affidabilita === 'alta' ? t('alta') : t('media'),
+              n: c.ordini,
+              g: new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(c.giorni),
+            }
+            return (
+              <div key={String(c.acquisto)} className="tenue piccolo">
+                📈{' '}
+                {c.acquisto
+                  ? t('Acquisti tarati sui tuoi ordini in questa stazione: quota personale ×{f} (affidabilità {a}: {n} ordini, {g} giorni).', v)
+                  : t('Vendite tarate sui tuoi ordini in questa stazione: quota personale ×{f} (affidabilità {a}: {n} ordini, {g} giorni).', v)}
+              </div>
+            )
+          })}
         {p.strategia && (
           <div className="tenue piccolo">
             🎯 {t('Strategia «{n}»:', { n: p.strategia.nome })}{' '}

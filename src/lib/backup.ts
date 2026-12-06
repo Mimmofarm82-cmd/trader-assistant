@@ -10,10 +10,11 @@
 // Dati personali che vanno nel backup: lo storico e i risultati, non lo stato passeggero degli ordini
 import { archivioValido } from './strategie.ts'
 import { archivioSpazioValido } from './spazioLavoro.ts'
+import { aggiungiIntervallo, coperturaValida } from './letturaStorico.ts'
 
 export const PERSONALI = [
   'ta.transazioni', 'ta.registro', 'ta.patrimonio', 'ta.traguardi', 'ta.usi', 'ta.previsioni', 'ta.modifiche', 'ta.visita',
-  'ta.origini', 'ta.osservazioni', 'ta.riempimenti',
+  'ta.origini', 'ta.osservazioni', 'ta.riempimenti', 'ta.copertura',
 ] as const
 
 export const FORMATO = 'trader-assistant-backup'
@@ -160,6 +161,7 @@ const CONTROLLI: Record<string, (v: unknown) => boolean> = {
   'ta.riempimenti': elenco((x) => numero(x.quando) && intero(x.typeId) && numero(x.pezzi)),
   'ta.origini': (v) =>
     isOggetto(v) && Object.entries(v).every(([k, o]) => /^\d+$/.test(k) && ['estratto', 'prodotto', 'dono'].includes(o as string)),
+  'ta.copertura': (v) => coperturaValida(v) !== null, // periodi letti per intero, nessun dato economico
   'ta.impostazioni': isOggetto,
   'ta.preferiti': (v) => isOggetto(v) && Array.isArray(v.ids) && v.ids.every(intero),
   'ta.nascosti': (v) => Array.isArray(v) && v.every(intero),
@@ -285,6 +287,22 @@ function unisciChiave(
     conto.nuovi = ids.filter((x) => !(prima.ids as number[]).includes(x)).length
     conto.uguali = ids.length - conto.nuovi
     return { valore: { ...prima, ids: [...new Set([...(prima.ids as number[]), ...ids])] }, conto }
+  }
+  // Periodi letti per intero: con «Unisci» si sommano, perché insieme ai dati arrivano anche i loro periodi
+  if (chiave === 'ta.copertura' && modo === 'unisci') {
+    const f = coperturaValida(daFile)
+    const c = coperturaValida(attuale)
+    if (f && c) {
+      conto.nelFile = 1
+      const valore = {
+        ...c,
+        transazioni: f.transazioni.reduce(aggiungiIntervallo, c.transazioni),
+        registro: f.registro.reduce(aggiungiIntervallo, c.registro),
+      }
+      if (JSON.stringify(valore) === JSON.stringify(c)) conto.uguali = 1
+      else conto.nuovi = 1
+      return { valore, conto }
+    }
   }
   // Oggetti «chiave → valore» (traguardi, usi, origini, …): con «Unisci» si aggiungono le voci che mancano
   conto.nelFile = 1

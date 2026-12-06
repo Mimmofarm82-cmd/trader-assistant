@@ -9,11 +9,18 @@
 // - una tassa si assegna a una vendita solo se il registro lo dice (context_id) oppure, come
 //   «stimata», se nello stesso secondo c'è una sola vendita; altrimenti resta «non assegnata»;
 // - le commissioni del broker non dicono a quale ordine appartengono: restano non assegnate;
+// - una vendita senza tassa trovata NON ha tassa zero: la tassa è «non assegnata» (c'è nel registro ma
+//   non si sa di quale vendita), «mancante» (il registro di quel momento è stato letto e non c'è) o
+//   «non disponibile» (il registro di quel momento non è stato letto per intero). Il suo risultato
+//   e l'utile totale sono INCOMPLETI, non presentati come netti;
 // - un pezzo venduto senza acquisto salvato NON ha costo zero: va in un lotto di origine
 //   dichiarata dal giocatore (estratto, prodotto, dono) o «sconosciuta», senza utile di trading.
 // Funzioni pure: niente localStorage né rete, così si possono provare con node --test.
 
+import { coperta, type Intervallo } from './letturaStorico.ts'
+
 export type OrigineLotto = 'trading' | 'estratto' | 'prodotto' | 'dono' | 'sconosciuto'
+export type StatoTassa = 'confermata' | 'stimata' | 'non-assegnata' | 'mancante' | 'non-disponibile'
 export type OrigineDichiarata = Exclude<OrigineLotto, 'trading'>
 
 export interface TransazioneLotto {
@@ -44,6 +51,7 @@ export interface VenditaLotto {
   costo: number | null // costo attribuito a questi pezzi (null se l'origine non ha costo noto)
   tassa: number // tassa di vendita assegnata a questi pezzi
   tassaStimata: boolean // assegnata per coincidenza di orario, non dal registro
+  statoTassa: StatoTassa
   risultato: number | null // incasso − costo − tassa (null se il costo non è noto)
 }
 
@@ -63,6 +71,7 @@ export interface Lotto {
   incasso: number
   tasse: number
   risultato: number | null // somma dei risultati delle vendite: utile realizzato del lotto
+  incompleto: boolean // almeno una vendita senza la sua tassa: il risultato non è netto
 }
 
 export interface Contabilita {
@@ -75,6 +84,9 @@ export interface Contabilita {
   commissioniNonAssegnate: number // brokers_fee: non si sa di quale ordine sono
   tasseNonAssegnate: number
   tasseStimate: number
+  venditeSenzaTassa: number // vendite di trading la cui tassa non è stata trovata
+  utileCompleto: boolean // false: l'utile realizzato non comprende tutte le tasse
+  venditeTassaNonTrovata: number // tassa né assegnata né fra quelle non assegnate: manca anche dal totale
   transazioniDoppie: number // già viste: scartate
 }
 
@@ -109,6 +121,7 @@ export function costruisciLotti(
   transazioni: TransazioneLotto[],
   registro: VoceRegistroLotto[],
   origini: Record<number, OrigineDichiarata> = {},
+  coperturaRegistro?: Intervallo[], // periodi in cui il registro è stato letto per intero
 ): Contabilita {
   // 1. Niente doppioni: la stessa transazione importata due volte conta una volta sola
   const uniche = new Map<number, TransazioneLotto>()
@@ -132,6 +145,7 @@ export function costruisciLotti(
     venditePerOrario.set(k, [...(venditePerOrario.get(k) ?? []), x.transaction_id])
   }
   const tassaDi = new Map<number, { cent: number; stimata: boolean }>()
+  const secondiNonAssegnati = new Set<string>() // tasse trovate ma non attribuibili a una sola vendita
   let tasseNonAssegnateCent = 0
   let commissioniCent = 0
   for (const v of voci) {
@@ -154,6 +168,7 @@ export function costruisciLotti(
     }
     if (vendita === undefined) {
       tasseNonAssegnateCent += importo
+      secondiNonAssegnati.add(v.date.slice(0, 19))
       continue
     }
     const prima = tassaDi.get(vendita)
@@ -183,6 +198,7 @@ export function costruisciLotti(
           incasso: 0,
           tasse: 0,
           risultato: 0,
+          incompleto: false,
         },
         costoCent,
         vendutoPrima: 0,
@@ -210,6 +226,16 @@ export function costruisciLotti(
 
     const incassi = ripartisci(cent(x.quantity * x.unit_price), pezzi.map((p) => p.q))
     const tassa = tassaDi.get(x.transaction_id)
+    // Senza tassa trovata la parte di tassa resta 0 nei conti, ma lo stato dice perché e il risultato è incompleto
+    const statoTassa: StatoTassa = tassa
+      ? tassa.stimata
+        ? 'stimata'
+        : 'confermata'
+      : secondiNonAssegnati.has(x.date.slice(0, 19))
+        ? 'non-assegnata'
+        : coperturaRegistro === undefined || coperta(coperturaRegistro, x.date)
+          ? 'mancante'
+          : 'non-disponibile'
     const tasse = ripartisci(tassa?.cent ?? 0, pezzi.map((p) => p.q))
     pezzi.forEach((p, i) => {
       let l = p.l
@@ -231,6 +257,7 @@ export function costruisciLotti(
             incasso: 0,
             tasse: 0,
             risultato: null,
+            incompleto: false,
           },
           costoCent: null,
           vendutoPrima: 0,
@@ -256,6 +283,7 @@ export function costruisciLotti(
         costo: costoCent === null ? null : isk(costoCent),
         tassa: isk(tasse[i]),
         tassaStimata: tassa?.stimata ?? false,
+        statoTassa,
         risultato: costoCent === null ? null : isk(incassi[i] - costoCent - tasse[i]),
       }
       l.vendite.push({ v, incassoCent: incassi[i], costoCent, tassaCent: tasse[i] })
@@ -268,6 +296,8 @@ export function costruisciLotti(
   let impegnatoCent = 0
   let residui = 0
   let stimateCent = 0
+  const senzaTassa = new Set<number>()
+  const nonTrovata = new Set<number>()
   for (const l of tutti) {
     const incassoCent = l.vendite.reduce((s, v) => s + v.incassoCent, 0)
     const tasseCent = l.vendite.reduce((s, v) => s + v.tassaCent, 0)
@@ -275,6 +305,11 @@ export function costruisciLotti(
     l.lotto.vendite = l.vendite.map((v) => v.v)
     l.lotto.incasso = isk(incassoCent)
     l.lotto.tasse = isk(tasseCent)
+    l.lotto.incompleto = l.vendite.some((v) => v.v.statoTassa !== 'confermata' && v.v.statoTassa !== 'stimata')
+    if (l.costoCent !== null) l.vendite.forEach((v) => {
+      if (v.v.statoTassa !== 'confermata' && v.v.statoTassa !== 'stimata') senzaTassa.add(v.v.transazione)
+      if (v.v.statoTassa === 'mancante' || v.v.statoTassa === 'non-disponibile') nonTrovata.add(v.v.transazione)
+    })
     if (l.costoCent !== null) {
       const risultatoCent = incassoCent - l.costoAttribuitoCent - tasseCent
       l.lotto.risultato = isk(risultatoCent)
@@ -299,6 +334,9 @@ export function costruisciLotti(
     commissioniNonAssegnate: isk(commissioniCent),
     tasseNonAssegnate: isk(tasseNonAssegnateCent),
     tasseStimate: isk(stimateCent),
+    venditeSenzaTassa: senzaTassa.size,
+    utileCompleto: senzaTassa.size === 0,
+    venditeTassaNonTrovata: nonTrovata.size,
     transazioniDoppie: doppie,
   }
 }

@@ -160,3 +160,13 @@ test('proprietà su 100 budget: nessuna quantità supera budget, flusso o tempi 
     assert.ok(Number.isFinite(v.profittoGiornaliero))
   }
 })
+test('regressione: una quota personale migliore negli acquisti non accelera le vendite', () => {
+  const base = valutaTrading(dati(), p)
+  const acquistiVeloci = valutaTrading(dati(), { ...p, quotaPersonaleAcquisto: p.quotaPersonale * 2.5 })
+  assert.equal(acquistiVeloci.venditeAlGiornoIpotizzate, base.venditeAlGiornoIpotizzate)
+  assert.equal(acquistiVeloci.acquistiAlGiornoIpotizzati, base.acquistiAlGiornoIpotizzati * 2.5)
+  const venditeLente = valutaTrading(dati(), { ...p, quotaPersonaleVendita: p.quotaPersonale * 0.5 })
+  assert.equal(venditeLente.acquistiAlGiornoIpotizzati, base.acquistiAlGiornoIpotizzati)
+  assert.ok(venditeLente.venditeAlGiornoIpotizzate < base.venditeAlGiornoIpotizzate)
+  assert.equal(valutaTrading(dati(), { ...p, quotaPersonaleVendita: 0 }).ammissibile, false) // quota non valida
+})

@@ -2,13 +2,14 @@
 // il prezzo, cambiarlo, vendere tutto subito o solo una parte. Solo conti: vendere lo fai tu nel gioco.
 import { useEffect, useMemo, useState } from 'react'
 import { LOGICA_TRADING, SCENARI_TRADING } from './config'
-import { fattoreCalibrato } from './lib/apprendimento'
+import { chiaveCalibrazione, fattoreCalibrato } from './lib/apprendimento'
 import { formattaIsk, formattaNumero } from './lib/esi'
 import { locale, t } from './lib/lingua'
 import { alternativeLiberare, type Alternativa } from './lib/liberare'
 import { luogo as luogoDi, type RisultatoLiquidazione } from './lib/liquidazione'
 import { apriNelGioco, migliorVenditaAltrui, testoFinestraInviata } from './lib/mercato'
 import { leggiCalibrazioni } from './lib/osservazioni'
+import { prezzoAlTick, prezzoSotto, prezzoValido as prezzoAccettato, testoPerIlGioco } from './lib/prezzi'
 import { prezzoDiPareggio } from './lib/soglie'
 import { scambiDi, testoTempo, type Scambi } from './lib/velocita'
 
@@ -62,7 +63,8 @@ export default function LiberaIsk({ typeId, luogo, pezzi, costo, nome, r, tasse,
   const iniziale = Math.max(1, Math.floor(Math.min(pezzi, tutto && tutto.vendibili > 0 ? tutto.vendibili : pezzi) / 2))
   const [testoPezzi, setTestoPezzi] = useState(String(iniziale))
   const [testoPrezzo, setTestoPrezzo] = useState<string | null>(null) // null = proposta automatica
-  const prezzoProposto = mercato?.migliorVendita ? Math.max(0.01, Math.round((mercato.migliorVendita - 0.01) * 100) / 100) : null
+  // Un tick sotto il miglior venditore, con gli scatti del gioco (4 cifre significative): 10.000 → 9.999
+  const prezzoProposto = mercato?.migliorVendita ? prezzoSotto(mercato.migliorVendita) : null
   const prezzoTesto =
     testoPrezzo ??
     (prezzoProposto !== null ? new Intl.NumberFormat(locale, { useGrouping: false, maximumFractionDigits: 2 }).format(prezzoProposto) : '')
@@ -70,10 +72,13 @@ export default function LiberaIsk({ typeId, luogo, pezzi, costo, nome, r, tasse,
   const pezziParte = Number(testoPezzi.trim().replace(/[.,\s]/g, ''))
   const pezziValidi = Number.isInteger(pezziParte) && pezziParte >= 1 && pezziParte < pezzi
   const prezzoNuovo = Number(prezzoTesto.replace(',', '.'))
-  const prezzoValido = prezzoTesto === '' || (Number.isFinite(prezzoNuovo) && prezzoNuovo > 0)
+  // Prima dei conti: il prezzo deve essere uno che il gioco accetta. Niente arrotondamenti nascosti
+  const prezzoValido = prezzoTesto === '' || (Number.isFinite(prezzoNuovo) && prezzoAccettato(prezzoNuovo))
+  const fuoriScatto = prezzoTesto !== '' && Number.isFinite(prezzoNuovo) && prezzoNuovo >= 0.01 && !prezzoAccettato(prezzoNuovo)
 
   const pareggio = prezzoDiPareggio(costo, pezzi, tasse.vendita)
-  const cal = leggiCalibrazioni().get(`${typeId}:${luogo}`)
+  // Qui si vende: conta solo quello che ho imparato dalle tue vendite, non dagli acquisti
+  const cal = leggiCalibrazioni().get(chiaveCalibrazione(typeId, luogo, false))
   const fattore = fattoreCalibrato(cal)
 
   const alternative: Alternativa[] | null = useMemo(() => {
@@ -176,6 +181,14 @@ export default function LiberaIsk({ typeId, luogo, pezzi, costo, nome, r, tasse,
             onChange={(e) => setTestoPrezzo(e.target.value)}
             aria-invalid={!prezzoValido || undefined}
           />
+          {fuoriScatto && (
+            <span className="piccolo negativo">
+              {t('Il gioco accetta al massimo 4 cifre significative: per esempio {giu} o {su}.', {
+                giu: formattaIsk(prezzoAlTick(prezzoNuovo, 'giu')),
+                su: formattaIsk(prezzoAlTick(prezzoNuovo, 'su')),
+              })}
+            </span>
+          )}
         </label>
         {pezzi > 1 && (
           <label>
@@ -275,6 +288,18 @@ export default function LiberaIsk({ typeId, luogo, pezzi, costo, nome, r, tasse,
         >
           {t('Apri nel gioco')}
         </button>
+        {prezzoValido && prezzoTesto !== '' && (
+          <button
+            onClick={() =>
+              navigator.clipboard
+                .writeText(testoPerIlGioco(prezzoNuovo))
+                .then(() => setMessaggio(t('Prezzo {p} copiato: incollalo nel gioco.', { p: testoPerIlGioco(prezzoNuovo) })))
+                .catch(() => setMessaggio(t('Non riesco a copiare: scrivi {p} nel gioco.', { p: testoPerIlGioco(prezzoNuovo) })))
+            }
+          >
+            {t('Copia il prezzo')}
+          </button>
+        )}
       </div>
       {messaggio && (
         <p className="piccolo" role="status">

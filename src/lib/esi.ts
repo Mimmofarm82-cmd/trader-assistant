@@ -51,6 +51,17 @@ export async function esiGet<T>(percorso: string, conLogin = false): Promise<T> 
   return r.json()
 }
 
+/** Una pagina di un elenco, con il numero di pagine e la «fotografia» (Last-Modified) da cui viene. */
+export async function esiPagina<T>(percorso: string, pagina: number, conLogin = false): Promise<{ dati: T[]; pagine: number; versione: string | null }> {
+  const sep = percorso.includes('?') ? '&' : '?'
+  const r = await fetch(`${BASE}${percorso}${sep}page=${pagina}`, { headers: await intestazioni(conLogin) })
+  await controlla(r, percorso)
+  const dati = await r.json()
+  if (!Array.isArray(dati)) throw new Error(t('Elenco ESI incompleto o non valido. Riprova tra qualche minuto.'))
+  if (pagina === 1) registraOrari(percorso, [r])
+  return { dati, pagine: Number(r.headers.get('X-Pages') ?? '1'), versione: r.headers.get('Last-Modified') }
+}
+
 /** Legge tutte le pagine di un elenco (intestazione X-Pages). */
 export async function esiGetTutte<T>(percorso: string, conLogin = false): Promise<T[]> {
   const sep = percorso.includes('?') ? '&' : '?'

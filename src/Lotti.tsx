@@ -5,15 +5,57 @@ import { formattaData, formattaIsk, formattaNumero, iconaOggetto } from './lib/e
 import { dataOra, nomiOggetti, scaricaCsv } from './lib/esporta'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { locale, t } from './lib/lingua'
-import { costruisciLotti, type Contabilita, type Lotto, type OrigineDichiarata, type OrigineLotto } from './lib/lotti'
+import { costruisciLotti, type Contabilita, type Lotto, type OrigineDichiarata, type OrigineLotto, type StatoTassa } from './lib/lotti'
 import { prezziFuzzwork } from './lib/magazzino'
 import { leggiOrigini, ORIGINI, salvaOrigine } from './lib/origini'
 import { calcolaLiquidazione, richiesteDaLotti, type RisultatoLiquidazione } from './lib/liquidazione'
-import { aggiornaStorico, type Transazione, type VoceRegistro } from './lib/profitti'
+import { aggiornaStorico, type StoricoLetto } from './lib/profitti'
+import { buchi } from './lib/letturaStorico'
 import { esiGet } from './lib/esi'
 import { tasseDelPersonaggio } from './lib/tasse'
 import LiberaIsk, { type OrdineMioBreve } from './LiberaIsk'
 import SimulaScenario from './SimulaScenario'
+
+export const nomeStatoTassa = (s: StatoTassa) =>
+  ({
+    confermata: '',
+    stimata: t('stimata'),
+    'non-assegnata': t('non assegnata'),
+    mancante: t('non trovata'),
+    'non-disponibile': t('registro non letto'),
+  })[s]
+
+/** Quanto è completo lo storico letto: buchi nei periodi e vendite senza tassa. */
+function AvvisoCopertura({ storico, conti }: { storico: StoricoLetto; conti: Contabilita }) {
+  const prima = conti.lotti.reduce<string | null>((m, l) => (m === null || l.data < m ? l.data : m), null)
+  // Fino all'ultima lettura: dopo non è stato letto niente, ma non manca niente di quello che mostro
+  const adesso = storico.copertura.ultimaLettura?.quando ?? new Date().toISOString()
+  const mancaR = prima ? buchi(storico.copertura.registro, prima, adesso) : []
+  const mancaT = prima ? buchi(storico.copertura.transazioni, prima, adesso) : []
+  const ultima = !storico.completo.transazioni || !storico.completo.registro
+  if (!ultima && conti.utileCompleto && !mancaR.length && !mancaT.length) return null
+  const periodo = (x: { da: string; a: string }) => `${formattaData(x.da)}–${formattaData(x.a)}`
+  return (
+    <div className="avviso-copertura pannello blocco" role="status">
+      <strong>{t('Conti incompleti')}</strong>
+      <ul className="piccolo">
+        {ultima && <li>{t('L’ultima lettura da CCP non è arrivata tutta (una pagina è mancata o i dati sono cambiati a metà): riprova fra qualche minuto.')}</li>}
+        {conti.venditeSenzaTassa > 0 && (
+          <li>
+            {t('{n} vendite senza la loro tassa di vendita: il loro risultato non comprende la tassa, quindi l’utile è più alto del vero. Non stimo la tassa con le tariffe di oggi, che possono essere diverse da quelle di allora.', { n: formattaNumero(conti.venditeSenzaTassa) })}
+          </li>
+        )}
+        {mancaR.length > 0 && (
+          <li>{t('Registro del portafoglio non letto per intero in questi periodi: {periodi}.', { periodi: mancaR.slice(0, 4).map(periodo).join(', ') })}</li>
+        )}
+        {mancaT.length > 0 && (
+          <li>{t('Compravendite non lette per intero in questi periodi: {periodi}.', { periodi: mancaT.slice(0, 4).map(periodo).join(', ') })}</li>
+        )}
+      </ul>
+      <p className="tenue piccolo">{t('CCP conserva circa 30 giorni: i periodi più vecchi si recuperano solo da un backup fatto allora.')}</p>
+    </div>
+  )
+}
 
 export const nomeOrigine = (o: OrigineLotto) =>
   ({
@@ -31,7 +73,7 @@ type Filtro = 'aperti' | 'tutti' | 'senza-costo'
 export default function Lotti({ characterId, attiva }: { characterId: number; attiva: boolean }) {
   const imp = useImpostazioni()
   const hub = HUB[imp.hubIndice] ?? HUB[0]
-  const [storico, setStorico] = useState<{ transazioni: Transazione[]; registro: VoceRegistro[] } | null>(null)
+  const [storico, setStorico] = useState<StoricoLetto | null>(null)
   const [nomi, setNomi] = useState<Map<number, string>>(new Map())
   const [offerte, setOfferte] = useState<Map<number, number> | null>(null)
   const [origini, setOrigini] = useState(leggiOrigini)
@@ -61,7 +103,7 @@ export default function Lotti({ characterId, attiva }: { characterId: number; at
   }, [attiva, carica])
 
   const conti: Contabilita | null = useMemo(
-    () => (storico ? costruisciLotti(storico.transazioni, storico.registro, origini) : null),
+    () => (storico ? costruisciLotti(storico.transazioni, storico.registro, origini, storico.copertura.registro) : null),
     [storico, origini],
   )
 
@@ -125,7 +167,7 @@ export default function Lotti({ characterId, attiva }: { characterId: number; at
       ]
       for (const v of l.vendite)
         righe.push([...base, dataOra(v.data), v.transazione, v.quantita, v.prezzo, v.incasso, v.costo, v.tassa,
-          v.tassaStimata ? t('stimata') : '', v.risultato])
+          nomeStatoTassa(v.statoTassa), v.risultato])
       if (l.quantitaResidua > 0)
         righe.push([...base, t('ancora da vendere'), null, l.quantitaResidua, null, null, l.costoResiduo, null, '', null])
     }
@@ -165,7 +207,9 @@ export default function Lotti({ characterId, attiva }: { characterId: number; at
         <>
           <div className="riepilogo">
             <div className="riquadro">
-              <div className="etichetta">{t('Utile realizzato')}</div>
+              <div className={`etichetta ${conti.utileCompleto ? '' : 'da-correggere'}`}>
+                {t('Utile realizzato')} {!conti.utileCompleto && <em>{t('incompleto')}</em>}
+              </div>
               <div className={`valore isk-piccolo ${segno(conti.utileRealizzato)}`}>{formattaIsk(conti.utileRealizzato)}</div>
             </div>
             <div className="riquadro">
@@ -179,6 +223,8 @@ export default function Lotti({ characterId, attiva }: { characterId: number; at
               </div>
             </div>
           </div>
+
+          <AvvisoCopertura storico={storico!} conti={conti} />
 
           <ul className="piccolo voci-conto">
             <li>
@@ -211,6 +257,8 @@ export default function Lotti({ characterId, attiva }: { characterId: number; at
                   isk: formattaIsk(conti.utileRealizzato - conti.commissioniNonAssegnate - conti.tasseNonAssegnate),
                 })}
               </strong>
+              {conti.venditeTassaNonTrovata > 0 &&
+                ' ' + t('Incompleto: mancano le tasse di {n} vendite, quindi è più alto del vero.', { n: formattaNumero(conti.venditeTassaNonTrovata) })}
             </li>
             {senzaCosto.map(([o, v]) => (
               <li key={o}>
@@ -369,10 +417,15 @@ function SchedaLotto({
                       <td>{formattaIsk(v.incasso)}</td>
                       <td>{v.costo === null ? '—' : formattaIsk(v.costo)}</td>
                       <td>
-                        {formattaIsk(v.tassa)}
-                        {v.tassaStimata && ' *'}
+                        {v.statoTassa === 'confermata' || v.statoTassa === 'stimata' ? formattaIsk(v.tassa) : '—'}
+                        {v.statoTassa !== 'confermata' && <span className="tenue piccolo"> ({nomeStatoTassa(v.statoTassa)})</span>}
                       </td>
-                      <td>{v.risultato === null ? '—' : formattaIsk(v.risultato)}</td>
+                      <td>
+                        {v.risultato === null ? '—' : formattaIsk(v.risultato)}
+                        {v.risultato !== null && v.statoTassa !== 'confermata' && v.statoTassa !== 'stimata' && (
+                          <span className="tenue piccolo"> ({t('senza tassa')})</span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

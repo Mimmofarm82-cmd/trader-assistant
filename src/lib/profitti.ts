@@ -1,7 +1,18 @@
 // Profitto vero, dalle transazioni e dal registro del portafoglio.
 // CCP conserva solo gli ultimi ~30 giorni: il programma le salva in questo browser,
 // così lo storico cresce a ogni visita.
-import { esiGet, esiPost } from './esi'
+import { STORICO } from '../config'
+import { esiGet, esiPagina, esiPost } from './esi'
+import {
+  COPERTURA_VUOTA,
+  coperturaValida,
+  perIdDecrescente,
+  registraLettura,
+  tutteLePagine,
+  buchi,
+  type CoperturaStorico,
+  type Intervallo,
+} from './letturaStorico'
 import { t } from './lingua'
 import { segnalaScrittura } from './spazio'
 
@@ -45,6 +56,8 @@ export interface Riepilogo {
   commissioni: number // broker fee
   profittoNetto: number
   daQuando: string | null // data della transazione più vecchia salvata
+  // Il periodo non è stato letto tutto da CCP (registro o transazioni): tasse o vendite possono mancare
+  incompleto: { ultimaLettura: boolean; buchiRegistro: Intervallo[]; buchiTransazioni: Intervallo[] }
 }
 
 const CHIAVE_T = 'ta.transazioni'
@@ -76,15 +89,59 @@ function unisci<T>(chiave: string, nuove: T[], id: (x: T) => number, data: (x: T
   return elenco
 }
 
-/** Scarica da CCP le transazioni e il registro, li unisce a quelli salvati e li restituisce. */
-export async function aggiornaStorico(characterId: number) {
+const CHIAVE_C = 'ta.copertura'
+
+/** I periodi in cui transazioni e registro sono stati letti per intero (salvati in questo browser). */
+export function coperturaSalvata(): CoperturaStorico {
+  try {
+    return coperturaValida(JSON.parse(localStorage.getItem(CHIAVE_C) ?? 'null')) ?? COPERTURA_VUOTA
+  } catch {
+    return COPERTURA_VUOTA
+  }
+}
+
+export interface StoricoLetto {
+  transazioni: Transazione[]
+  registro: VoceRegistro[]
+  copertura: CoperturaStorico
+  completo: { transazioni: boolean; registro: boolean } // quest'ultima lettura è arrivata tutta?
+}
+
+// Più pagine chiedono lo storico insieme: una lettura sola, riusata per un minuto
+let inCorso: { id: number; quando: number; promessa: Promise<StoricoLetto> } | null = null
+
+/** Scarica da CCP tutte le transazioni e tutto il registro, li unisce a quelli salvati e li restituisce. */
+export function aggiornaStorico(characterId: number): Promise<StoricoLetto> {
+  if (inCorso && inCorso.id === characterId && Date.now() - inCorso.quando < 60_000) return inCorso.promessa
+  const promessa = leggiStorico(characterId)
+  inCorso = { id: characterId, quando: Date.now(), promessa }
+  promessa.catch(() => {
+    if (inCorso?.promessa === promessa) inCorso = null
+  })
+  return promessa
+}
+
+async function leggiStorico(characterId: number): Promise<StoricoLetto> {
+  const base = `/characters/${characterId}/wallet`
   const [t, r] = await Promise.all([
-    esiGet<Transazione[]>(`/characters/${characterId}/wallet/transactions`, true),
-    esiGet<VoceRegistro[]>(`/characters/${characterId}/wallet/journal`, true),
+    perIdDecrescente<Transazione>(
+      (fromId) => esiGet<Transazione[]>(`${base}/transactions${fromId === undefined ? '' : `?from_id=${fromId}`}`, true),
+      (x) => x.transaction_id,
+    ),
+    tutteLePagine<VoceRegistro>((p) => esiPagina<VoceRegistro>(`${base}/journal`, p, true), (x) => x.id),
   ])
+  const completo = { transazioni: t.completa, registro: r.completa }
+  const copertura = registraLettura(coperturaSalvata(), new Date(), STORICO.giorniConservatiDaCcp, completo)
+  try {
+    localStorage.setItem(CHIAVE_C, JSON.stringify(copertura))
+  } catch (e) {
+    segnalaScrittura(CHIAVE_C, e)
+  }
   return {
-    transazioni: unisci(CHIAVE_T, t, (x) => x.transaction_id, (x) => x.date),
-    registro: unisci(CHIAVE_R, r, (x) => x.id, (x) => x.date),
+    transazioni: unisci(CHIAVE_T, t.voci, (x) => x.transaction_id, (x) => x.date),
+    registro: unisci(CHIAVE_R, r.voci, (x) => x.id, (x) => x.date),
+    copertura,
+    completo,
   }
 }
 
@@ -103,7 +160,7 @@ export function costiMedi(transazioni: Transazione[]): Map<number, number> {
 }
 
 export async function calcolaProfitti(characterId: number, giorni: number | null): Promise<Riepilogo> {
-  const { transazioni, registro } = await aggiornaStorico(characterId)
+  const { transazioni, registro, copertura, completo } = await aggiornaStorico(characterId)
 
   const limite = giorni === null ? '' : new Date(Date.now() - giorni * 86_400_000).toISOString()
 
@@ -143,7 +200,7 @@ export async function calcolaProfitti(characterId: number, giorni: number | null
 
   const nelPeriodo = registro.filter((v) => v.date >= limite)
   const somma = (tipo: string) =>
-    -nelPeriodo.filter((v) => v.ref_type === tipo).reduce((s, v) => s + (v.amount ?? 0), 0)
+    0 - nelPeriodo.filter((v) => v.ref_type === tipo).reduce((s, v) => s + (v.amount ?? 0), 0) // 0 − 0 = 0, non «−0»
   const tasse = somma('transaction_tax')
   const commissioni = somma('brokers_fee')
   const profittoLordo = righe.reduce((s, r) => s + (r.profitto ?? 0), 0)
@@ -157,5 +214,15 @@ export async function calcolaProfitti(characterId: number, giorni: number | null
     commissioni,
     profittoNetto: profittoLordo - tasse - commissioni,
     daQuando: transazioni.length ? transazioni[transazioni.length - 1].date : null,
+    incompleto: (() => {
+      // Dal primo giorno del periodo (o dalla transazione più vecchia salvata) all'ultima lettura
+      const a = copertura.ultimaLettura?.quando ?? new Date().toISOString()
+      const da = limite || (transazioni.length ? transazioni[transazioni.length - 1].date : a)
+      return {
+        ultimaLettura: !completo.transazioni || !completo.registro,
+        buchiRegistro: buchi(copertura.registro, da, a),
+        buchiTransazioni: buchi(copertura.transazioni, da, a),
+      }
+    })(),
   }
 }

@@ -1,10 +1,18 @@
 // Memoria delle osservazioni degli ordini (per personaggio, solo in questo browser) e
-// calibrazioni per oggetto e stazione. I calcoli sono in apprendimento.ts.
+// calibrazioni per oggetto, stazione e lato (acquisto o vendita). I calcoli sono in apprendimento.ts.
 import { APPRENDIMENTO, SCENARI_TRADING, SCENARIO_RIFERIMENTO } from '../config'
-import { calibra, registraOsservazioni, type Calibrazione, type ChiusoEsi, type Osservazione } from './apprendimento'
+import {
+  calibra,
+  chiaveCalibrazione,
+  migraOsservazione,
+  registraOsservazioni,
+  type Calibrazione,
+  type ChiusoEsi,
+  type Osservazione,
+} from './apprendimento'
 import { esiGetTutte } from './esi'
 import type { OrdineAnalizzato } from './mercato'
-import { transazioniSalvate } from './profitti'
+import { coperturaSalvata, transazioniSalvate } from './profitti'
 import { segnalaScrittura } from './spazio'
 
 export const CHIAVE_OSSERVAZIONI = 'ta.osservazioni'
@@ -12,7 +20,9 @@ export const CHIAVE_OSSERVAZIONI = 'ta.osservazioni'
 export function leggiOsservazioni(): Record<string, Osservazione> {
   try {
     const v = JSON.parse(localStorage.getItem(CHIAVE_OSSERVAZIONI) ?? '{}')
-    return v && typeof v === 'object' && !Array.isArray(v) ? v : {}
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {}
+    // Dati delle versioni precedenti (anche da una copia di sicurezza): un «completato» senza prova torna incerto
+    return Object.fromEntries(Object.entries(v as Record<string, Osservazione>).map(([k, o]) => [k, migraOsservazione(o)]))
   } catch {
     return {}
   }
@@ -46,6 +56,7 @@ export async function aggiornaOsservazioni(characterId: number, ordini: OrdineAn
     transazioniSalvate(),
     Date.now(),
     APPRENDIMENTO,
+    coperturaSalvata().transazioni,
   )
   try {
     localStorage.setItem(CHIAVE_OSSERVAZIONI, JSON.stringify(dopo))
@@ -58,8 +69,8 @@ export async function aggiornaOsservazioni(characterId: number, ordini: OrdineAn
 export const quotaIpotesi = () =>
   SCENARI_TRADING[SCENARIO_RIFERIMENTO].quotaStazione * SCENARI_TRADING[SCENARIO_RIFERIMENTO].quotaPersonale
 
-/** Calibrazioni per «oggetto:stazione». */
+/** Calibrazioni per «oggetto:stazione:lato» (vedi chiaveCalibrazione). */
 export function leggiCalibrazioni(): Map<string, Calibrazione> {
   const c = calibra(Object.values(leggiOsservazioni()), quotaIpotesi(), Date.now(), APPRENDIMENTO)
-  return new Map(c.map((x) => [`${x.typeId}:${x.luogoId}`, x]))
+  return new Map(c.map((x) => [chiaveCalibrazione(x.typeId, x.luogoId, x.acquisto), x]))
 }

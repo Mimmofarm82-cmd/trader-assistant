@@ -51,6 +51,13 @@ export function dividi(occasioni: { o: Occasione; p: Punteggio }[], capitale: nu
   const piano = ottimizzaPortafoglio(candidati.map(({ o, p }) => ({ typeId: o.typeId,
     gruppo: o.categoriaTrading ?? 'unknown', quantitaMassima: o.pezziAlGiorno,
     valuta: (q: number) => valuta(o, p, q),
+    costo: (q: number) => {
+      try {
+        return costo(o, q).capitaleNecessario
+      } catch {
+        return null
+      }
+    },
   })), capitale, esposizioni, ordiniLiberi, CAPITALE_TRADING, massimoOggetti, undefined, avanza)
   const parti: Parte[] = piano.scelte.flatMap((x) => {
     const trovato = candidati.find(({ o }) => o.typeId === x.typeId)

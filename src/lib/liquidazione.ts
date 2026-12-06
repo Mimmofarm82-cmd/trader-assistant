@@ -1,5 +1,6 @@
 // Valore di liquidazione della merce rimasta: legge da CCP i compratori della regione di ogni
-// stazione e usa liquida() (src/lib/capitale.ts). Solo lettura: non vende niente.
+// stazione e usa liquida() (src/lib/capitale.ts). Ogni regione resta separata: un compratore di
+// The Forge non compra la merce che sta ad Amarr. Solo lettura: non vende niente.
 import { liquida, type Liquidazione, type OrdineBook, type Richiesta } from './capitale'
 import { esiGet, esiGetTutte } from './esi'
 import { salti } from './impostazioni'
@@ -83,7 +84,9 @@ export async function calcolaLiquidazione(
   await inParallelo(coppie, 4, async (k) => {
     const [regione, typeId] = k.split(':').map(Number)
     try {
-      book.push(...(await esiGetTutte<OrdineBook>(`/markets/${regione}/orders/?order_type=buy&type_id=${typeId}`)))
+      // Ogni ordine ricorda la regione da cui viene: liquida() non lo usa per merce di un'altra regione
+      const ordini = await esiGetTutte<OrdineBook>(`/markets/${regione}/orders/?order_type=buy&type_id=${typeId}`)
+      book.push(...ordini.map((o) => ({ ...o, regione })))
     } catch {
       nonCalcolati.add(typeId)
     }
@@ -105,7 +108,9 @@ export async function calcolaLiquidazione(
   })
 
   const valide = (rr: { typeId: number; luogo: number; pezzi: number }[]): Richiesta[] =>
-    rr.filter((r) => info.has(r.luogo) && !nonCalcolati.has(r.typeId)).map((r) => ({ ...r, sistema: info.get(r.luogo)!.sistema }))
+    rr
+      .filter((r) => info.has(r.luogo) && !nonCalcolati.has(r.typeId))
+      .map((r) => ({ ...r, sistema: info.get(r.luogo)!.sistema, regione: info.get(r.luogo)!.regione }))
   const conto = (rr: { typeId: number; luogo: number; pezzi: number }[]) =>
     liquida(valide(rr), book, tassaVendita, propri, (da, a) => distanze.get(`${da}:${a}`))
   return {

@@ -90,12 +90,14 @@ export interface OrdineBook {
   min_volume?: number
   is_buy_order: boolean
   range?: string
+  regione?: number // regione da cui è stato letto il book (la mette chi lo carica)
 }
 
 export interface Richiesta {
   typeId: number
   luogo: number // stazione dove si trova la merce
   sistema: number
+  regione?: number // regione della stazione: un compratore di un'altra regione non riceve la merce
   pezzi: number
 }
 
@@ -123,10 +125,19 @@ const eStruttura = (id: number) => id >= 1_000_000_000_000
 
 /**
  * Un ordine di acquisto riceve la merce venduta in `luogo`? Stessa stazione sempre; altrimenti
- * dipende dal raggio. `salti` = distanza in salti fra i sistemi, se nota.
+ * prima la regione (un ordine non supera mai il confine della sua regione, nemmeno con raggio
+ * «region» o in salti), poi il raggio. `salti` = distanza in salti fra i sistemi, se nota.
+ * Se la regione della merce è nota, un compratore di regione ignota non viene contato.
  */
-export function compratoreRaggiungibile(o: OrdineBook, luogo: number, sistema: number, salti: (da: number) => number | undefined): boolean {
+export function compratoreRaggiungibile(
+  o: OrdineBook,
+  luogo: number,
+  sistema: number,
+  salti: (da: number) => number | undefined,
+  regione?: number,
+): boolean {
   if (o.location_id === luogo) return true
+  if (regione !== undefined && o.regione !== regione) return false
   const r = o.range ?? 'station'
   if (r === 'region') return true
   if (r === 'station' || o.system_id === undefined) return false
@@ -152,7 +163,7 @@ export function liquida(
   return richieste.map((r) => {
     const compratori = book
       .filter((o) => o.is_buy_order && o.type_id === r.typeId && !propri.has(o.order_id) && o.price > 0 && o.volume_remain > 0)
-      .filter((o) => compratoreRaggiungibile(o, r.luogo, r.sistema, (da) => salti(da, r.sistema)))
+      .filter((o) => compratoreRaggiungibile(o, r.luogo, r.sistema, (da) => salti(da, r.sistema), r.regione))
       .sort((a, b) => b.price - a.price || a.order_id - b.order_id)
     let resto = r.pezzi
     let lordo = 0

@@ -21,6 +21,7 @@ const nomeChiave = (k: string) =>
   ({
     'ta.transazioni': t('Compravendite'),
     'ta.registro': t('Registro del portafoglio'),
+    'ta.copertura': t('Periodi letti per intero'),
     'ta.previsioni': t('Previsioni'),
     'ta.patrimonio': t('Storico del patrimonio'),
     'ta.traguardi': t('Traguardi'),

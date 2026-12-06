@@ -12,11 +12,15 @@ const PERIODI: { etichetta: string; giorni: number | null }[] = [
   { etichetta: t('Tutto'), giorni: null },
 ]
 
+const eIncompleto = (d: Riepilogo) =>
+  d.incompleto.ultimaLettura || d.incompleto.buchiRegistro.length > 0 || d.incompleto.buchiTransazioni.length > 0
+
 export default function Profitti({ characterId, attiva }: { characterId: number; attiva: boolean }) {
   const [periodo, setPeriodo] = useState(1)
   const [dati, setDati] = useState<Riepilogo | null>(null)
   const [errore, setErrore] = useState<string | null>(null)
   const [caricamento, setCaricamento] = useState(false)
+  const incompleto = dati !== null && eIncompleto(dati)
 
   const carica = useCallback(async () => {
     setCaricamento(true)
@@ -70,7 +74,9 @@ export default function Profitti({ characterId, attiva }: { characterId: number;
         <>
           <div className="riepilogo">
             <div className="riquadro">
-              <div className="etichetta">{t('Profitto netto')}</div>
+              <div className={`etichetta ${incompleto ? 'da-correggere' : ''}`}>
+                {t('Profitto netto')} {incompleto && <em>{t('incompleto')}</em>}
+              </div>
               <div className={`valore isk-piccolo ${segno(dati.profittoNetto)}`}>
                 {formattaIsk(dati.profittoNetto)}
               </div>
@@ -95,6 +101,31 @@ export default function Profitti({ characterId, attiva }: { characterId: number;
             )}
             {dati.daQuando && ' ' + t('Storico salvato dal {data}.', { data: formattaData(dati.daQuando) })}
           </p>
+          {incompleto && (
+            <div className="avviso-copertura pannello blocco" role="status">
+              <strong>{t('Conti incompleti')}</strong>
+              <ul className="piccolo">
+                {dati.incompleto.ultimaLettura && (
+                  <li>{t('L’ultima lettura da CCP non è arrivata tutta (una pagina è mancata o i dati sono cambiati a metà): riprova fra qualche minuto.')}</li>
+                )}
+                {dati.incompleto.buchiRegistro.length > 0 && (
+                  <li>
+                    {t('Registro del portafoglio non letto per intero in questi periodi: {periodi}.', {
+                      periodi: dati.incompleto.buchiRegistro.slice(0, 4).map((x) => `${formattaData(x.da)}–${formattaData(x.a)}`).join(', '),
+                    })}
+                  </li>
+                )}
+                {dati.incompleto.buchiTransazioni.length > 0 && (
+                  <li>
+                    {t('Compravendite non lette per intero in questi periodi: {periodi}.', {
+                      periodi: dati.incompleto.buchiTransazioni.slice(0, 4).map((x) => `${formattaData(x.da)}–${formattaData(x.a)}`).join(', '),
+                    })}
+                  </li>
+                )}
+              </ul>
+              <p className="tenue piccolo">{t('In quei periodi tasse e commissioni possono mancare: il profitto netto può essere più alto del vero.')}</p>
+            </div>
+          )}
 
           <p className="tenue piccolo">
             {t(

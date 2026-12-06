@@ -21,7 +21,7 @@ import {
 import { calcolaPunteggio, type Fattore, type Misure } from './punteggio'
 import type { Tasse } from './tasse'
 import { salti } from './impostazioni'
-import { fattoreCalibrato } from './apprendimento'
+import { chiaveCalibrazione, fattoriCalibrati } from './apprendimento'
 import { leggiCalibrazioni } from './osservazioni'
 
 export interface Occasione {
@@ -55,7 +55,8 @@ export interface Occasione {
   tariffeTrading?: TariffeTrading
   categoriaTrading?: string
   // Tarata sui tuoi ordini veri in questa stazione (fattore sulla quota personale), se i dati bastano
-  calibrazione?: { fattore: number; affidabilita: 'media' | 'alta'; ordini: number; giorni: number }
+  // Correzioni dai tuoi riempimenti, una per lato che ha dati sufficienti
+  calibrazione?: { acquisto: boolean; fattore: number; affidabilita: 'media' | 'alta'; ordini: number; giorni: number }[]
 }
 
 /** Da dove vengono i prezzi di compra e vendi */
@@ -260,7 +261,7 @@ export async function cercaOccasioni(
             ? null
             : valutaTrading(
                 { acquisto: k.acquisto, vendita: k.vendita, budget, tasse, storia: giorni, prezziConfermati: true, oraPrezzi: Date.now() },
-                parametriScenario('ottimistico', fattoreCalibrato(calibrazioni.get(`${k.typeId}:${hub.stazione}`))), // il più largo: gli altri scenari scartano solo di più
+                parametriScenario('ottimistico', fattoriCalibrati(calibrazioni, k.typeId, hub.stazione)), // il più largo: gli altri scenari scartano solo di più
               )
           if (!pre || pre.ammissibile) risultati.push({
             merceInVendita: k.merceInVendita,
@@ -403,13 +404,18 @@ export async function cercaOccasioni(
         o.storia = normalizzaStoria(o.storia, Date.now())
         const scenari: Partial<Record<ScenarioTrading, ValutazioneTrading>> = {}
         // I tuoi riempimenti veri in questa stazione correggono la quota personale (solo con dati sufficienti)
-        const cal = calibrazioni.get(`${o.typeId}:${hub.stazione}`)
-        const fattore = fattoreCalibrato(cal)
-        if (cal && cal.affidabilita !== 'bassa')
-          o.calibrazione = { fattore, affidabilita: cal.affidabilita, ordini: cal.ordini, giorni: cal.giorni }
+        // Acquisti e vendite separati: ogni lato usa solo i suoi dati, con la sua affidabilità
+        const fattori = fattoriCalibrati(calibrazioni, o.typeId, hub.stazione)
+        const lati = ([true, false] as const).flatMap((acq) => {
+          const cal = calibrazioni.get(chiaveCalibrazione(o.typeId, hub.stazione, acq))
+          return cal && cal.affidabilita !== 'bassa'
+            ? [{ acquisto: acq, fattore: cal.fattore, affidabilita: cal.affidabilita, ordini: cal.ordini, giorni: cal.giorni }]
+            : []
+        })
+        if (lati.length) o.calibrazione = lati
         for (const nome of Object.keys(SCENARI_TRADING) as ScenarioTrading[])
           scenari[nome] = valutaTrading({ acquisto, vendita, budget, tasse, storia: o.storia,
-            prezziConfermati: true, oraPrezzi: o.prezzi.ora }, parametriScenario(nome, fattore))
+            prezziConfermati: true, oraPrezzi: o.prezzi.ora }, parametriScenario(nome, fattori))
         o.scenari = scenari
         o.tariffeTrading = { broker: tasse.broker, vendita: tasse.vendita }
         o.categoriaTrading = await categoriaDi(o.typeId).catch(() => null) ?? 'unknown'
@@ -567,10 +573,11 @@ export async function prodottoNormale(typeId: number): Promise<boolean> {
 }
 
 /** Parametri del motore per uno scenario dei volumi (tutti provvisori). */
-export const parametriScenario = (nome: ScenarioTrading, fattorePersonale = 1) => ({
+export const parametriScenario = (nome: ScenarioTrading, fattori = { acquisto: 1, vendita: 1 }) => ({
   ...LOGICA_TRADING,
   ...SCENARI_TRADING[nome],
-  quotaPersonale: Math.min(1, SCENARI_TRADING[nome].quotaPersonale * fattorePersonale),
+  quotaPersonaleAcquisto: Math.min(1, SCENARI_TRADING[nome].quotaPersonale * fattori.acquisto),
+  quotaPersonaleVendita: Math.min(1, SCENARI_TRADING[nome].quotaPersonale * fattori.vendita),
 })
 
 /**

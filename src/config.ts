@@ -150,6 +150,9 @@ export const APPRENDIMENTO = {
   fattoreMassimo: 2.5,
   giorniMassimiPerOrdine: 90, // un ordine dura al massimo 90 giorni
   attesaStoricoMs: 2 * 3_600_000, // CCP aggiorna lo storico degli ordini ogni ora
+  // Lo storico degli ordini chiusi di CCP arriva a 90 giorni: un ordine più vecchio che manca
+  // dallo storico non dimostra niente (resta «non verificabile»)
+  giorniStoricoOrdini: 90,
   // Affidabilità: criteri espliciti, non percentuali
   media: { ordini: 3, giorni: 5 },
   alta: { ordini: 5, giorni: 14 },
@@ -431,4 +434,11 @@ export const OMEGA = {
     { mesi: 6, plex: 2100 },
     { mesi: 12, plex: 3600 },
   ],
+}
+
+// Storico del portafoglio. Il registro (journal) di CCP va indietro di 30 giorni (lo dice la specifica
+// ESI); per le transazioni la specifica non lo dice: uso gli stessi 30 giorni, PROVVISORIO, da verificare.
+// Una lettura completa copre questi giorni fino ad adesso; prima di allora i dati possono mancare.
+export const STORICO = {
+  giorniConservatiDaCcp: 30,
 }

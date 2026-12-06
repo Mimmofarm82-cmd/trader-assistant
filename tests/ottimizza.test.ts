@@ -56,3 +56,63 @@ test('ottimizzatore: ricerca interrotta dice «miglior piano trovato», categori
   }
   for (const v of perGruppo.values()) assert.ok(v <= 300_000 + 1e-9)
 })
+
+// Commissione minima: sotto una certa quantità il giro non conviene (valuta = null), sopra sì
+const soglia = (typeId: number, prezzo: number, perPezzo: number, max: number, minimo: number, gruppo = 'A'): CandidatoPortafoglio => ({
+  typeId, gruppo, quantitaMassima: max,
+  valuta: (q) => (q < minimo || q > max ? null : { capitale: q * prezzo, profitto: q * perPezzo }),
+  costo: (q) => q * prezzo,
+})
+
+test('ottimizzatore: «non conviene» non vuol dire «costa troppo» (1–7 no, 8–10 sì → 10 pezzi)', () => {
+  const larghi = { riserva: 0, quotaOggetto: 1, quotaGruppo: 1, quotaTotale: 1, slotPerOggetto: 2 }
+  const r = ottimizzaPortafoglio([soglia(1, 10, 2, 10, 8)], 1000, [], 10, larghi)
+  assert.equal(r.scelte.length, 1)
+  assert.equal(r.scelte[0].quantita, 10)
+  assert.equal(r.profitto, 20)
+})
+
+test('ottimizzatore: lotto minimo trovato anche con molte unità; vincoli sempre rispettati', () => {
+  const r = ottimizzaPortafoglio([soglia(1, 10, 2, 5000, 3777)], 100_000, [], 10, limiti)
+  assert.equal(r.scelte.length, 1)
+  assert.ok(r.scelte[0].quantita >= 3777)
+  assert.ok(r.investito <= 80_000 + 1e-9) // riserva
+  assert.ok(r.scelte[0].capitale <= 50_000 + 1e-9) // quota per oggetto (50% di 100.000)
+  // Se il lotto minimo non entra nella quota, nessuna proposta
+  const no = ottimizzaPortafoglio([soglia(1, 10, 2, 9000, 6000)], 100_000, [], 10, limiti)
+  assert.equal(no.scelte.length, 0)
+})
+
+test('ottimizzatore: sui casi piccoli uguale alla ricerca esaustiva su tutte le quantità intere', () => {
+  let seme = 7
+  const caso = () => ((seme = (seme * 48271) % 2147483647) / 2147483647)
+  for (let prova = 0; prova < 40; prova++) {
+    const n = 2 + Math.floor(caso() * 2)
+    const c = Array.from({ length: n }, (_, i) => {
+      const max = 1 + Math.floor(caso() * 12)
+      const minimo = 1 + Math.floor(caso() * max)
+      return soglia(i + 1, 50 + Math.floor(caso() * 200), 1 + Math.floor(caso() * 20), max, minimo, caso() < 0.5 ? 'A' : 'B')
+    })
+    const cash = 500 + Math.floor(caso() * 4000)
+    const lim = { riserva: 0.2, quotaOggetto: 0.6, quotaGruppo: 0.8, quotaTotale: 1, slotPerOggetto: 2 }
+    const r = ottimizzaPortafoglio(c, cash, [], 10, lim)
+    // esaustiva con gli stessi vincoli
+    const disponibile = cash * 0.8
+    let best = 0
+    const rec = (i: number, cap: number, prof: number, gruppi: Record<string, number>) => {
+      best = Math.max(best, prof)
+      if (i >= c.length) return
+      rec(i + 1, cap, prof, gruppi)
+      for (let q = 1; q <= c[i].quantitaMassima; q++) {
+        const v = c[i].valuta(q)
+        if (!v || v.profitto <= 0) continue
+        const g = (gruppi[c[i].gruppo] ?? 0) + v.capitale
+        if (cap + v.capitale > disponibile || v.capitale > cash * 0.6 || g > cash * 0.8) continue
+        rec(i + 1, cap + v.capitale, prof + v.profitto, { ...gruppi, [c[i].gruppo]: g })
+      }
+    }
+    rec(0, 0, 0, {})
+    assert.ok(r.esatto)
+    assert.ok(Math.abs(r.profitto - best) < 1e-6, `prova ${prova}: ${r.profitto} contro ${best}`)
+  }
+})
