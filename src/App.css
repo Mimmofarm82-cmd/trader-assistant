@@ -3520,3 +3520,61 @@ button.pericolo {
   min-height: 44px;
   justify-self: start;
 }
+
+/* ---------- Inizio: profitto, da vendere, da acquistare sotto il saldo ---------- */
+.riassunto-portafoglio {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.riassunto-voce {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  background: var(--sfondo, transparent);
+  border: 1px solid var(--bordo);
+  border-top: 4px solid #e0b84f;
+  border-radius: 10px;
+  padding: 12px 14px;
+  text-align: left;
+  font-weight: 400;
+  height: auto;
+}
+
+.riassunto-voce.lato-vendita {
+  border-top-color: #4caf7d;
+}
+
+.riassunto-voce.lato-acquisto {
+  border-top-color: #4fa3e0;
+}
+
+.riassunto-valore {
+  font-size: 1.4rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.riassunto-valore.isk-colore {
+  color: var(--isk);
+}
+
+.riassunto-periodi {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.riassunto-periodi button {
+  min-height: 44px;
+  padding: 0 10px;
+  font-size: 0.85rem;
+}
+
+.riassunto-periodi button.attiva {
+  border-color: var(--accento);
+  color: var(--accento);
+}

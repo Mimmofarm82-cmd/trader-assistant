@@ -76,6 +76,8 @@ function leggi<T>(chiave: string): T[] {
 
 /** Le transazioni salvate in questo browser, senza chiedere niente a CCP. */
 export const transazioniSalvate = () => leggi<Transazione>(CHIAVE_T)
+/** Il registro del portafoglio salvato (tasse, commissioni…), senza chiedere niente a CCP. */
+export const registroSalvato = () => leggi<VoceRegistro>(CHIAVE_R)
 
 function unisci<T>(chiave: string, nuove: T[], id: (x: T) => number, data: (x: T) => string): T[] {
   const tutte = new Map<number, T>()

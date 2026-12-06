@@ -301,6 +301,13 @@ export const INGLESE: Record<string, string> = {
   'Prova il suono dell’acquisto': 'Test the purchase sound',
   'Suono per gli altri avvisi (ordini superati, lavori finiti, occasioni…)': 'Sound for other alerts (outbid orders, finished jobs, opportunities…)',
   'Il programma controlla i tuoi ordini ogni 5 minuti e CCP aggiorna i dati con qualche minuto di ritardo: il suono arriva qualche minuto dopo la vendita o l’acquisto nel gioco. Se il computer è senza audio o il volume del browser è a zero non lo senti.': 'The app checks your orders every 5 minutes and CCP updates its data a few minutes late: the sound comes a few minutes after the sale or purchase in game. If the computer is muted or the browser volume is zero you won’t hear it.',
+  'Nessuna vendita nel periodo': 'No sales in this period',
+  '{n} senza prezzo d’acquisto, non contate': '{n} without a purchase price, not counted',
+  Dettagli: 'Details',
+  'Da acquistare': 'To buy',
+  'Nessun ordine d’acquisto aperto': 'No open buy orders',
+  'Nessun ordine di vendita aperto': 'No open sell orders',
+  '{pezzi} pezzi in {ordini}': '{pezzi} units in {ordini}',
   'Prova il suono': 'Test the sound',
   'Il browser non ha dato il permesso per le notifiche.': 'The browser did not allow notifications.',
 

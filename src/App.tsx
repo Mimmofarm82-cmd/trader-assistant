@@ -29,6 +29,7 @@ import GiroGuidato from './GiroGuidato'
 import Automazioni from './Automazioni'
 import BarraOrdini from './BarraOrdini'
 import PopupOrdini from './PopupOrdini'
+import RiassuntoPortafoglio from './RiassuntoPortafoglio'
 import CampanellaNotifiche from './CampanellaNotifiche'
 import { useCoseDaFare } from './lib/daFare'
 import { AIUTO } from './lib/aiuto'
@@ -336,6 +337,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
                 )}
               </div>
             </div>
+            <RiassuntoPortafoglio characterId={id} />
             {errore && (
               <div className="errore" role="alert">
                 {errore}
