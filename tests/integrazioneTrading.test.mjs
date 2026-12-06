@@ -119,15 +119,15 @@ test('scheda React: distingue volume regionale, quantità per giro e ipotesi', a
   assert.ok(markup.includes('Quantità per giro'))
   assert.ok(markup.includes('Scenario provvisorio'))
   assert.ok(markup.includes('Ribasso di prova'))
-  assert.equal(LOGICA_TRADING.quotaStazione, .25)
+  assert.equal(LOGICA_TRADING.quotaStazione, .5)
 })
 
 // ---------- scenari dei volumi (tutti provvisori) ----------
 test('ogni occasione usa un riferimento unico e bande di sensibilità esplicite', () => {
   const d=risultato.motore,l=d.lotto
   assert.equal(d.versione,2)
-  assert.equal(d.input.parametri.quotaStazione,.25)
-  assert.equal(d.input.parametri.quotaPersonale,.05)
+  assert.equal(d.input.parametri.quotaStazione,.5)
+  assert.equal(d.input.parametri.quotaPersonale,.2)
   assert.equal(d.fiducia,'bassa')
   assert.ok(l.alGiorno.prudente<=l.alGiorno.riferimento)
   assert.ok(l.alGiorno.riferimento<=l.alGiorno.favorevole)

@@ -11,7 +11,9 @@ export const MOTORE_OCCASIONI = {
     aggressivo: { margine: 0.03, ribasso: 0.03, giorniLenti: 15, quotaOggetto: 0.25, quotaGruppo: 0.5 },
   },
   // fattori del flusso: [lento, rapido] secondo la fiducia nei tuoi riempimenti
-  bande: { bassa: [0.25, 2], media: [0.5, 1.6], alta: [0.7, 1.3] } as Record<'bassa' | 'media' | 'alta', [number, number]>,
+  // 06/12/2026: «bassa» da 0,25 a 0,5. Senza tuoi riempimenti lo scenario lento divideva per 4 un
+  // flusso già prudente; resta il più cauto dei tre e la fiducia sale da sola con i tuoi dati.
+  bande: { bassa: [0.5, 2], media: [0.6, 1.6], alta: [0.75, 1.3] } as Record<'bassa' | 'media' | 'alta', [number, number]>,
   quotaLiquida: 0.2, // parte del capitale che il piano lascia sempre libera (oltre al fondo nave)
   passiPiano: 100_000, // limite di calcolo della ricerca del piano
 }

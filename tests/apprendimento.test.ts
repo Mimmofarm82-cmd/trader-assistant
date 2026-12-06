@@ -129,7 +129,7 @@ const oss = (id: number, giorni: number, venduti: number, stato: Osservazione['s
   inizio: T0, ultimaVista: T0 + giorni * G, fine: stato === 'aperto' ? undefined : T0 + giorni * G,
   modifiche: 0, scambiGiorno: 5000, stato, conferma: stato === 'completato' ? 'storico' : undefined,
 })
-const ipotesi = 0.0125 // prudente: 25% × 5%
+const ipotesi = 0.0125 // ipotesi di prova (la vecchia prudente: 25% × 5%)
 
 test('pochi dati: niente correzione (affidabilità bassa, fattore 1)', () => {
   const [c] = calibra([oss(1, 1, 1000)], ipotesi, T0 + 10 * G, P) // riempito in un giorno: quota osservata alta

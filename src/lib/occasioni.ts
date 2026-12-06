@@ -161,10 +161,18 @@ export async function cercaOccasioni(
     const margine=(vendita*(1-tasse.vendita-tasse.broker)-acquisto*(1+tasse.broker))/(acquisto*(1+tasse.broker))
     // Prefiltro largo: soltanto prezzi incrociati e un margine già negativo. Il book decide dopo.
     if(!filtri.tipi&&(vendita<=acquisto||margine<=0||acquisto>budget)){scarta('prefiltro');return []}
-    return [{typeId,acquisto,vendita,margine,liquidita:Math.max(0,Number(p.sell.volume)||0)}]
+    const liquidita=Math.max(0,Number(p.sell.volume)||0)
+    // ISK che il book può far girare: margine × prezzo × i pezzi presenti su entrambi i lati.
+    // Senza questa graduatoria i candidati sono quasi solo oggetti da pochi ISK.
+    const isk=Math.min(margine,RICERCA.margineMassimo)*acquisto*Math.min(liquidita,Math.max(0,Number(p.buy?.volume)||0))
+    return [{typeId,acquisto,vendita,margine,liquidita,isk}]
   })
-  // Unione di graduatorie: rendimento, prezzo contenuto e presenza nel book. Non solo il profitto teorico.
+  // Unione di graduatorie: ISK che possono girare (due posti per giro), rendimento, prezzo contenuto
+  // e presenza nel book. Non solo il profitto teorico.
+  const perIsk=[...preliminari].sort((a,b)=>b.isk-a.isk||a.typeId-b.typeId)
   const liste=[
+    perIsk.filter((_,i)=>i%2===0),
+    perIsk.filter((_,i)=>i%2===1),
     [...preliminari].sort((a,b)=>b.margine-a.margine||a.typeId-b.typeId),
     [...preliminari].sort((a,b)=>a.acquisto-b.acquisto||a.typeId-b.typeId),
     [...preliminari].sort((a,b)=>b.liquidita-a.liquidita||a.typeId-b.typeId),

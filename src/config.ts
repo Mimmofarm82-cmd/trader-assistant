@@ -111,8 +111,9 @@ export const RICERCA = {
 // ESI pubblica volumi regionali: quotaStazione e quotaFlussoAcquisto sono ipotesi
 // esplicite da calibrare sui riempimenti del giocatore, non probabilità misurate.
 export const LOGICA_TRADING = {
-  quotaStazione: 0.25,
-  quotaPersonale: 0.05,
+  // Come lo scenario prudente qui sotto (06/12/2026: alzati da 25% e 5%, davano lotti da pochi ISK)
+  quotaStazione: 0.5,
+  quotaPersonale: 0.2,
   quotaFlussoAcquisto: 0.5,
   giorniAcquistoMassimi: 2,
   giorniVenditaMassimi: 3,
@@ -133,11 +134,15 @@ export const LOGICA_TRADING = {
 // Scenari dei volumi, TUTTI PROVVISORI: nessuno è osservato. Dicono quale parte degli scambi
 // della regione avviene nella stazione dell'hub e quale parte di quei scambi riesci a prendere tu.
 // Servono a confrontare; il prudente è il riferimento. Si tareranno con i riempimenti reali.
+// 06/12/2026: con 25% di stazione e 5% personale (più il ribasso dello scenario lento) un trader con
+// 400 Mln riceveva lotti da 1 pezzo ogni 5 giorni anche su oggetti scambiati a centinaia al giorno.
+// L'hub è il mercato principale della sua regione: metà degli scambi è un'ipotesi più vicina al vero;
+// chi tiene l'ordine in cima e lo aggiorna prende una parte importante di quelli della stazione.
 export type ScenarioTrading = 'prudente' | 'intermedio' | 'ottimistico'
 export const SCENARI_TRADING: Record<ScenarioTrading, { quotaStazione: number; quotaPersonale: number }> = {
-  prudente: { quotaStazione: 0.25, quotaPersonale: 0.05 },
-  intermedio: { quotaStazione: 0.25, quotaPersonale: 0.2 },
-  ottimistico: { quotaStazione: 0.5, quotaPersonale: 0.2 },
+  prudente: { quotaStazione: 0.5, quotaPersonale: 0.2 },
+  intermedio: { quotaStazione: 0.6, quotaPersonale: 0.3 },
+  ottimistico: { quotaStazione: 0.7, quotaPersonale: 0.4 },
 }
 export const SCENARIO_RIFERIMENTO: ScenarioTrading = 'prudente'
 
