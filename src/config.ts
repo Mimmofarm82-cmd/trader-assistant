@@ -130,6 +130,17 @@ export const LOGICA_TRADING = {
   massimaEtaPrezziMs: 15 * 60_000,
 }
 
+// Scenari dei volumi, TUTTI PROVVISORI: nessuno è osservato. Dicono quale parte degli scambi
+// della regione avviene nella stazione dell'hub e quale parte di quei scambi riesci a prendere tu.
+// Servono a confrontare; il prudente è il riferimento. Si tareranno con i riempimenti reali.
+export type ScenarioTrading = 'prudente' | 'intermedio' | 'ottimistico'
+export const SCENARI_TRADING: Record<ScenarioTrading, { quotaStazione: number; quotaPersonale: number }> = {
+  prudente: { quotaStazione: 0.25, quotaPersonale: 0.05 },
+  intermedio: { quotaStazione: 0.25, quotaPersonale: 0.2 },
+  ottimistico: { quotaStazione: 0.5, quotaPersonale: 0.2 },
+}
+export const SCENARIO_RIFERIMENTO: ScenarioTrading = 'prudente'
+
 // PROVVISORI. Gli slot vengono riservati per entrambi i lati, anche se il primo
 // acquisto può chiudersi prima della vendita: scelta prudente, non obbligo del gioco.
 export const CAPITALE_TRADING = {

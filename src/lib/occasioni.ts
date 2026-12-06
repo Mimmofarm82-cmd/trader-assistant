@@ -4,7 +4,7 @@
 //
 // Fonti: ESI (elenco oggetti, storico vendite, nomi) e Fuzzwork Market
 // (riassunto dei prezzi per stazione, servizio gratuito della community).
-import { LOGICA_TRADING, RICERCA, type Hub } from '../config'
+import { LOGICA_TRADING, RICERCA, SCENARI_TRADING, SCENARIO_RIFERIMENTO, type Hub, type ScenarioTrading } from '../config'
 import { esiGet, esiGetTutte, esiPost, orariEsi } from './esi'
 import { normalizzaStoria, valutaTrading, type ValutazioneTrading, type TariffeTrading } from './logicaTrading'
 import { t } from './lingua'
@@ -48,7 +48,8 @@ export interface Occasione {
   profittoAtteso: number // profitto stimato corretto per il rischio
   fattori: Fattore[] // cosa ha abbassato il profitto atteso
   prezzi: FontePrezzi
-  valutazioneTrading?: ValutazioneTrading
+  valutazioneTrading?: ValutazioneTrading // dello scenario applicato
+  scenari?: Partial<Record<ScenarioTrading, ValutazioneTrading>> // tutte e tre, per cambiare scenario senza rifare la ricerca
   tariffeTrading?: TariffeTrading
   categoriaTrading?: string
 }
@@ -254,7 +255,7 @@ export async function cercaOccasioni(
             ? null
             : valutaTrading(
                 { acquisto: k.acquisto, vendita: k.vendita, budget, tasse, storia: giorni, prezziConfermati: true, oraPrezzi: Date.now() },
-                LOGICA_TRADING,
+                parametriScenario('ottimistico'), // il più largo: gli altri scenari scartano solo di più
               )
           if (!pre || pre.ammissibile) risultati.push({
             merceInVendita: k.merceInVendita,
@@ -395,22 +396,19 @@ export async function cercaOccasioni(
         // Il piano completo usa capitale comprensivo di commissioni/reinserimenti,
         // quantità intere e SOMMA dei tempi di acquisto e vendita.
         o.storia = normalizzaStoria(o.storia, Date.now())
-        const v = valutaTrading({ acquisto, vendita, budget, tasse, storia: o.storia,
-          prezziConfermati: true, oraPrezzi: o.prezzi.ora }, LOGICA_TRADING)
-        o.valutazioneTrading = v
+        const scenari: Partial<Record<ScenarioTrading, ValutazioneTrading>> = {}
+        for (const nome of Object.keys(SCENARI_TRADING) as ScenarioTrading[])
+          scenari[nome] = valutaTrading({ acquisto, vendita, budget, tasse, storia: o.storia,
+            prezziConfermati: true, oraPrezzi: o.prezzi.ora }, parametriScenario(nome))
+        o.scenari = scenari
         o.tariffeTrading = { broker: tasse.broker, vendita: tasse.vendita }
         o.categoriaTrading = await categoriaDi(o.typeId).catch(() => null) ?? 'unknown'
         // Anche la ricerca per nome non può trasformare un dato mancante in un consiglio operativo.
-        if (!v.ammissibile || !v.costi) { scartati.add(o); return }
-        Object.assign(o, {
-          pezziAlGiorno: v.quantita, // nome legacy: la UI ora lo identifica come quantità PER GIRO
-          profittoGiornaliero: v.profittoGiornaliero,
-          investimento: v.costi.capitaleNecessario,
-          guadagnoUnitario: v.costi.netto / v.quantita,
-          margine: v.costi.rendimento,
-        })
-        Object.assign(o.misure, { profittoStimato: v.profittoGiornaliero,
-          pezziAlGiorno: v.quantita / v.giorniGiro, investimento: v.costi.capitaleNecessario })
+        const scelto = Object.values(scenari).some((v) => v?.ammissibile && v.costi)
+          ? conScenario(o, scenari[SCENARIO_RIFERIMENTO]?.ammissibile ? SCENARIO_RIFERIMENTO : 'ottimistico')
+          : null
+        if (!scelto) { scartati.add(o); return }
+        Object.assign(o, scelto)
       }
       const cambi = ordini.filter((x) => x.location_id === hub.stazione && x.issued >= unOraFa).length
       o.misure.cambiUltimaOra = cambi
@@ -556,4 +554,32 @@ export async function prodottoNormale(typeId: number): Promise<boolean> {
   }
   esitiProdotti.set(typeId, esito)
   return esito
+}
+
+/** Parametri del motore per uno scenario dei volumi (tutti provvisori). */
+export const parametriScenario = (nome: ScenarioTrading) => ({ ...LOGICA_TRADING, ...SCENARI_TRADING[nome] })
+
+/**
+ * L'occasione vista con uno scenario dei volumi: quantità, tempi e profitto di quello scenario.
+ * null se in quello scenario non passa i controlli (flusso, margine, ribasso di prova…).
+ */
+export function conScenario(o: Occasione, nome: ScenarioTrading): Occasione | null {
+  const v = o.scenari?.[nome]
+  if (!o.scenari) return o // ricerca vecchia, senza scenari
+  if (!v?.ammissibile || !v.costi) return null
+  return {
+    ...o,
+    valutazioneTrading: v,
+    pezziAlGiorno: v.quantita, // nome legacy: quantità PER GIRO
+    profittoGiornaliero: v.profittoGiornaliero,
+    investimento: v.costi.capitaleNecessario,
+    guadagnoUnitario: v.costi.netto / v.quantita,
+    margine: v.costi.rendimento,
+    misure: {
+      ...o.misure,
+      profittoStimato: v.profittoGiornaliero,
+      pezziAlGiorno: v.quantita / v.giorniGiro,
+      investimento: v.costi.capitaleNecessario,
+    },
+  }
 }

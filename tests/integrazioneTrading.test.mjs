@@ -121,3 +121,43 @@ test('scheda React: distingue volume regionale, quantità per giro e ipotesi', a
   assert.ok(markup.includes('Ribasso di prova'))
   assert.equal(LOGICA_TRADING.quotaStazione, .25)
 })
+
+// ---------- scenari dei volumi (tutti provvisori) ----------
+test('ogni occasione porta i tre scenari con le loro quote, e il prudente è il riferimento', async () => {
+  const { SCENARI_TRADING, SCENARIO_RIFERIMENTO } = await server.ssrLoadModule('/src/config.ts')
+  assert.equal(SCENARIO_RIFERIMENTO, 'prudente')
+  assert.deepEqual(Object.keys(risultato.scenari).sort(), Object.keys(SCENARI_TRADING).sort())
+  for (const [k, q] of Object.entries(SCENARI_TRADING)) {
+    assert.equal(risultato.scenari[k].ipotesi.quotaStazione, q.quotaStazione)
+    assert.equal(risultato.scenari[k].ipotesi.quotaPersonale, q.quotaPersonale)
+  }
+  assert.equal(risultato.valutazioneTrading, risultato.scenari.prudente)
+})
+test('cambiare scenario cambia quantità e profitto, senza rifare la ricerca', () => {
+  const pru = occasioni.conScenario(risultato, 'prudente')
+  const ott = occasioni.conScenario(risultato, 'ottimistico')
+  assert.ok(ott.pezziAlGiorno >= pru.pezziAlGiorno)
+  assert.equal(ott.investimento, ott.valutazioneTrading.costi.capitaleNecessario)
+  assert.equal(ott.profittoGiornaliero, ott.valutazioneTrading.costi.netto / ott.valutazioneTrading.giorniGiro)
+  // l'originale non cambia
+  assert.equal(risultato.valutazioneTrading, risultato.scenari.prudente)
+})
+test('uno scenario in cui l’occasione non passa i controlli la toglie', () => {
+  const finto = { ...risultato, scenari: { ...risultato.scenari, intermedio: { ...risultato.scenari.intermedio, ammissibile: false } } }
+  assert.equal(occasioni.conScenario(finto, 'intermedio'), null)
+})
+test('confronto: ogni scenario divide lo STESSO budget con riserva e limiti, non somma occasioni', async () => {
+  const { dividi } = await server.ssrLoadModule('/src/lib/divisione.ts')
+  const { calcolaPunteggio } = await server.ssrLoadModule('/src/lib/punteggio.ts')
+  const { CAPITALE_TRADING } = await server.ssrLoadModule('/src/config.ts')
+  const capitale = 100_000_000
+  for (const k of ['prudente', 'intermedio', 'ottimistico']) {
+    const o = occasioni.conScenario(risultato, k)
+    const d = dividi([{ o, p: calcolaPunteggio(o.misure) }], capitale, 20)
+    const somma = d.parti.reduce((s, x) => s + x.isk, 0)
+    assert.equal(d.investito, somma)
+    assert.equal(d.liberi, capitale - d.investito)
+    assert.ok(d.investito <= capitale * (1 - CAPITALE_TRADING.riserva) + 1e-6)
+    assert.ok(d.parti.every((x) => x.isk <= capitale * CAPITALE_TRADING.quotaOggetto + 1e-6))
+  }
+})

@@ -1,18 +1,28 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useRiempiUnaVolta } from './lib/riempiUnaVolta'
-import { HUB, OBIETTIVI, PROFILI, RICERCA, type Hub, type NomeProfilo, type Obiettivo } from './config'
+import {
+  HUB,
+  OBIETTIVI,
+  PROFILI,
+  RICERCA,
+  SCENARI_TRADING,
+  type Hub,
+  type NomeProfilo,
+  type Obiettivo,
+  type ScenarioTrading,
+} from './config'
 import { salvaPrevisione } from './lib/previsioni'
 import { notifica, suonaAvviso } from './lib/avvisi'
 import { pubblica, pubblicaOccasioni, type Cosa } from './lib/daFare'
 import { calcolaPunteggio, valorePerObiettivo, type Punteggio } from './lib/punteggio'
-import Divisione from './Divisione'
+import Divisione, { nomeScenario } from './Divisione'
 import Grafico from './Grafico'
 import { esiGetTutte, esiPost, formattaBreve, formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { esperienzaPerOggetto, type Esperienza } from './lib/esperienza'
 import { transazioniSalvate } from './lib/profitti'
 import { locale, t, tx } from './lib/lingua'
 import { apriNelGioco, testoFinestraInviata } from './lib/mercato'
-import { cercaOccasioni, type FiltriRicerca, type Occasione } from './lib/occasioni'
+import { cercaOccasioni, conScenario, type FiltriRicerca, type Occasione } from './lib/occasioni'
 import FiltriOccasioni, { FILTRI_VUOTI, filtriAttivi, leggiFiltri } from './FiltriOccasioni'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { leggiNascosti, salvaNascosti } from './lib/nascosti'
@@ -129,9 +139,13 @@ export default function Occasioni({
     () => (tasse && occasioni ? esperienzaPerOggetto(transazioniSalvate(), tasse) : new Map<number, Esperienza>()),
     [tasse, occasioni],
   )
-  // Algoritmo di scelta: punteggio secondo lo stile, ordine secondo l'obiettivo.
-  const valutate = useMemo(() => {
+  // Algoritmo di scelta: punteggio secondo lo stile, ordine secondo l'obiettivo, quantità e tempi
+  // secondo lo scenario dei volumi (provvisorio). Lo stesso conto serve al confronto fra scenari.
+  const { scelte: valutate, confronto } = useMemo(() => {
+    const valuta = (scenario: ScenarioTrading) => {
     const elenco = (nonNascoste ?? [])
+      .map((o) => conScenario(o, scenario))
+      .filter((o): o is Occasione => o !== null)
       .filter((o) => perNome || !escludiRischiose || o.rischio !== 'alto')
       .filter((o) => {
         if (perNome) return true
@@ -141,7 +155,7 @@ export default function Occasioni({
       .map((o) => ({ o, p: calcolaPunteggio(o.misure, imp.profilo, esperienze.get(o.typeId)) }))
     // Per il rendimento ignoro gli oggetti che renderebbero troppo poco in assoluto.
     const massimo = Math.max(0, ...elenco.map((x) => x.p.atteso))
-    return elenco
+      return elenco
       .filter(
         (x) =>
           perNome ||
@@ -154,7 +168,12 @@ export default function Occasioni({
           : valorePerObiettivo(b.p, imp.obiettivo) - valorePerObiettivo(a.p, imp.obiettivo),
       )
       .slice(0, RICERCA.quanti)
-  }, [nonNascoste, escludiRischiose, imp.profilo, imp.obiettivo, esperienze, perNome, compraMax, vendiMax])
+    }
+    const confronto = Object.fromEntries(
+      (Object.keys(SCENARI_TRADING) as ScenarioTrading[]).map((k) => [k, valuta(k)]),
+    ) as Record<ScenarioTrading, { o: Occasione; p: Punteggio }[]>
+    return { scelte: confronto[imp.scenarioTrading], confronto }
+  }, [imp.scenarioTrading, nonNascoste, escludiRischiose, imp.profilo, imp.obiettivo, esperienze, perNome, compraMax, vendiMax])
   const visibili = occasioni ? valutate : undefined
 
   // Le ultime occasioni servono anche a «Cosa fare adesso» (reinvestire gli ISK liberi)
@@ -408,6 +427,31 @@ export default function Occasioni({
           </div>
           <p className="tenue piccolo">{OBIETTIVI[imp.obiettivo].descrizione}</p>
         </div>
+        <div>
+          <span className="etichetta">{t('Scenario dei volumi (provvisorio)')}</span>
+          <div className="segmenti" role="radiogroup" aria-label={t('Scenario dei volumi (provvisorio)')}>
+            {(Object.keys(SCENARI_TRADING) as ScenarioTrading[]).map((k) => (
+              <button
+                key={k}
+                role="radio"
+                aria-checked={imp.scenarioTrading === k}
+                className={imp.scenarioTrading === k ? 'attiva' : ''}
+                onClick={() => cambiaImpostazioni({ scenarioTrading: k })}
+              >
+                {nomeScenario(k)}
+              </button>
+            ))}
+          </div>
+          <p className="tenue piccolo">
+            {t(
+              'Ipotesi, non dati osservati: {stazione} degli scambi della regione avviene in questa stazione e tu ne prendi {personale}. Il prudente è il riferimento; tutti si tareranno con i tuoi riempimenti reali.',
+              {
+                stazione: percentuale(SCENARI_TRADING[imp.scenarioTrading].quotaStazione),
+                personale: percentuale(SCENARI_TRADING[imp.scenarioTrading].quotaPersonale),
+              },
+            )}
+          </p>
+        </div>
       </div>
 
       <p className="stazione-gioco">
@@ -472,7 +516,7 @@ export default function Occasioni({
           </p>
         ))}
 
-      {visibili && visibili.length > 0 && <Divisione characterId={characterId} saldo={saldo} occasioni={visibili} />}
+      {visibili && visibili.length > 0 && <Divisione characterId={characterId} saldo={saldo} occasioni={visibili} confronto={confronto} />}
 
       <ol className="elenco">
         {visibili?.map(({ o, p }, i) => (

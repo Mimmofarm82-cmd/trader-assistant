@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { SCENARI_TRADING, type ScenarioTrading } from './config'
 import { useRiempiUnaVolta } from './lib/riempiUnaVolta'
 import { esiGet, formattaIsk, formattaNumero } from './lib/esi'
 import { dividi, QUOTA_MASSIMA } from './lib/divisione'
@@ -14,10 +15,12 @@ export default function Divisione({
   characterId,
   saldo,
   occasioni,
+  confronto,
 }: {
   characterId: number
   saldo: number | null
   occasioni: { o: Occasione; p: Punteggio }[]
+  confronto?: Record<ScenarioTrading, { o: Occasione; p: Punteggio }[]>
 }) {
   const [capitale, setCapitale] = useState('')
   const [ordiniLiberi, setOrdiniLiberi] = useState<number | null>(null)
@@ -35,6 +38,15 @@ export default function Divisione({
   const valore = Number(capitale.replace(',', '.')) * 1_000_000
   const valido = capitale.trim() !== '' && valore > 0
   const d = useMemo(() => (valido ? dividi(occasioni, valore, ordiniLiberi) : null), [occasioni, valore, valido, ordiniLiberi])
+  // Confronto fra scenari: lo STESSO capitale diviso davvero in ognuno (riserva, commissioni, limiti,
+  // ordini liberi), non la somma di occasioni indipendenti.
+  const perScenario = useMemo(
+    () =>
+      valido && confronto
+        ? (Object.keys(SCENARI_TRADING) as ScenarioTrading[]).map((k) => ({ k, d: dividi(confronto[k], valore, ordiniLiberi) }))
+        : null,
+    [confronto, valore, valido, ordiniLiberi],
+  )
 
   return (
     <details className="pannello divisione">
@@ -110,6 +122,59 @@ export default function Divisione({
           )}
         </>
       )}
+      {perScenario && (
+        <div className="confronto-scenari">
+          <h4>{t('Confronto fra scenari dei volumi')}</h4>
+          <p className="tenue piccolo">
+            {t(
+              'Simulazione, non guadagni osservati: lo stesso capitale di {capitale} diviso in ogni scenario con la riserva, le commissioni, i limiti per oggetto e categoria e gli ordini liberi. Tutte le quote sono provvisorie.',
+              { capitale: milioni(valore) },
+            )}
+          </p>
+          {ordiniLiberi === null ? (
+            <p className="tenue piccolo">{t('Ordini disponibili non verificati: il piano resta in attesa, non presume slot illimitati.')}</p>
+          ) : (
+            <div className="tabella-scorre">
+              <table className="tabella-minerale">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('Scenario')}</th>
+                    <th scope="col">{t('Quote ipotizzate')}</th>
+                    <th scope="col">{t('Oggetti nel piano')}</th>
+                    <th scope="col">{t('Investiti')}</th>
+                    <th scope="col">{t('Restano liberi')}</th>
+                    <th scope="col">{t('Profitto simulato al giorno')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {perScenario.map(({ k, d: x }) => (
+                    <tr key={k}>
+                      <th scope="row">{nomeScenario(k)}</th>
+                      <td>
+                        {t('stazione {stazione}, tu {personale}', {
+                          stazione: percento(SCENARI_TRADING[k].quotaStazione),
+                          personale: percento(SCENARI_TRADING[k].quotaPersonale),
+                        })}
+                      </td>
+                      <td>{formattaNumero(x.parti.length)}</td>
+                      <td>{milioni(x.investito)}</td>
+                      <td>{milioni(x.liberi)}</td>
+                      <td>{formattaIsk(x.profitto)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </details>
   )
+}
+
+const percento = (n: number) => new Intl.NumberFormat(locale, { style: 'percent' }).format(n)
+
+/** Nome dello scenario dei volumi, nella lingua scelta. */
+export function nomeScenario(k: ScenarioTrading): string {
+  return k === 'prudente' ? t('Prudente (riferimento)') : k === 'intermedio' ? t('Intermedio') : t('Ottimistico')
 }

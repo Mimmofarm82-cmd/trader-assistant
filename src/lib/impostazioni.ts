@@ -1,6 +1,16 @@
 // Preferenze personali, salvate solo in questo browser.
 import { useEffect, useState } from 'react'
-import { AUTOMAZIONE, INDUSTRIA, RAFFINAZIONE, TRASPORTO, type NomeProfilo, type Obiettivo } from '../config'
+import {
+  AUTOMAZIONE,
+  INDUSTRIA,
+  RAFFINAZIONE,
+  SCENARI_TRADING,
+  SCENARIO_RIFERIMENTO,
+  TRASPORTO,
+  type NomeProfilo,
+  type Obiettivo,
+  type ScenarioTrading,
+} from '../config'
 import { esiGet, esiPost } from './esi'
 import type { Lingua } from './lingua'
 import { t } from './lingua'
@@ -17,6 +27,7 @@ export interface Impostazioni {
   avvisoSonoro: boolean
   notifiche: boolean
   profilo: NomeProfilo
+  scenarioTrading: ScenarioTrading // scenario dei volumi (provvisorio) usato per le occasioni
   obiettivo: Obiettivo
   traguardoIsk: number | null // patrimonio da raggiungere (scheda «Traguardi»)
   lingua?: Lingua // la legge e la cambia src/lib/lingua.ts
@@ -60,6 +71,7 @@ const PREDEFINITE: Impostazioni = {
   avvisoSonoro: true,
   notifiche: false,
   profilo: 'equilibrato',
+  scenarioTrading: SCENARIO_RIFERIMENTO,
   obiettivo: 'rendimento', // con un budget piccolo conta quanto rende ogni ISK
   traguardoIsk: null,
   trasportoDa: 0, // Jita
@@ -113,6 +125,7 @@ function migra(v: Record<string, unknown>): Partial<Impostazioni> {
     x.schedaIndustria = 'classifica'
   }
   if (!GRUPPI_VALIDI.includes(x.gruppo as Gruppo)) delete x.gruppo
+  if (x.scenarioTrading !== undefined && !(String(x.scenarioTrading) in SCENARI_TRADING)) delete x.scenarioTrading
   return x as Partial<Impostazioni>
 }
 
