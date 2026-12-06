@@ -113,6 +113,7 @@ export const PAGINE_MENU: Record<Gruppo, VocePagina[]> = {
     P('previsioni', '🔮', () => t('Previsioni contro realtà')),
     P('orari', '🕐', () => t('Orari migliori')),
     P('traguardi', '🏅', () => t('Traguardi')),
+    P('crescita', '🚀', () => t('Piano di crescita')),
   ],
   personaggio: [P('profilo', '🪪', () => t('Profilo e skill')), P('piano', '🎯', () => t('Piano skill'))],
   impostazioni: [],

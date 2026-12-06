@@ -62,6 +62,7 @@ const Profilo = lazy(() => import('./Profilo'))
 const PianoSkill = lazy(() => import('./PianoSkill'))
 const Impostazioni = lazy(() => import('./Impostazioni'))
 const Industria = lazy(() => import('./Industria'))
+const PianoDiCrescita = lazy(() => import('./PianoDiCrescita'))
 
 function Pagina({ children }: { children: ReactNode }) {
   return <Suspense fallback={<p className="tenue" role="status">{t('Carico la pagina…')}</p>}>{children}</Suspense>
@@ -435,6 +436,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
         <div hidden={!qui('risultati', 'traguardi')}>
           <Traguardi characterId={id} attiva={qui('risultati', 'traguardi')} />
         </div>
+        {qui('risultati', 'crescita') && <Pagina><PianoDiCrescita characterId={id} /></Pagina>}
 
         {/* Personaggio */}
         {qui('personaggio', 'profilo') && <Pagina><Profilo characterId={id} /></Pagina>}

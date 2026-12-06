@@ -11,7 +11,7 @@ export const PAGINE = {
   patrimonio: ['capitale', 'magazzino', 'liquidazione'],
   mining: ['minerale', 'mining', 'cosafarne'],
   industria: ['classifica', 'calcolatore', 'lavori', 'mappa'],
-  risultati: ['profitti', 'lotti', 'statistiche', 'previsioni', 'orari', 'traguardi'],
+  risultati: ['profitti', 'lotti', 'statistiche', 'previsioni', 'orari', 'traguardi', 'crescita'],
   personaggio: ['profilo', 'piano'],
   impostazioni: [],
 } as const satisfies Record<Gruppo, readonly string[]>

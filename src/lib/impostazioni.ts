@@ -20,6 +20,7 @@ import type { TestiFiltri } from '../FiltriOccasioni'
 import { TEMPO_PREDEFINITO, tempoValido, type TempoDisponibile } from './tempoTrading'
 import { segnalaScrittura } from './spazio'
 import type { ProfiloRaffinazione } from './profiliRaffinazione'
+import type { PianoCrescita } from './crescita'
 
 import {
   migraMenu,
@@ -73,6 +74,7 @@ export interface Impostazioni {
   tassaRaffinazione: number
   // Valori di una stazione o struttura precisa (chiave: id del luogo); senza, valgono quelli sopra
   profiliRaffinazione: Record<string, ProfiloRaffinazione>
+  pianiCrescita: Record<string, PianoCrescita> // per personaggio: Risultati → Piano di crescita
   // Scheda «Industria»
   me: number
   te: number
@@ -120,6 +122,7 @@ const PREDEFINITE: Impostazioni = {
   resaBaseRaffinazione: RAFFINAZIONE.resaBaseStazione,
   tassaRaffinazione: RAFFINAZIONE.tassaPredefinita,
   profiliRaffinazione: {},
+  pianiCrescita: {},
   me: INDUSTRIA.mePredefinito,
   te: INDUSTRIA.tePredefinito,
   venditaIndustria: 'ordine',
@@ -164,6 +167,8 @@ function migra(v: Record<string, unknown>): Partial<Impostazioni> {
         ? Object.fromEntries(Object.entries(f).filter(([k, v]) => /^\d+$/.test(k) && typeof v === 'number' && Number.isFinite(v) && v >= 0))
         : {}
   }
+  if (x.pianiCrescita !== undefined && !(x.pianiCrescita && typeof x.pianiCrescita === 'object' && !Array.isArray(x.pianiCrescita)))
+    x.pianiCrescita = {}
   return x as Partial<Impostazioni>
 }
 

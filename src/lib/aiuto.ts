@@ -111,6 +111,11 @@ export const AIUTO: Record<string, () => string[]> = {
     t('Come leggerla: la barra ti dice quanto manca all’obiettivo; dopo qualche giorno di vendite in attivo stimo anche quando ci arriverai.'),
     t('Cosa fare: scegli un obiettivo in milioni di ISK; se non sai quale, parti dal doppio di quello che hai oggi.'),
   ],
+  'risultati/crescita': () => [
+    t('Cosa mostra: dove arrivi con il tuo patrimonio di trading se tieni un certo ritmo, quando raggiungi l’obiettivo e se sei in linea con il piano.'),
+    t('Come leggerla: il rendimento è un’ipotesi. Quello consigliato viene dai tuoi risultati veri, quando ce ne sono abbastanza, altrimenti dalla fase in cui sei. La linea dice dove dovresti essere, i punti dove sei davvero.'),
+    t('Cosa fare: scegli l’obiettivo, premi «Usa i valori consigliati» e «Avvia il piano». Poi segui i consigli della fase: quanti oggetti tenere, che profilo usare e quali skill allenare.'),
+  ],
   'personaggio/profilo': () => [
     t('Cosa mostra: la tua base, il tuo hub preferito, gli standing e le skill che contano per il commercio.'),
     t('Come leggerla: la base serve all’industria per i costi del sistema; l’hub preferito è quello che uso nelle altre pagine (lo vedi in alto).'),

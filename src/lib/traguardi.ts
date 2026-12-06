@@ -70,6 +70,9 @@ export async function calcolaPatrimonio(characterId: number): Promise<Patrimonio
   return p
 }
 
+/** Le fotografie del patrimonio salvate (al massimo una all'ora). */
+export const fotoPatrimonio = () => leggiJson<Foto[]>(CHIAVE_P, [])
+
 // ---------- statistiche ----------
 
 export interface Giorno {

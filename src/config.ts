@@ -201,6 +201,8 @@ export const CAPITALE_TRADING = {
 // Motore delle occasioni (V2): limiti, bande e quota liquida PROVVISORI stanno in configMotore.ts
 // (un file senza dipendenze, così lo usano anche i test del motore); qui li riesporto.
 export { MOTORE_OCCASIONI } from './configMotore'
+// Piano di crescita: fasi, rendimenti e skill consigliati, PROVVISORI, in configCrescita.ts
+export { CRESCITA } from './configCrescita'
 
 // PROVVISORIO: soglia per il confronto marginale delle modifiche agli ordini.
 export const MODIFICA_TRADING = {

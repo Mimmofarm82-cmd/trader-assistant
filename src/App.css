@@ -3583,3 +3583,117 @@ button.pericolo {
 .scelta select {
   min-height: 44px;
 }
+
+/* ---------- Risultati → Piano di crescita ---------- */
+.stato-piano.avanti .valore {
+  color: var(--ok, #4caf7d);
+}
+
+.stato-piano.indietro {
+  border-color: var(--errore);
+}
+
+.stato-piano.indietro .valore {
+  color: var(--errore);
+}
+
+.campi-crescita input {
+  min-height: 44px;
+}
+
+.grafico-crescita {
+  margin: 8px 0 12px;
+}
+
+.grafico-crescita svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.gc-griglia {
+  stroke: var(--bordo);
+  stroke-width: 1;
+}
+
+.gc-testo {
+  fill: var(--tenue);
+  font-size: 11px;
+}
+/* Sul telefono il grafico si rimpicciolisce: scritte più grandi nelle unità del disegno */
+@media (max-width: 600px) {
+  .gc-testo {
+    font-size: 19px;
+  }
+}
+
+.gc-obiettivo {
+  stroke: var(--isk);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+}
+
+.gc-piano {
+  fill: none;
+  stroke: var(--accento);
+  stroke-width: 2;
+}
+
+.gc-tu {
+  fill: #e0b84f;
+  stroke: var(--pannello);
+  stroke-width: 2;
+}
+
+.legenda-crescita {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  color: var(--tenue);
+}
+
+.legenda-crescita i {
+  display: inline-block;
+  width: 18px;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+
+.legenda-crescita .l-piano {
+  border-top: 2px solid var(--accento);
+}
+
+.legenda-crescita .l-tu {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #e0b84f;
+}
+
+.legenda-crescita .l-obiettivo {
+  border-top: 2px dashed var(--isk);
+}
+
+.tappe-crescita {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  display: grid;
+  gap: 6px;
+}
+
+.tappe-crescita li.fatta {
+  color: var(--ok, #4caf7d);
+}
+
+.consigli-fase {
+  display: grid;
+  gap: 10px;
+  padding-left: 20px;
+}
+
+.consigli-fase ul {
+  list-style: none;
+  padding-left: 4px;
+  margin: 6px 0;
+}
