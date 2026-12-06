@@ -29,6 +29,8 @@ export default defineConfig({
         // Salva solo i file del programma: i dati di mercato e del personaggio arrivano sempre freschi da CCP.
         globPatterns: ['**/*.{js,css,html,svg,png}'],
         navigateFallback: '/index.html',
+        // Toccando una notifica si apre il programma
+        importScripts: ['/notifiche-sw.js'],
       },
     }),
   ],

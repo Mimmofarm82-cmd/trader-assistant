@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { HUB, SKILL } from './config'
 import { esiGet } from './lib/esi'
 import { cambiaImpostazioni, cercaSistema, salti, useImpostazioni } from './lib/impostazioni'
-import { attivaNotifiche, suonaAvviso } from './lib/avvisi'
+import { attivaNotifiche, percheNoNotifiche, suonaAvviso } from './lib/avvisi'
 import { t, tx } from './lib/lingua'
 import Omega from './Omega'
 import StandingCommissioni from './Standing'
@@ -261,13 +261,13 @@ export default function Profilo({ characterId }: { characterId: number }) {
               if (!e.target.checked) return cambiaImpostazioni({ notifiche: false })
               const ok = await attivaNotifiche()
               cambiaImpostazioni({ notifiche: ok })
-              if (!ok) setErrore(t('Il browser non ha dato il permesso per le notifiche.'))
+              if (!ok) setErrore(percheNoNotifiche())
             }}
           />
-          {t('Notifica di Windows (anche mentre guardi il gioco)')}
+          {t('Notifiche sul computer e sul telefono (anche mentre guardi il gioco)')}
         </label>
         <p className="tenue piccolo">
-          {t('Funzionano finché la pagina del programma resta aperta, anche in secondo piano.')}
+          {t('Funzionano finché il programma resta aperto, anche in secondo piano o ridotto a icona. Sul telefono il sistema lo mette in pausa poco dopo che cambi app: per riceverle tienilo aperto, meglio come app installata.')}
         </p>
       </div>
     </section>

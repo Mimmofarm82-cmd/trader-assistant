@@ -1876,5 +1876,10 @@ export const INGLESE: Record<string, string> = {
   "OK": "OK",
   "Prepara la vendita": "Prepare the sale",
   "OK a tutti ({n})": "OK to all ({n})",
-  "Ricevili anche come notifica di Windows": "Also get them as Windows notifications",
+  "Su iPhone le notifiche funzionano solo con l’app installata: in Safari tocca Condividi → «Aggiungi alla schermata Home», poi apri il programma da lì.": "On iPhone notifications only work with the installed app: in Safari tap Share → “Add to Home Screen”, then open the program from there.",
+  "Questo browser non può mostrare notifiche: prova con Chrome, Edge o Firefox.": "This browser can't show notifications: try Chrome, Edge or Firefox.",
+  "Hai bloccato le notifiche per questo sito: riattivale dal lucchetto accanto all’indirizzo (sul telefono: impostazioni del browser → Siti → Notifiche).": "You blocked notifications for this site: turn them back on from the padlock next to the address (on the phone: browser settings → Sites → Notifications).",
+  "Ricevili anche come notifica sul computer e sul telefono": "Also get them as notifications on computer and phone",
+  "Notifiche sul computer e sul telefono (anche mentre guardi il gioco)": "Notifications on computer and phone (even while you're watching the game)",
+  "Funzionano finché il programma resta aperto, anche in secondo piano o ridotto a icona. Sul telefono il sistema lo mette in pausa poco dopo che cambi app: per riceverle tienilo aperto, meglio come app installata.": "They work as long as the program stays open, even in the background or minimized. On the phone the system pauses it shortly after you switch apps: to get them keep it open, preferably as an installed app.",
 }

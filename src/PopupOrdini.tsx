@@ -1,6 +1,6 @@
 // Riquadri in alto a destra per ogni acquisto o vendita avvenuti: restano finché non premi «OK».
-import { useState } from 'react'
-import { attivaNotifiche } from './lib/avvisi'
+import { useEffect, useState } from 'react'
+import { attivaNotifiche, numeroSullIcona, percheNoNotifiche } from './lib/avvisi'
 import { iconaOggetto } from './lib/esi'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { locale, t } from './lib/lingua'
@@ -11,7 +11,9 @@ const VISIBILI = 3
 export default function PopupOrdini() {
   const popup = usePopupOrdini()
   const imp = useImpostazioni()
-  const [negato, setNegato] = useState(false)
+  const [negato, setNegato] = useState<string | null>(null)
+  // Il numero sull'icona dell'app installata: quanti acquisti e vendite aspettano il tuo «OK»
+  useEffect(() => numeroSullIcona(popup.length), [popup.length])
   if (!popup.length) return null
 
   // I più recenti in alto
@@ -60,17 +62,17 @@ export default function PopupOrdini() {
       {!imp.notifiche && (
         <div className="po-piede">
           {negato ? (
-            <span className="piccolo negativo">{t('Il browser non ha dato il permesso per le notifiche.')}</span>
+            <span className="piccolo negativo">{negato}</span>
           ) : (
             <button
               className="collegamento"
               onClick={async () => {
                 const ok = await attivaNotifiche()
                 cambiaImpostazioni({ notifiche: ok })
-                setNegato(!ok)
+                setNegato(ok ? null : percheNoNotifiche())
               }}
             >
-              {t('Ricevili anche come notifica di Windows')}
+              {t('Ricevili anche come notifica sul computer e sul telefono')}
             </button>
           )}
         </div>
