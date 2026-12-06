@@ -6,7 +6,7 @@
 
 const SESSIONE = 'ta.sessione'
 // Dati che appartengono a un personaggio (impostazioni, preferiti e nascosti sono di tutti)
-const PERSONALI = ['ta.transazioni', 'ta.registro', 'ta.patrimonio', 'ta.traguardi', 'ta.usi', 'ta.previsioni', 'ta.modifiche', 'ta.visita']
+export const PERSONALI = ['ta.transazioni', 'ta.registro', 'ta.patrimonio', 'ta.traguardi', 'ta.usi', 'ta.previsioni', 'ta.modifiche', 'ta.visita', 'ta.origini']
 const PREFISSO = 'ta.pg.'
 
 interface Parcheggio {

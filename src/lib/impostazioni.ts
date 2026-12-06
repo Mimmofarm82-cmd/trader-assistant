@@ -41,7 +41,7 @@ export interface Impostazioni {
   schedaCommercio: 'stazione' | 'trasporto' | 'preferiti' | 'calcolatore'
   schedaOrdini: 'ordini' | 'acquisti' | 'contratti'
   filtroOrdini: 'tutti' | 'acquisto' | 'vendita' // «I tuoi ordini»: quali mostrare
-  schedaRisultati: 'profitti' | 'statistiche' | 'traguardi'
+  schedaRisultati: 'profitti' | 'lotti' | 'statistiche' | 'traguardi'
   schedaIndustria: 'classifica' | 'calcolatore' | 'lavori'
   schedaMining: 'minerale' | 'mining' | 'cosafarne'
   schedaPersonaggio: 'base' | 'piano' | 'magazzino'

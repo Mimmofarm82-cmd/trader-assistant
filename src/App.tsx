@@ -23,6 +23,7 @@ import Magazzino from './Magazzino'
 import PianoSkill from './PianoSkill'
 import Preferiti from './Preferiti'
 import Profitti from './Profitti'
+import Lotti from './Lotti'
 import Statistiche from './Statistiche'
 import Traguardi from './Traguardi'
 import Trasporto from './Trasporto'
@@ -380,6 +381,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
           etichetta={t('Risultati')}
           voci={[
             { id: 'profitti', icona: '💰', etichetta: t('Profitti') },
+            { id: 'lotti', icona: '📒', etichetta: t('Lotti') },
             { id: 'statistiche', icona: '📊', etichetta: t('Statistiche') },
             { id: 'traguardi', icona: '🏅', etichetta: t('Traguardi') },
           ]}
@@ -448,6 +450,9 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
           attiva={gruppo === 'risultati' && imp.schedaRisultati === 'profitti'}
         />
       </div>
+      {gruppo === 'risultati' && imp.schedaRisultati === 'lotti' && (
+        <Lotti characterId={sessione.characterId} attiva={gruppo === 'risultati' && imp.schedaRisultati === 'lotti'} />
+      )}
       <div hidden={!(gruppo === 'risultati' && imp.schedaRisultati === 'statistiche')}>
         <Statistiche
           characterId={sessione.characterId}

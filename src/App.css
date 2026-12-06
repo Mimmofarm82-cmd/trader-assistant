@@ -2910,3 +2910,65 @@ details.subito p {
     position: relative;
   }
 }
+
+/* Backup e ripristino */
+.bottone-file {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 8px;
+  border: 1px solid var(--bordo);
+  background: var(--pannello);
+  cursor: pointer;
+  position: relative;
+}
+.bottone-file:hover,
+.bottone-file:focus-within {
+  border-color: var(--accento);
+}
+.bottone-file input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.backup .avviso {
+  padding: 8px 12px;
+  border: 1px solid var(--accento);
+  border-radius: 8px;
+  margin: 8px 0;
+}
+.personaggio-backup {
+  border: 1px solid var(--bordo);
+  border-radius: 8px;
+  margin: 12px 0;
+  padding: 8px 12px;
+  min-width: 0;
+}
+
+/* Contabilità per lotto */
+.voci-conto {
+  padding-left: 1.2em;
+  display: grid;
+  gap: 4px;
+}
+.lotto details summary {
+  cursor: pointer;
+  min-height: 44px;
+}
+.lotto select {
+  display: block;
+  margin: 4px 0;
+}
+.lotto,
+.lotto .ordine-corpo,
+.lotto details {
+  min-width: 0;
+}
+.lotto .ordine-corpo {
+  flex: 1;
+}
+.lotto .ordine-riga {
+  flex-wrap: wrap;
+}

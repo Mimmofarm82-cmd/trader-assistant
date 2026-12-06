@@ -81,6 +81,11 @@ export const AIUTO: Record<string, () => string[]> = {
     t('Come leggerla: verde è guadagno, rosso è perdita. Il totale cresce man mano che vendi.'),
     t('Cosa fare: aprila almeno una volta al mese, perché CCP conserva solo le compravendite recenti e io le salvo in questo browser.'),
   ],
+  'risultati/lotti': () => [
+    t('Cosa mostra: ogni acquisto come un lotto, con le sue vendite parziali, il costo attribuito, le tasse e il risultato. Il metodo è FIFO: si vendono prima i pezzi comprati per primi.'),
+    t('Come leggerla: l’utile realizzato conta solo ciò che hai già venduto; la merce rimasta è separata, valutata a costo e al prezzo che offrono adesso i compratori.'),
+    t('Cosa fare: se vendi oggetti estratti, prodotti o ricevuti in dono, indica da dove arrivano: così non sembrano guadagni di trading. Puoi scaricare il dettaglio per Excel.'),
+  ],
   'risultati/statistiche': () => [
     t('Cosa mostra: l’andamento settimana per settimana, quanto spendi in tasse, gli oggetti migliori e peggiori e gli orari in cui vendi di più.'),
     t('Come leggerla: gli oggetti su cui perdi sono quelli da smettere di trattare; gli orari ti dicono quando conviene sistemare gli ordini.'),

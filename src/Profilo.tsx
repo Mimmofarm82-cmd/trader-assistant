@@ -4,6 +4,7 @@ import { esiGet } from './lib/esi'
 import { cambiaImpostazioni, cercaSistema, salti, useImpostazioni } from './lib/impostazioni'
 import { attivaNotifiche, percheNoNotifiche, suonaAvviso } from './lib/avvisi'
 import { t, tx } from './lib/lingua'
+import Backup from './Backup'
 import Omega from './Omega'
 import StandingCommissioni from './Standing'
 import {
@@ -270,6 +271,8 @@ export default function Profilo({ characterId }: { characterId: number }) {
           {t('Funzionano finché il programma resta aperto, anche in secondo piano o ridotto a icona. Sul telefono il sistema lo mette in pausa poco dopo che cambi app: per riceverle tienilo aperto, meglio come app installata.')}
         </p>
       </div>
+
+      <Backup />
     </section>
   )
 }

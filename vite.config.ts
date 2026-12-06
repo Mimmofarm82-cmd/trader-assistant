@@ -4,6 +4,8 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 // https://vite.dev/config/
 export default defineConfig({
+  // Versione del programma scritta nei backup: data e ora della costruzione
+  define: { __VERSIONE_APP__: JSON.stringify(new Date().toISOString().slice(0, 16)) },
   plugins: [
     react(),
     // App installabile sul telefono e sul computer (PWA)

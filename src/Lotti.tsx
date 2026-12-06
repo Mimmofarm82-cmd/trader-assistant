@@ -1,0 +1,387 @@
+// Contabilità per lotto: da dove arriva ogni utile o perdita, verificabile riga per riga.
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { HUB } from './config'
+import { formattaData, formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
+import { dataOra, nomiOggetti, scaricaCsv } from './lib/esporta'
+import { useImpostazioni } from './lib/impostazioni'
+import { t } from './lib/lingua'
+import { costruisciLotti, type Contabilita, type Lotto, type OrigineDichiarata, type OrigineLotto } from './lib/lotti'
+import { prezziFuzzwork } from './lib/magazzino'
+import { leggiOrigini, ORIGINI, salvaOrigine } from './lib/origini'
+import { aggiornaStorico, type Transazione, type VoceRegistro } from './lib/profitti'
+
+export const nomeOrigine = (o: OrigineLotto) =>
+  ({
+    trading: t('Comprato per trading'),
+    estratto: t('Estratto (mining)'),
+    prodotto: t('Prodotto (industria)'),
+    dono: t('Dono o trasferimento'),
+    sconosciuto: t('Origine sconosciuta'),
+  })[o]
+
+const PAGINA = 50
+
+type Filtro = 'aperti' | 'tutti' | 'senza-costo'
+
+export default function Lotti({ characterId, attiva }: { characterId: number; attiva: boolean }) {
+  const imp = useImpostazioni()
+  const hub = HUB[imp.hubIndice] ?? HUB[0]
+  const [storico, setStorico] = useState<{ transazioni: Transazione[]; registro: VoceRegistro[] } | null>(null)
+  const [nomi, setNomi] = useState<Map<number, string>>(new Map())
+  const [offerte, setOfferte] = useState<Map<number, number> | null>(null)
+  const [origini, setOrigini] = useState(leggiOrigini)
+  const [errore, setErrore] = useState<string | null>(null)
+  const [erroreOfferte, setErroreOfferte] = useState(false)
+  const [caricamento, setCaricamento] = useState(false)
+  const [filtro, setFiltro] = useState<Filtro>('aperti')
+  const [quanti, setQuanti] = useState(PAGINA)
+
+  const carica = useCallback(async () => {
+    setCaricamento(true)
+    try {
+      const s = await aggiornaStorico(characterId)
+      setStorico(s)
+      setErrore(null)
+      const ids = [...new Set(s.transazioni.map((x) => x.type_id))]
+      if (ids.length) setNomi(await nomiOggetti(ids))
+    } catch (e) {
+      setErrore((e as Error).message)
+    } finally {
+      setCaricamento(false)
+    }
+  }, [characterId])
+
+  useEffect(() => {
+    if (attiva) carica()
+  }, [attiva, carica])
+
+  const conti: Contabilita | null = useMemo(
+    () => (storico ? costruisciLotti(storico.transazioni, storico.registro, origini) : null),
+    [storico, origini],
+  )
+
+  // Quanto offrono adesso i compratori nell'hub per la merce rimasta: una stima, non un incasso
+  const tipiResidui = useMemo(
+    () => [...new Set((conti?.lotti ?? []).filter((l) => l.quantitaResidua > 0).map((l) => l.typeId))].sort((a, b) => a - b),
+    [conti],
+  )
+  useEffect(() => {
+    if (!tipiResidui.length) return setOfferte(new Map())
+    let vivo = true
+    prezziFuzzwork(hub.stazione, tipiResidui)
+      .then((p) => {
+        if (!vivo) return
+        const m = new Map<number, number>()
+        for (const id of tipiResidui) {
+          const b = Number(p[id]?.buy?.max ?? 0)
+          if (b > 0) m.set(id, b)
+        }
+        setOfferte(m)
+        setErroreOfferte(false)
+      })
+      .catch(() => vivo && setErroreOfferte(true))
+    return () => {
+      vivo = false
+    }
+  }, [tipiResidui, hub.stazione])
+
+  const valutazione = useMemo(() => {
+    if (!conti || !offerte) return null
+    let valore = 0
+    let senzaOfferta = 0
+    for (const l of conti.lotti)
+      if (l.quantitaResidua > 0) {
+        const b = offerte.get(l.typeId)
+        if (b) valore += b * l.quantitaResidua
+        else senzaOfferta += l.quantitaResidua
+      }
+    return { valore, senzaOfferta }
+  }, [conti, offerte])
+
+  const nome = (id: number) => nomi.get(id) ?? t('Oggetto {id}', { id })
+
+  const visibili = (conti?.lotti ?? []).filter((l) =>
+    filtro === 'aperti' ? l.quantitaResidua > 0 : filtro === 'senza-costo' ? l.costo === null : true,
+  )
+
+  const esporta = () => {
+    if (!conti) return
+    const righe: (string | number | null)[][] = []
+    for (const l of [...conti.lotti].reverse()) {
+      const base = [
+        l.id,
+        nome(l.typeId),
+        nomeOrigine(l.origine),
+        dataOra(l.data),
+        l.transazioneAcquisto ?? null,
+        l.quantitaIniziale,
+        l.prezzoAcquisto,
+        l.costo,
+      ]
+      for (const v of l.vendite)
+        righe.push([...base, dataOra(v.data), v.transazione, v.quantita, v.prezzo, v.incasso, v.costo, v.tassa,
+          v.tassaStimata ? t('stimata') : '', v.risultato])
+      if (l.quantitaResidua > 0)
+        righe.push([...base, t('ancora da vendere'), null, l.quantitaResidua, null, null, l.costoResiduo, null, '', null])
+    }
+    scaricaCsv(
+      `contabilita-lotti-${new Date().toISOString().slice(0, 10)}.csv`,
+      [t('Lotto'), t('Oggetto'), t('Origine'), t('Data acquisto (ora di EVE)'), t('Transazione di acquisto'),
+        t('Pezzi iniziali'), t('Prezzo di acquisto (ISK)'), t('Costo del lotto (ISK)'), t('Data vendita (ora di EVE)'),
+        t('Transazione di vendita'), t('Pezzi'), t('Prezzo di vendita (ISK)'), t('Incasso (ISK)'), t('Costo attribuito (ISK)'),
+        t('Tassa di vendita (ISK)'), t('Tassa'), t('Risultato (ISK)')],
+      righe,
+    )
+  }
+
+  const segno = (n: number) => (n >= 0 ? 'positivo' : 'negativo')
+  const senzaCosto = conti ? (Object.entries(conti.ricavoSenzaCosto) as [OrigineDichiarata, number][]).filter(([, v]) => v !== 0) : []
+
+  return (
+    <section className="lotti">
+      <div className="ordini-testata">
+        <h2>{t('Contabilità per lotto')}</h2>
+        <button onClick={carica} disabled={caricamento}>
+          {caricamento ? t('Calcolo…') : t('Aggiorna')}
+        </button>
+      </div>
+      <p className="tenue piccolo">
+        {t('Ogni acquisto è un lotto. Metodo FIFO: ogni vendita consuma prima i pezzi comprati per primi dello stesso oggetto, in qualsiasi stazione. Prezzi e pezzi vengono dalle transazioni; dal registro del portafoglio prendo solo tasse e commissioni, così niente è contato due volte.')}
+      </p>
+
+      {errore && (
+        <div className="errore" role="alert">
+          {errore}
+        </div>
+      )}
+      {!conti && caricamento && <p className="tenue">{t('Calcolo…')}</p>}
+
+      {conti && (
+        <>
+          <div className="riepilogo">
+            <div className="riquadro">
+              <div className="etichetta">{t('Utile realizzato')}</div>
+              <div className={`valore isk-piccolo ${segno(conti.utileRealizzato)}`}>{formattaIsk(conti.utileRealizzato)}</div>
+            </div>
+            <div className="riquadro">
+              <div className="etichetta">{t('Capitale impegnato')}</div>
+              <div className="valore isk-piccolo">{formattaIsk(conti.capitaleImpegnato)}</div>
+            </div>
+            <div className="riquadro">
+              <div className="etichetta">{t('Merce non venduta, valutata')}</div>
+              <div className="valore isk-piccolo">
+                {valutazione ? formattaIsk(valutazione.valore) : erroreOfferte ? t('non disponibile') : '…'}
+              </div>
+            </div>
+          </div>
+
+          <ul className="piccolo voci-conto">
+            <li>
+              {t('Utile realizzato: incassi delle vendite − costo dei pezzi venduti − tasse di vendita assegnate, solo per la merce comprata. Il prezzo di un tuo ordine di vendita ancora aperto non conta: diventa utile quando si vende.')}
+            </li>
+            <li>
+              {t('Capitale impegnato: quanto hai pagato i {n} pezzi comprati e non ancora venduti.', { n: formattaNumero(conti.pezziResidui) })}
+            </li>
+            <li>
+              {t('Merce non venduta, valutata: pezzi rimasti × miglior offerta di acquisto a {hub} adesso (Fuzzwork), prima delle tasse. È una stima, non un incasso.', { hub: hub.nome })}
+              {valutazione && valutazione.senzaOfferta > 0 &&
+                ' ' + t('{n} pezzi non hanno compratori: valutati zero.', { n: formattaNumero(valutazione.senzaOfferta) })}
+            </li>
+            <li>
+              {t('Commissioni del broker non assegnate: {isk}. CCP non dice a quale ordine appartengono, quindi non le attribuisco a un lotto.', { isk: formattaIsk(conti.commissioniNonAssegnate) })}
+            </li>
+            {conti.tasseNonAssegnate !== 0 && (
+              <li>
+                {t('Tasse di vendita non assegnate: {isk}, perché nello stesso secondo c\'erano più vendite.', { isk: formattaIsk(conti.tasseNonAssegnate) })}
+              </li>
+            )}
+            {conti.tasseStimate !== 0 && (
+              <li>
+                {t('Tasse assegnate per orario (stimate): {isk}. Sono segnate con * nei lotti.', { isk: formattaIsk(conti.tasseStimate) })}
+              </li>
+            )}
+            <li>
+              <strong>
+                {t('Risultato del trading dopo i costi non assegnati: {isk}', {
+                  isk: formattaIsk(conti.utileRealizzato - conti.commissioniNonAssegnate - conti.tasseNonAssegnate),
+                })}
+              </strong>
+            </li>
+            {senzaCosto.map(([o, v]) => (
+              <li key={o}>
+                {t('Ricavo netto da merce senza acquisto salvato ({origine}): {isk}. Non è utile di trading: il costo non è noto.', {
+                  origine: nomeOrigine(o),
+                  isk: formattaIsk(v),
+                })}
+              </li>
+            ))}
+            {conti.transazioniDoppie > 0 && (
+              <li>{t('{n} transazioni doppie scartate.', { n: formattaNumero(conti.transazioniDoppie) })}</li>
+            )}
+          </ul>
+
+          <div className="filtri">
+            <div className="schede piccole" role="radiogroup" aria-label={t('Quali lotti')}>
+              {(
+                [
+                  ['aperti', t('Con pezzi rimasti')],
+                  ['senza-costo', t('Senza acquisto')],
+                  ['tutti', t('Tutti')],
+                ] as [Filtro, string][]
+              ).map(([id, testo]) => (
+                <button
+                  key={id}
+                  role="radio"
+                  aria-checked={filtro === id}
+                  className={filtro === id ? 'attiva' : ''}
+                  onClick={() => {
+                    setFiltro(id)
+                    setQuanti(PAGINA)
+                  }}
+                >
+                  {testo}
+                </button>
+              ))}
+            </div>
+            <button onClick={esporta} disabled={!conti.lotti.length}>
+              {t('Scarica il dettaglio (CSV)')}
+            </button>
+          </div>
+
+          {visibili.length === 0 && <p className="tenue">{t('Nessun lotto da mostrare.')}</p>}
+          <ul className="elenco">
+            {visibili.slice(0, quanti).map((l) => (
+              <SchedaLotto
+                key={l.id}
+                l={l}
+                nome={nome(l.typeId)}
+                origine={origini[l.typeId] ?? 'sconosciuto'}
+                cambiaOrigine={(o) => setOrigini(salvaOrigine(l.typeId, o))}
+              />
+            ))}
+          </ul>
+          {visibili.length > quanti && (
+            <button onClick={() => setQuanti(quanti + PAGINA)}>
+              {t('Mostra altri {n}', { n: Math.min(PAGINA, visibili.length - quanti) })}
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+function SchedaLotto({
+  l,
+  nome,
+  origine,
+  cambiaOrigine,
+}: {
+  l: Lotto
+  nome: string
+  origine: OrigineDichiarata
+  cambiaOrigine: (o: OrigineDichiarata) => void
+}) {
+  const segno = (n: number) => (n >= 0 ? 'positivo' : 'negativo')
+  const costi = l.vendite.reduce((s, v) => s + (v.costo ?? 0), 0)
+  return (
+    <li className="ordine lotto">
+      <img src={iconaOggetto(l.typeId)} alt="" width={40} height={40} />
+      <div className="ordine-corpo">
+        <details>
+          <summary>
+            <strong className="nome">{nome}</strong>
+            <div className="ordine-riga dati">
+              <span>
+                {nomeOrigine(l.origine)} · {formattaData(l.data)}
+              </span>
+              <span>
+                {l.costo === null
+                  ? t('{n} pz venduti', { n: formattaNumero(l.quantitaIniziale) })
+                  : t('{rimasti} di {iniziali} pz rimasti', {
+                      rimasti: formattaNumero(l.quantitaResidua),
+                      iniziali: formattaNumero(l.quantitaIniziale),
+                    })}
+              </span>
+              {l.risultato !== null && l.vendite.length > 0 && (
+                <span className={`profitto-riga ${segno(l.risultato)}`}>
+                  {l.risultato >= 0 ? t('Guadagno') : t('Perdita')} {formattaIsk(l.risultato)}
+                </span>
+              )}
+            </div>
+          </summary>
+
+          {l.costo !== null ? (
+            <p className="piccolo">
+              {t('Acquisto: {pezzi} pz a {prezzo} = {costo} (transazione {id}).', {
+                pezzi: formattaNumero(l.quantitaIniziale),
+                prezzo: formattaIsk(l.prezzoAcquisto ?? 0),
+                costo: formattaIsk(l.costo),
+                id: String(l.transazioneAcquisto),
+              })}
+            </p>
+          ) : (
+            <label className="piccolo">
+              <span className="etichetta">{t('Da dove arriva questo oggetto?')}</span>
+              <select value={origine} onChange={(e) => cambiaOrigine(e.target.value as OrigineDichiarata)}>
+                {ORIGINI.map((o) => (
+                  <option key={o} value={o}>
+                    {nomeOrigine(o)}
+                  </option>
+                ))}
+              </select>
+              <span className="tenue">
+                {t('Nessun acquisto salvato per questi pezzi: non li conto come comprati a zero. Vale per tutte le vendite di questo oggetto senza acquisto.')}
+              </span>
+            </label>
+          )}
+
+          {l.vendite.length > 0 && (
+            <div className="tabella-scorre">
+              <table className="tabella-minerale">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('Data')}</th>
+                    <th scope="col">{t('Pezzi')}</th>
+                    <th scope="col">{t('Incasso')}</th>
+                    <th scope="col">{t('Costo')}</th>
+                    <th scope="col">{t('Tassa')}</th>
+                    <th scope="col">{t('Risultato')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {l.vendite.map((v) => (
+                    <tr key={v.transazione}>
+                      <th scope="row">{formattaData(v.data)}</th>
+                      <td>{formattaNumero(v.quantita)}</td>
+                      <td>{formattaIsk(v.incasso)}</td>
+                      <td>{v.costo === null ? '—' : formattaIsk(v.costo)}</td>
+                      <td>
+                        {formattaIsk(v.tassa)}
+                        {v.tassaStimata && ' *'}
+                      </td>
+                      <td>{v.risultato === null ? '—' : formattaIsk(v.risultato)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {l.costo !== null && l.risultato !== null && l.vendite.length > 0 && (
+            <p className="tenue piccolo">
+              {t('Verifica: incassi {incasso} − costi {costi} − tasse {tasse} = {risultato}. Restano {pezzi} pz che sono costati {residuo}.', {
+                incasso: formattaIsk(l.incasso),
+                costi: formattaIsk(costi),
+                tasse: formattaIsk(l.tasse),
+                risultato: formattaIsk(l.risultato),
+                pezzi: formattaNumero(l.quantitaResidua),
+                residuo: formattaIsk(l.costoResiduo ?? 0),
+              })}
+            </p>
+          )}
+        </details>
+      </div>
+    </li>
+  )
+}

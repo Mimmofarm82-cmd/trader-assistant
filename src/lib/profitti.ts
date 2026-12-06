@@ -20,6 +20,8 @@ export interface VoceRegistro {
   ref_type: string
   amount?: number
   balance?: number // saldo del portafoglio dopo questa voce
+  context_id?: number // a cosa si riferisce (per le tasse: la transazione)
+  context_id_type?: string
 }
 
 export interface RigaProfitto {
