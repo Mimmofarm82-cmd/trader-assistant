@@ -1,0 +1,220 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { valutaMotore, calcolaLotto, scegliLottoMotore, valoreMotore, POLITICHE_MOTORE,
+  type InputMotore, type ObiettivoMotore } from '../src/lib/motoreOccasioni.ts'
+import { pianoMotore, valorePiano, type PartePiano, type CandidatoPiano } from '../src/lib/portafoglioMotore.ts'
+
+const ORA=Date.parse('2026-12-06T12:00:00Z'),G=86_400_000
+const p={quotaStazione:.25,quotaPersonale:.05,quotaFlussoAcquisto:.5,giorniAcquistoMassimi:2,giorniVenditaMassimi:3,
+  giorniMinimiPerGiro:1,modificheAcquisto:1,modificheVendita:2,scostamentoPerModifica:.005,scontoReinserimento:0,
+  commissioneMinima:100,margineMinimo:.04,ribassoStress:.05,massimoPrezzoSuStorico:1.15,giorniAttiviMinimi:25,
+  massimoRitardoStoricoGiorni:2,massimaEtaPrezziMs:900000}
+const input=(buy=100000,sell=150000,budget=10000000,volume=10000):InputMotore=>({
+  dati:{acquisto:buy,vendita:sell,budget,tasse:{broker:.02,vendita:.05},prezziConfermati:true,oraPrezzi:ORA,
+    storia:Array.from({length:60},(_,i)=>({data:new Date(Math.floor(ORA/G)*G-(60-i)*G).toISOString().slice(0,10),
+      media:(buy+sell)/2,alto:sell,basso:buy*.9,volume}))},parametri:{...p},evidenza:[]})
+const dec=(i=input(),obiettivo:ObiettivoMotore='profitto')=>valutaMotore(i,{profilo:'equilibrato',obiettivo},ORA)
+
+test('motore 2: prezzi non confermati, vecchi o futuri non diventano occasioni',()=>{
+  for(const profilo of ['prudente','equilibrato','aggressivo'] as const)
+    for(const obiettivo of ['profitto','rendimento','velocita','pocoLavoro'] as const)
+      for(const extra of [{prezziConfermati:false},{oraPrezzi:ORA-900001},{oraPrezzi:ORA+60001}]){
+        const i=input();Object.assign(i.dati,extra)
+        assert.equal(valutaMotore(i,{profilo,obiettivo},ORA).ammissibile,false)
+      }
+})
+test('motore 2: prezzi incrociati e tick non validi sono rifiutati',()=>{
+  assert.ok(dec(input(10000,15000)).ammissibile)
+  assert.equal(dec(input(10000.01,15000)).ammissibile,false)
+  assert.equal(dec(input(100000,100000)).ammissibile,false)
+})
+test('motore 2: dati e tariffe invalidi falliscono, senza valori finanziari inventati',()=>{
+  for(const prezzo of [NaN,Infinity,-1])assert.equal(dec(input(prezzo)).ammissibile,false)
+  const i=input();i.dati.tasse.vendita=NaN
+  assert.equal(dec(i).ammissibile,false)
+  i.dati.tasse.vendita=.99
+  assert.equal(dec(i).ammissibile,false)
+})
+test('motore 2: storico insufficiente o obsoleto non è liquidità',()=>{
+  const i=input();i.dati.storia=i.dati.storia.slice(-3)
+  assert.deepEqual(dec(i).motivi,['storico'])
+  const j=input();j.dati.storia=j.dati.storia.slice(0,-10)
+  assert.equal(dec(j).ammissibile,false)
+})
+test('motore 2: il giorno corrente è incompleto, un picco non moltiplica il flusso',()=>{
+  const a=dec(),i=input()
+  i.dati.storia.push({data:'2026-12-06',media:120000,alto:150000,basso:90000,volume:1e9})
+  assert.equal(dec(i).volumeRegione,a.volumeRegione)
+  i.dati.storia.at(-2)!.volume=1e9
+  assert.equal(dec(i).volumeRegione,a.volumeRegione)
+})
+test('motore 2: lo stile cambia vincoli e quantità, mai la domanda del mercato',()=>{
+  const i=input()
+  const ds=(['prudente','equilibrato','aggressivo'] as const).map(profilo=>valutaMotore(i,{profilo,obiettivo:'profitto'},ORA))
+  for(const d of ds){assert.equal(d.flussi.acquisto,ds[0].flussi.acquisto);assert.equal(d.flussi.vendita,ds[0].flussi.vendita)}
+  assert.ok(ds[0].massimo<=ds[1].massimo&&ds[1].massimo<=ds[2].massimo)
+})
+test('motore 2: nessuno storico personale significa fiducia bassa, non dati osservati',()=>{
+  const d=dec();assert.ok(d.ammissibile);assert.equal(d.fiducia,'bassa')
+  assert.deepEqual(d.origineFlussi,{acquisto:'ipotesi',vendita:'ipotesi'})
+})
+test('motore 2: calibrare gli acquisti non accelera le vendite',()=>{
+  const a=dec(),i=input()
+  i.evidenza=[{acquisto:true,fattore:2,affidabilita:'alta',ordini:5,giorni:20}]
+  const b=dec(i)
+  assert.equal(b.flussi.acquisto,a.flussi.acquisto*2)
+  assert.equal(b.flussi.vendita,a.flussi.vendita)
+  assert.equal(b.fiducia,'bassa')
+})
+test('motore 2: fiducia alta richiede evidenza di entrambi i lati',()=>{
+  const i=input();i.evidenza=[true,false].map(acquisto=>({acquisto,fattore:1,affidabilita:'alta',ordini:5,giorni:20}))
+  assert.equal(dec(i).fiducia,'alta')
+  i.evidenza[1].ordini=3;i.evidenza[1].giorni=5
+  assert.equal(dec(i).fiducia,'media')
+  i.evidenza[1].ordini=0
+  assert.equal(dec(i).fiducia,'bassa')
+})
+test('motore 2: tutte le quantità mantengono ordine degli scenari e costi riconciliati',()=>{
+  const d=dec()
+  for(let q=d.minimoEconomico;q<=d.massimo;q++){
+    const l=calcolaLotto(d,q);assert.ok(l)
+    assert.ok(l.giorni.rapido<=l.giorni.riferimento&&l.giorni.riferimento<=l.giorni.lento)
+    assert.ok(l.alGiorno.prudente<=l.alGiorno.riferimento&&l.alGiorno.riferimento<=l.alGiorno.favorevole)
+    assert.ok(l.costi.capitaleNecessario<=d.input.dati.budget)
+    assert.equal(l.alGiorno.riferimento,l.costi.netto/l.giorni.riferimento)
+    assert.equal(l.alGiorno.prudente,l.stress.netto/l.giorni.lento)
+    assert.ok(l.stress.reinserimenti>=l.costi.reinserimenti)
+  }
+})
+test('motore 2: piccoli lotti sconvenienti non eliminano il lotto economico',()=>{
+  const d=dec(input(1,1.5,10000,1000000))
+  assert.ok(d.ammissibile);assert.ok(d.minimoEconomico>1)
+  assert.equal(calcolaLotto(d,d.minimoEconomico-1),null)
+  assert.ok(calcolaLotto(d,d.minimoEconomico))
+})
+test('motore 2: il tempo disponibile si applica al flusso una sola volta',()=>{
+  const a=dec(),b=valutaMotore(input(),{profilo:'equilibrato',obiettivo:'pocoLavoro',fattoreTempo:.5},ORA)
+  const q=Math.min(a.massimo,b.massimo)
+  assert.equal(b.flussi.acquisto,a.flussi.acquisto/2)
+  assert.equal(calcolaLotto(b,q)!.giorniAcquisto,calcolaLotto(a,q)!.giorniAcquisto*2)
+  assert.equal(calcolaLotto(b,q)!.costi.netto,calcolaLotto(a,q)!.costi.netto)
+})
+test('motore 2: classifica sceglie una quantità per l’obiettivo, non sempre il massimo',()=>{
+  const d=dec(input(),'velocita'),l=scegliLottoMotore(d)!
+  assert.ok(l.quantita<d.massimo)
+  assert.ok(valoreMotore(l,'velocita')>=valoreMotore(d.lotto!,'velocita'))
+})
+test('motore 2: il calcolo non modifica gli input e resta riproducibile',()=>{
+  const i=input(),prima=structuredClone(i)
+  assert.deepEqual(dec(i),dec(i));assert.deepEqual(i,prima)
+})
+
+const candidati=(obiettivo:ObiettivoMotore):CandidatoPiano[]=>[1,2,3].map((id)=>({typeId:id,gruppo:id===3?'B':'A',
+  motore:dec(input(100,220,1500+id*100,10000),obiettivo)}))
+test('portafoglio 2: capitale unico, riserva, categorie e due slot per oggetto',()=>{
+  const r=pianoMotore(candidati('profitto'),10000,[],4)
+  assert.ok(r.parti.length>0&&r.parti.length<=2)
+  assert.equal(r.investito,r.parti.reduce((s,x)=>s+x.lotto.costi.capitaleNecessario,0))
+  assert.ok(r.investito<=8000)
+  for(const x of r.parti)assert.ok(x.lotto.costi.capitaleNecessario<=2000)
+  for(const g of ['A','B'])assert.ok(r.parti.filter(x=>x.gruppo===g).reduce((s,x)=>s+x.lotto.costi.capitaleNecessario,0)<=4500)
+})
+test('portafoglio 2: slot mancanti o tempo zero non autorizzano un piano',()=>{
+  for(const slots of [null,0,1])assert.equal(pianoMotore(candidati('profitto'),10000,[],slots).parti.length,0)
+  assert.equal(pianoMotore(candidati('profitto'),10000,[],10,0).parti.length,0)
+})
+test('portafoglio 2: esposizioni già presenti riducono le quote',()=>{
+  const r=pianoMotore(candidati('profitto'),10000,[{typeId:1,gruppo:'A',capitaleACosto:15000}],10)
+  assert.equal(r.parti.some(x=>x.typeId===1),false)
+  assert.equal(r.parti.some(x=>x.gruppo==='A'),false)
+})
+test('portafoglio 2: identico con input riordinato e nessun tipo ripetuto',()=>{
+  const c=candidati('profitto')
+  assert.deepEqual(pianoMotore(c,10000,[],10),pianoMotore([...c].reverse(),10000,[],10))
+  const r=pianoMotore([...c,...c],10000,[],10)
+  assert.equal(new Set(r.parti.map(x=>x.typeId)).size,r.parti.length)
+})
+for(const obiettivo of ['profitto','rendimento','velocita','pocoLavoro'] as const)test(`portafoglio 2: obiettivo ${obiettivo} coincide con ricerca esaustiva nei casi piccoli`,()=>{
+  const c=candidati(obiettivo),r=pianoMotore(c,10000,[],4)
+  let migliore=-Infinity
+  const rec=(i:number,scelte:PartePiano[])=>{
+    migliore=Math.max(migliore,valorePiano(scelte,obiettivo))
+    if(i===c.length||scelte.length===2)return
+    rec(i+1,scelte)
+    const x=c[i]
+    for(let q=1;q<=x.motore.massimo;q++){
+      const lotto=calcolaLotto(x.motore,q)
+      if(!lotto||lotto.costi.capitaleNecessario>2000)continue
+      const tutti=[...scelte,{typeId:x.typeId,gruppo:x.gruppo,lotto}]
+      if(tutti.reduce((s,y)=>s+y.lotto.costi.capitaleNecessario,0)>8000)continue
+      if(tutti.filter(y=>y.gruppo===x.gruppo).reduce((s,y)=>s+y.lotto.costi.capitaleNecessario,0)>4500)continue
+      rec(i+1,tutti)
+    }
+  }
+  rec(0,[])
+  assert.ok(r.esatto)
+  assert.ok(Math.abs(valorePiano(r.parti,obiettivo)-migliore)<1e-8)
+})
+test('portafoglio 2: il limite di lavoro è esplicito, non peggiora il riferimento fattibile',()=>{
+  const r=pianoMotore(candidati('profitto'),10000,[],4,null,1)
+  assert.equal(r.esatto,false);assert.ok(r.profitto>=r.profittoGreedy)
+})
+test('portafoglio 2: un patrimonio incerto non diventa budget zero silenzioso',()=>{
+  assert.throws(()=>pianoMotore(candidati('profitto'),Infinity,[],4),RangeError)
+  assert.throws(()=>pianoMotore(candidati('profitto'),10000,[{typeId:4,gruppo:'B',capitaleACosto:NaN}],4),RangeError)
+})
+test('motore 2: i limiti di rischio restano ordinati',()=>{
+  assert.ok(POLITICHE_MOTORE.prudente.quotaOggetto<POLITICHE_MOTORE.aggressivo.quotaOggetto)
+})
+
+test('motore 2: senza modifiche previste resta il lavoro di inserire i due ordini',()=>{
+  const i=input();i.parametri.modificheAcquisto=0;i.parametri.modificheVendita=0
+  const d=dec(i,'pocoLavoro'),l=d.lotto!
+  assert.ok(d.ammissibile)
+  assert.equal(l.modificheAlGiorno,0)
+  assert.equal(l.interventiAlGiorno,2/l.giorni.riferimento)
+  assert.ok(Number.isFinite(valoreMotore(l,'pocoLavoro')))
+})
+
+test('strategie del motore 2: riducono il lotto prima di scartare un oggetto',()=>{
+  const d=dec()
+  d.regole={strategia:{id:'s',nome:'Rotazione',gruppo:{tipo:'tutte',regole:[{campo:'durata',op:'<=',valore:2}]}},categoria:'Ship Equipment',rischio:'basso'}
+  assert.ok(d.lotto!.giorni.lento>2)
+  const l=scegliLottoMotore(d)
+  assert.ok(l);assert.ok(l.giorni.lento<=2);assert.ok(l.quantita<d.massimo)
+})
+
+test('strategie del motore 2: trovano una fascia stretta di capitale fuori dai campioni geometrici',()=>{
+  const d=dec(),q=47,l=calcolaLotto(d,q)!
+  assert.ok(d.massimo-d.minimoEconomico>64)
+  const capitale=l.costi.capitaleNecessario
+  d.regole={strategia:{id:'s',nome:'Fascia stretta',gruppo:{tipo:'tutte',regole:[
+    {campo:'capitale',op:'>=',valore:capitale},{campo:'capitale',op:'<=',valore:capitale}]}},categoria:'Ship Equipment',rischio:'basso'}
+  assert.equal(scegliLottoMotore(d)!.quantita,q)
+})
+
+test('strategie del motore 2: il piano mantiene i vincoli quando cambia le quantità',()=>{
+  const d=dec()
+  d.regole={strategia:{id:'s',nome:'Breve',gruppo:{tipo:'tutte',regole:[{campo:'durata',op:'<=',valore:2}]}},categoria:'Ship Equipment',rischio:'basso'}
+  d.lotto=scegliLottoMotore(d)
+  const r=pianoMotore([{typeId:1,gruppo:'A',motore:d}],10000000,[],4)
+  assert.ok(r.parti.length>0)
+  for(const x of r.parti)assert.ok(x.lotto.giorni.lento<=2)
+})
+
+test('strategie del motore 2: una categoria ignota non soddisfa neppure un filtro di esclusione',()=>{
+  const d=dec()
+  d.regole={strategia:{id:'s',nome:'No navi',gruppo:{tipo:'tutte',regole:[{campo:'categoria',op:'!=',valore:'Ships'}]}},categoria:null,rischio:'basso'}
+  assert.equal(scegliLottoMotore(d),null)
+})
+
+test('filtri manuali: il limite del tempo riduce il lotto e resta valido nel piano',()=>{
+  const d=dec()
+  d.vincoli={compraMax:2,vendiMax:null}
+  d.lotto=scegliLottoMotore(d)
+  assert.ok(d.lotto)
+  assert.ok(d.lotto.quantita<d.massimo)
+  const r=pianoMotore([{typeId:1,gruppo:'A',motore:d}],10000000,[],4)
+  assert.ok(r.parti.length>0)
+  for(const x of r.parti)assert.ok(x.lotto.giorniAcquisto/d.flussi.lento<=2+1e-8)
+})

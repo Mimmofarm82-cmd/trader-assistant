@@ -10,8 +10,8 @@ const percento = (n: number) => new Intl.NumberFormat(locale, { style: 'percent'
 export default function SoglieOccasione({ o, budget }: { o: Occasione; budget: number }) {
   const v = o.valutazioneTrading
   if (!v || !o.tariffeTrading || v.quantita < 1 || !(budget > 0) || !Number.isFinite(budget)) return null
-  const p = LOGICA_TRADING
-  const flusso = Math.floor(Math.min(v.acquistiAlGiornoIpotizzati * p.giorniAcquistoMassimi, v.venditeAlGiornoIpotizzate * p.giorniVenditaMassimi))
+  const p = o.motore?.parametriCosti ?? LOGICA_TRADING
+  const flusso = o.motore?.massimo ?? Math.floor(Math.min(v.acquistiAlGiornoIpotizzati * p.giorniAcquistoMassimi, v.venditeAlGiornoIpotizzate * p.giorniVenditaMassimi))
   const s = calcolaSoglie({
     acquisto: o.prezzoAcquisto,
     vendita: o.prezzoVendita,

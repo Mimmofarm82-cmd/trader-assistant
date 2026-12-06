@@ -123,28 +123,27 @@ test('scheda React: distingue volume regionale, quantità per giro e ipotesi', a
 })
 
 // ---------- scenari dei volumi (tutti provvisori) ----------
-test('ogni occasione porta i tre scenari con le loro quote, e il prudente è il riferimento', async () => {
-  const { SCENARI_TRADING, SCENARIO_RIFERIMENTO } = await server.ssrLoadModule('/src/config.ts')
-  assert.equal(SCENARIO_RIFERIMENTO, 'prudente')
-  assert.deepEqual(Object.keys(risultato.scenari).sort(), Object.keys(SCENARI_TRADING).sort())
-  for (const [k, q] of Object.entries(SCENARI_TRADING)) {
-    assert.equal(risultato.scenari[k].ipotesi.quotaStazione, q.quotaStazione)
-    assert.equal(risultato.scenari[k].ipotesi.quotaPersonale, q.quotaPersonale)
-  }
-  assert.equal(risultato.valutazioneTrading, risultato.scenari.prudente)
+test('ogni occasione usa un riferimento unico e bande di sensibilità esplicite', () => {
+  const d=risultato.motore,l=d.lotto
+  assert.equal(d.versione,2)
+  assert.equal(d.input.parametri.quotaStazione,.25)
+  assert.equal(d.input.parametri.quotaPersonale,.05)
+  assert.equal(d.fiducia,'bassa')
+  assert.ok(l.alGiorno.prudente<=l.alGiorno.riferimento)
+  assert.ok(l.alGiorno.riferimento<=l.alGiorno.favorevole)
+  assert.equal(risultato.profittoGiornaliero,l.costi.netto/l.giorni.riferimento)
 })
-test('cambiare scenario cambia quantità e profitto, senza rifare la ricerca', () => {
-  const pru = occasioni.conScenario(risultato, 'prudente')
-  const ott = occasioni.conScenario(risultato, 'ottimistico')
-  assert.ok(ott.pezziAlGiorno >= pru.pezziAlGiorno)
-  assert.equal(ott.investimento, ott.valutazioneTrading.costi.capitaleNecessario)
-  assert.equal(ott.profittoGiornaliero, ott.valutazioneTrading.costi.netto / ott.valutazioneTrading.giorniGiro)
-  // l'originale non cambia
-  assert.equal(risultato.valutazioneTrading, risultato.scenari.prudente)
+test('una vecchia preferenza ottimistica non aumenta quantità o profitto del motore 2', () => {
+  const prima=structuredClone(risultato)
+  const pru=occasioni.conScenario(risultato,'prudente'),ott=occasioni.conScenario(risultato,'ottimistico')
+  assert.equal(ott.pezziAlGiorno,pru.pezziAlGiorno)
+  assert.equal(ott.profittoGiornaliero,pru.profittoGiornaliero)
+  assert.deepEqual(risultato,prima)
 })
-test('uno scenario in cui l’occasione non passa i controlli la toglie', () => {
-  const finto = { ...risultato, scenari: { ...risultato.scenari, intermedio: { ...risultato.scenari.intermedio, ammissibile: false } } }
-  assert.equal(occasioni.conScenario(finto, 'intermedio'), null)
+test('nessuno scenario può riabilitare prezzi vecchi', () => {
+  const finto=structuredClone(risultato)
+  finto.motore.input.dati.oraPrezzi=Date.now()-LOGICA_TRADING.massimaEtaPrezziMs-1000
+  for(const k of ['prudente','intermedio','ottimistico'])assert.equal(occasioni.conScenario(finto,k),null)
 })
 test('confronto: ogni scenario divide lo STESSO budget con riserva e limiti, non somma occasioni', async () => {
   const { dividi } = await server.ssrLoadModule('/src/lib/divisione.ts')
@@ -160,4 +159,48 @@ test('confronto: ogni scenario divide lo STESSO budget con riserva e limiti, non
     assert.ok(d.investito <= capitale * (1 - CAPITALE_TRADING.riserva) + 1e-6)
     assert.ok(d.parti.every((x) => x.isk <= capitale * CAPITALE_TRADING.quotaOggetto + 1e-6))
   }
+})
+
+test('ricerca annullata prima dell’avvio non fa richieste né aggiorna il rapporto',async()=>{
+  let chiamate=0,rapporti=0
+  globalThis.fetch=async()=>{chiamate++;throw new Error('Non deve essere chiamato')}
+  const c=new AbortController();c.abort()
+  await assert.rejects(()=>occasioni.cercaOccasioni(hub,10000000,tasse,()=>{},true,occasioni.NESSUN_FILTRO,new Set(),
+    {signal:c.signal,rapporto:()=>{rapporti++}}),{name:'AbortError'})
+  assert.equal(chiamate,0);assert.equal(rapporti,0)
+})
+
+test('pagina del motore 2: capitale unico e nessun pulsante per gonfiare i volumi',async()=>{
+  const {default:Occasioni}=await server.ssrLoadModule('/src/Occasioni.tsx')
+  const html=renderToStaticMarkup(createElement(Occasioni,{characterId:123456,saldo:25000000}))
+  assert.ok(html.includes('Capitale totale per la ricerca'))
+  assert.ok(html.includes('Un solo riferimento, tre esiti da confrontare'))
+  assert.equal(html.includes('aria-label="Scenario dei volumi'),false)
+  assert.equal(html.includes('Nessun rischio rilevato'),false)
+})
+
+test('sincronizzazione annullata: non salva un mezzo storico nel personaggio attivo',async()=>{
+  const {aggiornaStorico}=await server.ssrLoadModule('/src/lib/profitti.ts')
+  const c=new AbortController(),prima=memoria.get('ta.transazioni')
+  memoria.set('ta.sessione',JSON.stringify({characterId:123456,characterName:'Demo',accessToken:'token-fittizio',refreshToken:'nessuno',scadenza:Date.now()+3600000}))
+  globalThis.fetch=async(_url,init)=>{
+    assert.equal(init.signal,c.signal)
+    c.abort()
+    return new Response('[]',{headers:{'X-Pages':'1'}})
+  }
+  await assert.rejects(()=>aggiornaStorico(123456,false,c.signal),{name:'AbortError'})
+  assert.equal(memoria.get('ta.transazioni'),prima)
+})
+
+test('cambio personaggio durante la lettura: una risposta vecchia non sovrascrive i dati',async()=>{
+  const {aggiornaStorico}=await server.ssrLoadModule('/src/lib/profitti.ts')
+  const c=new AbortController(),prima=memoria.get('ta.transazioni')
+  const sessione={characterId:123456,characterName:'Demo',accessToken:'token-fittizio',refreshToken:'nessuno',scadenza:Date.now()+3600000}
+  memoria.set('ta.sessione',JSON.stringify(sessione))
+  globalThis.fetch=async()=>{
+    memoria.set('ta.sessione',JSON.stringify({...sessione,characterId:654321}))
+    return new Response('[]',{headers:{'X-Pages':'1'}})
+  }
+  await assert.rejects(()=>aggiornaStorico(123456,false,c.signal),{name:'AbortError'})
+  assert.equal(memoria.get('ta.transazioni'),prima)
 })

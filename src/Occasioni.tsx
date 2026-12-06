@@ -1,30 +1,31 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRiempiUnaVolta } from './lib/riempiUnaVolta'
 import {
   HUB,
   OBIETTIVI,
   PROFILI,
   RICERCA,
-  SCENARI_TRADING,
   TEMPO_TRADING,
   type Hub,
   type NomeProfilo,
   type Obiettivo,
-  type ScenarioTrading,
 } from './config'
 import { salvaPrevisione } from './lib/previsioni'
 import { notifica, suonaAvviso } from './lib/avvisi'
 import { pubblica, pubblicaOccasioni, type Cosa } from './lib/daFare'
-import { calcolaPunteggio, valorePerObiettivo, type Punteggio } from './lib/punteggio'
-import Divisione, { nomeScenario } from './Divisione'
+import type { Punteggio } from './lib/punteggio'
+import Divisione from './Divisione'
+import { useCapitale } from './Capitale'
+import { POLITICHE_MOTORE } from './lib/motoreOccasioni'
+import DettaglioMotore from './DettaglioMotore'
 import Grafico from './Grafico'
 import { esiGetTutte, esiPost, formattaBreve, formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { esperienzaPerOggetto, type Esperienza } from './lib/esperienza'
-import { transazioniSalvate } from './lib/profitti'
+import { aggiornaStorico, transazioniSalvate } from './lib/profitti'
 import { locale, t, tx } from './lib/lingua'
 import { apriNelGioco, testoFinestraInviata } from './lib/mercato'
-import { cercaOccasioni, conScenario, type FiltriRicerca, type Occasione } from './lib/occasioni'
-import FiltriOccasioni, { FILTRI_VUOTI, filtriAttivi, leggiFiltri } from './FiltriOccasioni'
+import { cercaOccasioni, applicaMotore, applicaStrategiaMotore, punteggioMotore, confrontaMotore, type RapportoRicerca, type FiltriRicerca, type Occasione } from './lib/occasioni'
+import FiltriOccasioni, { FILTRI_VUOTI, leggiFiltri } from './FiltriOccasioni'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { leggiNascosti, salvaNascosti } from './lib/nascosti'
 import { aggiungiPreferito, togliPreferito, usePreferiti } from './lib/preferiti'
@@ -35,7 +36,7 @@ import ModuloOrdine from './ModuloOrdine'
 import TempoDisponibile from './TempoDisponibile'
 import SoglieOccasione from './SoglieOccasione'
 import { adattaAlTempo } from './lib/tempoTrading'
-import { applica, type Valori } from './lib/strategie'
+import { applica, type Valori, type Strategia } from './lib/strategie'
 import { attivaStrategia, useStrategie } from './lib/strategieSalvate'
 import { testoCondizione } from './Strategie'
 import { giorniPerRiempire, testoTempo } from './lib/velocita'
@@ -106,6 +107,15 @@ const ETICHETTA_RISCHIO = {
   alto: () => t('Rischio alto'),
 }
 
+const MOTIVI_RICERCA:Record<string,()=>string>={
+  dati:()=>t('Dati mancanti, vecchi o non verificati'),prezzi:()=>t('Prezzi non utilizzabili'),incrocio:()=>t('Prezzi incrociati'),
+  quotazioni:()=>t('Quotazioni mancanti'),storico:()=>t('Storico insufficiente'),bolla:()=>t('Prezzo fuori dallo storico'),
+  flusso:()=>t('Quantità incompatibile con i tempi'),budget:()=>t('Capitale insufficiente'),margine:()=>t('Margine insufficiente'),
+  stress:()=>t('Ribasso di prova non sostenibile'),categoria:()=>t('Prodotti fuori dal perimetro'),filtri:()=>t('Filtri di ricerca'),
+  prefiltro:()=>t('Prefiltro sui prezzi'),esposizione:()=>t('Ordini già aperti'),
+  'lettura-fallita':()=>t('Letture non riuscite'),book:()=>t('Book incompleto o senza entrambi i lati'),
+}
+
 export default function Occasioni({
   characterId,
   saldo,
@@ -114,9 +124,16 @@ export default function Occasioni({
   saldo: number | null
 }) {
   const imp = useImpostazioni()
+  const capitaleLetto = useCapitale(characterId, saldo)
+  const richiestaRicerca = useRef<{id:number;controller:AbortController}|null>(null)
+  const sequenzaRicerca = useRef(0)
+  const [rapporto, setRapporto] = useState<RapportoRicerca|null>(null)
   const hubIndice = imp.hubIndice
   const setHubIndice = (i: number) => cambiaImpostazioni({ hubIndice: i })
   const [budgetMilioni, setBudgetMilioni] = useState<string>('')
+  const capitaleRichiesto=Number(budgetMilioni.replace(',','.'))*1_000_000
+  const capitaleRicerca=capitaleLetto.cap?Math.min(capitaleRichiesto,capitaleLetto.cap.spendibile):0
+  const budget=capitaleRicerca*POLITICHE_MOTORE[imp.profilo].quotaOggetto
   const [tasse, setTasse] = useState<Tasse | null>(null)
   const [occasioni, setOccasioni] = useState<Occasione[] | null>(null)
   const [avanzamento, setAvanzamento] = useState<string | null>(null)
@@ -142,6 +159,7 @@ export default function Occasioni({
   const [perNome, setPerNome] = useState(false) // l'ultima ricerca era per nome
   const compraMax = testiFiltri.compraMax === '' ? Infinity : Number(testiFiltri.compraMax)
   const vendiMax = testiFiltri.vendiMax === '' ? Infinity : Number(testiFiltri.vendiMax)
+  const margineMin=leggiFiltri(testiFiltri).filtri.margineMin
   const nonNascoste = useMemo(
     () => occasioni?.filter((o) => !nascosti.includes(o.typeId)),
     [occasioni, nascosti],
@@ -158,65 +176,40 @@ export default function Occasioni({
   // secondo lo scenario dei volumi (provvisorio). Lo stesso conto serve al confronto fra scenari.
   const archivioStrategie = useStrategie()
   const strategia = archivioStrategie.elenco.find((s) => s.id === archivioStrategie.attiva) ?? null
-  const { scelte: valutate, confronto, esclusiStrategia } = useMemo(() => {
-    const esclusi: Partial<Record<ScenarioTrading, number>> = {}
-    const valuta = (scenario: ScenarioTrading) => {
-    const elenco = (nonNascoste ?? [])
-      .map((o) => conScenario(o, scenario))
-      .filter((o): o is Occasione => o !== null)
-      .filter((o) => perNome || !escludiRischiose || o.rischio !== 'alto')
-      .filter((o) => {
-        if (perNome) return true
-        const x = tempi(o)
-        return x.compra <= compraMax && x.vendi <= vendiMax
-      })
-      .map((o) => {
-        const p = calcolaPunteggio(o.misure, imp.profilo, esperienze.get(o.typeId))
-        return { o, p: imp.obiettivo === 'pocoLavoro' ? { ...p, tempo: adattaAlTempo(p.interventi, imp.tempoTrading, TEMPO_TRADING) } : p }
-      })
-      // Strategia personale: solo DOPO i controlli obbligatori qui sopra; un dato mancante non passa
-      .flatMap((x) => {
-        if (!strategia || perNome) return [x]
-        const valori: Valori = {
-          categoria: x.o.categoriaTrading ?? null,
-          margine: x.o.margine * 100,
-          volume: x.o.volumeGiornaliero,
-          capitale: x.o.investimento,
-          durata: x.o.valutazioneTrading && Number.isFinite(x.o.valutazioneTrading.giorniGiro) ? x.o.valutazioneTrading.giorniGiro : null,
-          profitto: x.p.atteso,
-          cambi: x.p.interventi,
-          affidabilita: affidabilitaDueLati(x.o.calibrazione),
-          rischio: x.o.rischio,
-        }
-        const r = applica(strategia.gruppo, valori)
-        if (!r.passa) {
-          esclusi[scenario] = (esclusi[scenario] ?? 0) + 1
-          return []
-        }
-        return [{ ...x, p: { ...x.p, strategia: { nome: strategia.nome, spiegazioni: r.spiegazioni } } }]
-      })
-    // Per il rendimento ignoro gli oggetti che renderebbero troppo poco in assoluto.
-    const massimo = Math.max(0, ...elenco.map((x) => x.p.atteso))
-      return elenco
-      .filter(
-        (x) =>
-          perNome ||
-          (imp.obiettivo !== 'rendimento' && imp.obiettivo !== 'velocita') ||
-          x.p.atteso >= massimo * RICERCA.minimoPerRendimento,
-      )
-      .sort((a, b) =>
-        imp.obiettivo === 'velocita'
-          ? giro(a.o) - giro(b.o)
-          : valorePerObiettivo(b.p, imp.obiettivo) - valorePerObiettivo(a.p, imp.obiettivo),
-      )
-      .slice(0, RICERCA.quanti)
+  const oraValutazione = Math.floor(useAdesso()/60_000)*60_000
+  const { scelte: valutate, esclusiStrategia, esclusiMotore } = useMemo(() => {
+    let esclusiStrategia=0,esclusiMotore=0
+    const elenco:{o:Occasione;p:Punteggio}[]=[]
+    for(const originale of nonNascoste??[]){
+      let o=applicaMotore(originale,imp.profilo,imp.obiettivo,1,oraValutazione,budget)
+      if(o&&imp.obiettivo==='pocoLavoro'){
+        const adattamento=adattaAlTempo(o.motore?.lotto?.interventiAlGiorno??1,imp.tempoTrading,TEMPO_TRADING)
+        o=applicaMotore(originale,imp.profilo,imp.obiettivo,adattamento.fattore,oraValutazione,budget)
+      }
+      if(!o){esclusiMotore++;continue}
+      if(!perNome&&escludiRischiose&&o.rischio==='alto'){esclusiMotore++;continue}
+      if(!perNome){
+        const vincoli:Strategia={id:'vincoli-ricerca',nome:'Vincoli della ricerca',gruppo:{tipo:'tutte',regole:[
+          {campo:'volume',op:'>=',valore:0},...(strategia?[strategia.gruppo]:[]),
+          ...(margineMin!==null?[{campo:'margine' as const,op:'>=' as const,valore:margineMin*100}]:[])]}}
+        o=applicaStrategiaMotore(o,vincoli,{compraMax:Number.isFinite(compraMax)?compraMax:null,vendiMax:Number.isFinite(vendiMax)?vendiMax:null})
+        if(!o){if(strategia)esclusiStrategia++;else esclusiMotore++;continue}
+      }
+      const p=punteggioMotore(o)
+      if(strategia&&!perNome){
+        const valori:Valori={categoria:o.categoriaTrading??null,margine:o.margine*100,volume:o.volumeGiornaliero,
+          capitale:o.investimento,durata:o.motore?.lotto?.giorni.lento??null,profitto:p.atteso,cambi:o.motore?.lotto?.modificheAlGiorno??p.interventi,
+          affidabilita:affidabilitaDueLati(o.calibrazione),rischio:o.rischio}
+        const r=applica(strategia.gruppo,valori)
+        if(!r.passa){esclusiStrategia++;continue}
+        p.strategia={nome:strategia.nome,spiegazioni:r.spiegazioni}
+      }
+      elenco.push({o,p})
     }
-    const confronto = Object.fromEntries(
-      (Object.keys(SCENARI_TRADING) as ScenarioTrading[]).map((k) => [k, valuta(k)]),
-    ) as Record<ScenarioTrading, { o: Occasione; p: Punteggio }[]>
-    return { scelte: confronto[imp.scenarioTrading], confronto, esclusiStrategia: esclusi[imp.scenarioTrading] ?? 0 }
-  }, [imp.scenarioTrading, nonNascoste, escludiRischiose, imp.profilo, imp.obiettivo, imp.tempoTrading, esperienze, perNome, compraMax, vendiMax, strategia])
-  const visibili = occasioni ? valutate : undefined
+    elenco.sort((a,b)=>confrontaMotore(a.o,b.o,imp.obiettivo))
+    return {scelte:elenco,esclusiStrategia,esclusiMotore}
+  },[nonNascoste,imp.profilo,imp.obiettivo,imp.tempoTrading,escludiRischiose,perNome,compraMax,vendiMax,strategia,oraValutazione,budget,margineMin])
+  const visibili = occasioni ? valutate.slice(0,RICERCA.quanti) : undefined
 
   // Le ultime occasioni servono anche a «Cosa fare adesso» (reinvestire gli ISK liberi)
   useEffect(() => {
@@ -261,18 +254,19 @@ export default function Occasioni({
   }, [valutate, occasioni, imp.avvisoOccasioni, imp.sogliaOccasioni, imp.avvisoSonoro, imp.notifiche])
 
   useEffect(() => {
-    tasseDelPersonaggio(characterId, (HUB[hubIndice] ?? HUB[0]).stazione)
-      .then(setTasse)
-      .catch((e: Error) => setErrore(e.message))
-  }, [characterId, hubIndice])
-
-  // Budget iniziale: un quarto del portafoglio, per non mettere tutto su un oggetto.
-  useRiempiUnaVolta(saldo !== null, () =>
-    setBudgetMilioni((v) => (v === '' ? String(Math.max(1, Math.floor(saldo! / 4 / 1_000_000))) : v)),
-  )
-
-  const budget = Number(budgetMilioni.replace(',', '.')) * 1_000_000
-
+    let viva=true
+    setTasse(null)
+    richiestaRicerca.current?.controller.abort()
+    richiestaRicerca.current=null
+    setOccasioni(null)
+    setRapporto(null)
+    setAvanzamento(null)
+    tasseDelPersonaggio(characterId,(HUB[hubIndice]??HUB[0]).stazione)
+      .then(x=>{if(viva)setTasse(x)}).catch((e:Error)=>{if(viva)setErrore(e.message)})
+    return ()=>{viva=false;richiestaRicerca.current?.controller.abort();richiestaRicerca.current=null}
+  },[characterId,hubIndice])
+  useRiempiUnaVolta(capitaleLetto.cap!==null,()=>
+    setBudgetMilioni(v=>v===''?String(Math.max(0,Math.floor(capitaleLetto.cap!.spendibile/1_000_000))):v))
   const [ultimaRicerca, setUltimaRicerca] = useState<number | null>(null)
   const { inLinea } = useInLinea()
   const [automatico, setAutomatico] = useState(true)
@@ -284,8 +278,8 @@ export default function Occasioni({
     if (!tasse) return
     // Offline non cerco: le quotazioni salvate non diventano occasioni nuove
     if (!sonoInLinea()) return daSolo ? undefined : setErrore(t('Sei offline: la ricerca si può rifare quando torna la connessione.'))
-    if (!(budget > 0)) {
-      setErrore(t('Inserisci un budget per oggetto maggiore di zero.'))
+    if (!Number.isFinite(budget) || !(budget > 0)) {
+      setErrore(t('Inserisci un capitale valido e attendi la lettura del capitale spendibile.'))
       setErroreBudget(true)
       document.getElementById('budget')?.focus()
       return
@@ -296,12 +290,17 @@ export default function Occasioni({
       setErrore(t('Correggi i filtri segnati in rosso.'))
       return
     }
+    richiestaRicerca.current?.controller.abort()
+    const controller=new AbortController(),id=++sequenzaRicerca.current
+    richiestaRicerca.current={id,controller}
+    const corrente=()=>richiestaRicerca.current?.id===id&&!controller.signal.aborted
     let filtri: FiltriRicerca = daTesti
     setErrore(null)
     setErroreNome(null)
     if (nome.trim()) {
       try {
-        const r = await esiPost<{ inventory_types?: { id: number; name: string }[] }>('/universe/ids', [nome.trim()])
+        const r = await esiPost<{ inventory_types?: { id: number; name: string }[] }>('/universe/ids', [nome.trim()],false,controller.signal)
+        if(!corrente())return
         const tipi = r?.inventory_types ?? []
         if (!tipi.length) {
           setErroreNome(t('Non trovo «{nome}»: scrivi il nome esatto in inglese, come nel gioco.', { nome: nome.trim() }))
@@ -309,7 +308,7 @@ export default function Occasioni({
         }
         filtri = { ...filtri, tipi: tipi.map((x) => x.id) }
       } catch (e) {
-        setErrore((e as Error).message)
+        if(corrente())setErrore((e as Error).message)
         return
       }
     }
@@ -320,16 +319,20 @@ export default function Occasioni({
     setAvanzamento(t('Avvio la ricerca…'))
     try {
       // Sempre dati freschi: sia il clic sia l'aggiornamento automatico rifanno la ricerca.
-      const aperti = await esiGetTutte<{ type_id: number }>(`/characters/${characterId}/orders`, true)
-      const r = await cercaOccasioni(HUB[hubIndice], budget, tasse, setAvanzamento, true, filtri,
-        new Set(aperti.map((o) => o.type_id)))
+      const storico=await aggiornaStorico(characterId,false,controller.signal)
+      controller.signal.throwIfAborted()
+      if(!storico.completo.transazioni||!storico.completo.registro)throw new Error(t('Storico incompleto: rileggi i dati prima di proporre nuovi investimenti.'))
+      const aperti = await esiGetTutte<{ type_id: number }>(`/characters/${characterId}/orders`, true,controller.signal)
+      controller.signal.throwIfAborted()
+      const r = await cercaOccasioni(HUB[hubIndice], budget, tasse, testo=>{if(corrente())setAvanzamento(testo)}, true, filtri,
+        new Set(aperti.map((o) => o.type_id)),{signal:controller.signal,rapporto:r=>{if(corrente())setRapporto(r)}})
+      if(!corrente())return
       setOccasioni(r)
       setPerNome(!!filtri.tipi)
     } catch (e) {
-      setErrore((e as Error).message)
+      if(corrente())setErrore((e as Error).message)
     } finally {
-      setAvanzamento(null)
-      setUltimaRicerca(Date.now())
+      if(corrente()){setAvanzamento(null);setUltimaRicerca(Date.now());richiestaRicerca.current=null}
     }
   }
 
@@ -368,7 +371,7 @@ export default function Occasioni({
         </label>
         <label>
           <span className={`etichetta ${erroreBudget ? 'da-correggere' : ''}`}>
-            {t('Budget per oggetto (milioni ISK)')} {erroreBudget && <em>{t('da correggere')}</em>}
+            {t('Capitale totale per la ricerca (milioni ISK)')} {erroreBudget && <em>{t('da correggere')}</em>}
           </span>
           <input
             id="budget"
@@ -450,7 +453,7 @@ export default function Occasioni({
 
       <div className="scelta">
         <div>
-          <span className="etichetta">{t('Stile')}</span>
+          <span className="etichetta">{t('Limiti di rischio')}</span>
           <div className="segmenti" role="radiogroup" aria-label={t('Stile di trading')}>
             {(Object.keys(PROFILI) as NomeProfilo[]).map((k) => (
               <button
@@ -464,7 +467,8 @@ export default function Occasioni({
               </button>
             ))}
           </div>
-          <p className="tenue piccolo">{PROFILI[imp.profilo].descrizione}</p>
+          <p className="tenue piccolo">{t('Massimo {quota} per oggetto; rientro nello scenario lento entro {giorni} giorni.',{
+            quota:percentuale(POLITICHE_MOTORE[imp.profilo].quotaOggetto),giorni:POLITICHE_MOTORE[imp.profilo].giorniLenti})}</p>
         </div>
         <div>
           <span className="etichetta">{t('Obiettivo')}</span>
@@ -502,30 +506,10 @@ export default function Occasioni({
               : t('Le strategie si creano in Trading → Strategie.')}
           </p>
         </div>
-        <div>
-          <span className="etichetta">{t('Scenario dei volumi (provvisorio)')}</span>
-          <div className="segmenti" role="radiogroup" aria-label={t('Scenario dei volumi (provvisorio)')}>
-            {(Object.keys(SCENARI_TRADING) as ScenarioTrading[]).map((k) => (
-              <button
-                key={k}
-                role="radio"
-                aria-checked={imp.scenarioTrading === k}
-                className={imp.scenarioTrading === k ? 'attiva' : ''}
-                onClick={() => cambiaImpostazioni({ scenarioTrading: k })}
-              >
-                {nomeScenario(k)}
-              </button>
-            ))}
-          </div>
-          <p className="tenue piccolo">
-            {t(
-              'Ipotesi, non dati osservati: {stazione} degli scambi della regione avviene in questa stazione e tu ne prendi {personale}. Il prudente è il riferimento; tutti si tareranno con i tuoi riempimenti reali.',
-              {
-                stazione: percentuale(SCENARI_TRADING[imp.scenarioTrading].quotaStazione),
-                personale: percentuale(SCENARI_TRADING[imp.scenarioTrading].quotaPersonale),
-              },
-            )}
-          </p>
+        <div className="riferimento-motore">
+          <strong>{t('Un solo riferimento, tre esiti da confrontare')}</strong>
+          <p className="tenue piccolo">{t('Classifica e piano usano lo scenario prudente e l’obiettivo scelto. Ogni scheda mostra anche il riferimento e lo scenario favorevole; nessun selettore aumenta il profitto usato per decidere.')}</p>
+          <p className="tenue piccolo">{t('Senza riempimenti personali sufficienti i volumi restano ipotesi e la fiducia è bassa. I dati degli acquisti e delle vendite restano separati.')}</p>
         </div>
       </div>
 
@@ -552,9 +536,15 @@ export default function Occasioni({
         </p>
       )}
 
+      {capitaleLetto.cap && <p className="tenue piccolo">{t('Spendibile dopo il fondo nave: {isk}. Il piano conserva inoltre il 20% liquido.',{isk:formattaIsk(capitaleLetto.cap.spendibile)})}</p>}
+      {rapporto && <p className="tenue piccolo" role="status">{t('Universo: {universo}; candidati verificati: {verificati}; dati validi: {risultati}; esclusi dai limiti attuali: {esclusi}.',{
+        universo:rapporto.universo,verificati:rapporto.verificati,risultati:rapporto.risultati,esclusi:esclusiMotore})}{' '}
+        {rapporto.limiteRaggiunto&&t('Ricerca limitata a un campione di candidati: non è una scansione completa del mercato.')}{' '}
+        {rapporto.erroriRete>0&&t('Letture fallite: {n}. Copertura parziale.',{n:rapporto.erroriRete})}</p>}
       {avanzamento && (
         <div className="avanzamento" role="status">
-          <span className="rotella" aria-hidden="true" /> {avanzamento}
+          <span className="rotella" aria-hidden="true" /> {avanzamento}{' '}
+          <button onClick={()=>{richiestaRicerca.current?.controller.abort();richiestaRicerca.current=null;setAvanzamento(null);setUltimaRicerca(Date.now())}}>{t('Annulla ricerca')}</button>
         </div>
       )}
 
@@ -576,22 +566,14 @@ export default function Occasioni({
         )}
       </label>
 
-      {visibili?.length === 0 &&
-        (perNome ? (
-          <p className="tenue">
-            {t('Per questo prodotto non ho trovato abbastanza dati: forse a {hub} non ci sono compratori e venditori, o non si scambia ogni giorno.', {
-              hub: (HUB[hubIndice] ?? HUB[0]).nome,
-            })}
-          </p>
-        ) : (
-          <p className="tenue">
-            {filtriAttivi(testiFiltri) > 0
-              ? t('Nessuna occasione con questi filtri: prova ad allargarli o ad alzare il budget.')
-              : t('Nessuna occasione con questi filtri. Prova ad alzare il budget.')}
-          </p>
-        ))}
+      {visibili?.length===0 && <p className="tenue" role="status">{t('Nessuna operazione supera i controlli attuali. Controlla copertura, costi e vincoli prima di cambiare i filtri.')}</p>}
+      {rapporto&&Object.keys(rapporto.esclusi).length>0&&<details className="pannello">
+        <summary>{t('Perché alcuni candidati sono stati esclusi?')}</summary>
+        <ul>{Object.entries(rapporto.esclusi).sort(([a],[b])=>a.localeCompare(b)).map(([motivo,n])=><li key={motivo}>
+          {(MOTIVI_RICERCA[motivo]??MOTIVI_RICERCA.dati)()}: {formattaNumero(n)}</li>)}</ul>
+      </details>}
 
-      {visibili && visibili.length > 0 && <Divisione characterId={characterId} saldo={saldo} occasioni={visibili} confronto={confronto} />}
+      {visibili && visibili.length > 0 && <Divisione characterId={characterId} saldo={saldo} occasioni={valutate} capitaleRicerca={capitaleRicerca} />}
 
       <ol className="elenco">
         {visibili?.map(({ o, p }, i) => (
@@ -625,8 +607,8 @@ export default function Occasioni({
       {visibili && visibili.length > 0 && (
         <p className="tenue piccolo">
           {t(
-            'Classifica di scenari: profitto netto del giro diviso per il tempo necessario a comprare e rivendere, poi ridotto dai fattori di rischio. La quota personale ipotizzata è {quota} del flusso attribuito alla stazione, non dell’intera regione. Non è una probabilità misurata né una garanzia: controlla il mercato nel gioco.',
-            { quota: percentuale(RICERCA.quotaMercato) },
+            'Il riferimento usa una quota personale ipotizzata di {quota} del flusso attribuito alla stazione. Il risultato prudente include ribasso e tempi più lenti. Le bande sono ipotesi di sensibilità, non probabilità misurate.',
+            { quota: percentuale(.05) },
           )}
         </p>
       )}
@@ -803,6 +785,7 @@ export function Scheda({
           <span className={`rischio rischio-${o.rischio}`}>{ETICHETTA_RISCHIO[o.rischio]()}</span>
         </div>
         <strong className="nome">{o.nome}</strong>
+        {o.motore && <DettaglioMotore decisione={o.motore} />}
         {obiettivo === 'rendimento' && (
           <div className="metrica">
             {percentuale(p.rendimento)}{' '}
@@ -811,14 +794,14 @@ export function Scheda({
         )}
         {obiettivo === 'velocita' && (
           <div className="metrica">
-            {testoTempo(giro(o))} <span className="tenue piccolo">{t('per comprare e rivendere tutto')}</span>
+            {testoTempo(o.motore?.lotto?.giorni.lento??giro(o))} <span className="tenue piccolo">{t('per comprare e rivendere tutto')}</span>
           </div>
         )}
         {obiettivo === 'pocoLavoro' && !p.tempo && (
           <div className="metrica">
             {formattaIsk(p.perIntervento)}{' '}
             <span className="tenue piccolo">
-              {t('per intervento (circa {n} cambi di prezzo al giorno)', { n: p.interventi })}
+              {o.motore?t('per intervento pianificato ({n} operazioni al giorno)',{n:numeroBreve(p.interventi)}):t('per intervento (circa {n} cambi di prezzo al giorno)', { n: p.interventi })}
             </span>
           </div>
         )}
@@ -846,7 +829,7 @@ export function Scheda({
           </>
         )}
         <div className="profitto">
-          {formattaIsk(p.atteso)} <span className="tenue piccolo">{t('al giorno · profitto atteso')}</span>
+          {formattaIsk(p.atteso)} <span className="tenue piccolo">{o.motore?t('al giorno · scenario prudente'):t('al giorno · profitto atteso')}</span>
         </div>
         {Array.isArray(o.calibrazione) &&
           o.calibrazione.map((c) => {
@@ -871,6 +854,7 @@ export function Scheda({
             {p.strategia.spiegazioni.map((x) => `${x.ok ? '✓' : '✗'} ${testoCondizione(x.condizione)}`).join(' · ')}
           </div>
         )}
+        {!o.motore && (
         <details className="perche">
           <summary>
             {p.atteso > o.profittoGiornaliero
@@ -901,6 +885,7 @@ export function Scheda({
             </ul>
           )}
         </details>
+        )}
         <SoglieOccasione o={o} budget={budget} />
         <div className="ordine-riga dati">
           <span>{tx('Compra a {prezzo}', { prezzo: <b>{formattaIsk(o.prezzoAcquisto)}</b> })}</span>
@@ -937,7 +922,8 @@ export function Scheda({
           </span>
           <span>{tx('rivendi in {tempo}', { tempo: <b>{testoTempo(tempi(o).vendi)}</b> })}</span>
         </div>
-        {tasse && <OrdineOSubito o={o} tasse={tasse} />}
+        {tasse && !o.motore && <OrdineOSubito o={o} tasse={tasse} />}
+        {o.motore && <p className="tenue piccolo">{t('Questa scheda simula un singolo lotto. Per distribuire il capitale usa il piano condiviso; non sommare i profitti delle schede.')}</p>}
         <p className="piccolo tenue fonte-prezzi">
           {o.prezzi.fonte === 'ccp'
             ? '🟢 ' +
@@ -947,7 +933,7 @@ export function Scheda({
             : '🟡 ' + t('Prezzi dal riassunto di Fuzzwork: possono avere fino a mezz’ora.')}
           {o.prezzi.esche > 0 && ' ' + t('Ignorati {n} ordini-esca con pochissimi pezzi.', { n: o.prezzi.esche })}
         </p>
-        {esperienza && esperienza.vendite > 0 && (
+        {!o.motore && esperienza && esperienza.vendite > 0 && (
           <p className={`piccolo tuoi-affari ${esperienza.netto < 0 ? 'negativo' : 'positivo'}`}>
             📒{' '}
             {esperienza.netto < 0

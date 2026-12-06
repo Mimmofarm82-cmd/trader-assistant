@@ -2,6 +2,7 @@
 // CCP conserva solo gli ultimi ~30 giorni: il programma le salva in questo browser,
 // così lo storico cresce a ogni visita.
 import { STORICO } from '../config'
+import { leggiSessione } from './eveAuth'
 import { esiGet, esiPagina, esiPost } from './esi'
 import {
   COPERTURA_VUOTA,
@@ -114,7 +115,8 @@ export interface StoricoLetto {
 let inCorso: { id: number; quando: number; promessa: Promise<StoricoLetto> } | null = null
 
 /** Scarica da CCP tutte le transazioni e tutto il registro, li unisce a quelli salvati e li restituisce. */
-export function aggiornaStorico(characterId: number, forza = false): Promise<StoricoLetto> {
+export function aggiornaStorico(characterId: number, forza = false, signal?: AbortSignal): Promise<StoricoLetto> {
+  if(signal)return leggiStorico(characterId,signal)
   // «forza»: chi chiede esplicitamente di rileggere non riceve la lettura di un minuto fa
   if (!forza && inCorso && inCorso.id === characterId && Date.now() - inCorso.quando < 60_000) return inCorso.promessa
   const promessa = leggiStorico(characterId)
@@ -125,15 +127,21 @@ export function aggiornaStorico(characterId: number, forza = false): Promise<Sto
   return promessa
 }
 
-async function leggiStorico(characterId: number): Promise<StoricoLetto> {
+async function leggiStorico(characterId: number, signal?: AbortSignal): Promise<StoricoLetto> {
+  const proteggi=()=>{
+    signal?.throwIfAborted()
+    if(signal&&leggiSessione()?.characterId!==characterId)throw new DOMException('Personaggio cambiato','AbortError')
+  }
+  proteggi()
   const base = `/characters/${characterId}/wallet`
   const [t, r] = await Promise.all([
     perIdDecrescente<Transazione>(
-      (fromId) => esiGet<Transazione[]>(`${base}/transactions${fromId === undefined ? '' : `?from_id=${fromId}`}`, true),
+      (fromId) => esiGet<Transazione[]>(`${base}/transactions${fromId === undefined ? '' : `?from_id=${fromId}`}`, true, signal),
       (x) => x.transaction_id,
     ),
-    tutteLePagine<VoceRegistro>((p) => esiPagina<VoceRegistro>(`${base}/journal`, p, true), (x) => x.id),
+    tutteLePagine<VoceRegistro>((p) => esiPagina<VoceRegistro>(`${base}/journal`, p, true, signal), (x) => x.id),
   ])
+  proteggi()
   const completo = { transazioni: t.completa, registro: r.completa }
   const copertura = registraLettura(coperturaSalvata(), new Date(), STORICO.giorniConservatiDaCcp, completo)
   try {

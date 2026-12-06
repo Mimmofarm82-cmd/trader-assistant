@@ -6,6 +6,8 @@ import type { Punteggio } from './punteggio'
 import { CAPITALE_TRADING, LOGICA_TRADING } from '../config'
 import { costiGiro, stressGiro, type Esposizione } from './logicaTrading'
 import { ottimizzaPortafoglio, type Limite } from './ottimizza'
+import { pianoMotore } from './portafoglioMotore'
+import { valutazioneCompatibile } from './motoreOccasioni'
 
 export const QUOTA_MASSIMA = CAPITALE_TRADING.quotaOggetto
 
@@ -25,6 +27,9 @@ export interface Divisione {
   profitto: number
   fermatoDagliOrdini: boolean // c'erano altre occasioni ma gli ordini liberi erano finiti
   profittoGreedy: number // il metodo semplice di prima, per confronto
+  profittoRiferimento?: number
+  profittoFavorevole?: number
+  obiettivoMotore?: string
   esatto: boolean // false = «miglior piano trovato» (ricerca interrotta)
   fermatoDalTempo: boolean // c'erano altre parti ma il tempo di oggi basta per meno oggetti
 }
@@ -32,6 +37,25 @@ export interface Divisione {
 export function dividi(occasioni: { o: Occasione; p: Punteggio }[], capitale: number,
   ordiniLiberi: number | null, esposizioni: Esposizione[] = [], massimoOggetti: number | null = null,
   avanza?: (passi: number, massimo: number) => void): Divisione {
+  if (occasioni.length && occasioni.every(x=>x.o.motore)) {
+    const piano=pianoMotore(occasioni.map(({o})=>({typeId:o.typeId,gruppo:o.categoriaTrading??'unknown',motore:o.motore!})),
+      capitale,esposizioni,ordiniLiberi,massimoOggetti,undefined,avanza)
+    const parti:Parte[]=piano.parti.map(x=>{
+      const trovato=occasioni.find(y=>y.o.typeId===x.typeId)!.o
+      const motore={...trovato.motore!,lotto:x.lotto}
+      const o={...trovato,motore,valutazioneTrading:valutazioneCompatibile(motore),pezziAlGiorno:x.lotto.quantita,
+        investimento:x.lotto.costi.capitaleNecessario,profittoGiornaliero:x.lotto.alGiorno.riferimento,
+        profittoAtteso:x.lotto.alGiorno.prudente,margine:x.lotto.costi.rendimento,guadagnoUnitario:x.lotto.costi.netto/x.lotto.quantita}
+      return {o,isk:x.lotto.costi.capitaleNecessario,pezzi:x.lotto.quantita,profitto:x.lotto.alGiorno.prudente,
+        giorni:x.lotto.giorni.lento,limitatoDa:x.lotto.quantita>=motore.massimo?'volumi':'capitale'}
+    })
+    return {parti,investito:piano.investito,liberi:capitale-piano.investito,profitto:piano.profitto,
+      profittoGreedy:piano.profittoGreedy,esatto:piano.esatto,obiettivoMotore:piano.obiettivo,
+      profittoRiferimento:parti.reduce((s,x)=>s+x.o.motore!.lotto!.alGiorno.riferimento,0),
+      profittoFavorevole:parti.reduce((s,x)=>s+x.o.motore!.lotto!.alGiorno.favorevole,0),
+      fermatoDagliOrdini:ordiniLiberi!==null&&parti.length>=Math.floor(ordiniLiberi/2),
+      fermatoDalTempo:massimoOggetti!==null&&parti.length>=massimoOggetti}
+  }
   const candidati = occasioni.filter(({ o, p }) => o.valutazioneTrading?.ammissibile && o.tariffeTrading && p.atteso > 0)
   const costo = (o: Occasione, q: number) => costiGiro(o.prezzoAcquisto, o.prezzoVendita, q, o.tariffeTrading!, LOGICA_TRADING)
   // Capitale e profitto al giorno per una quantità, con gli stessi controlli del motore

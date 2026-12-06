@@ -44,17 +44,17 @@ function registraOrari(percorso: string, risposte: Response[]): void {
 /** Ora dei dati di CCP per un percorso già letto, e ora dei prossimi. */
 export const orariEsi = (percorso: string) => orari.get(percorso) ?? null
 
-export async function esiGet<T>(percorso: string, conLogin = false): Promise<T> {
-  const r = await fetch(BASE + percorso, { headers: await intestazioni(conLogin) })
+export async function esiGet<T>(percorso: string, conLogin = false, signal?: AbortSignal): Promise<T> {
+  const r = await fetch(BASE + percorso, { headers: await intestazioni(conLogin), signal })
   await controlla(r, percorso)
   registraOrari(percorso, [r])
   return r.json()
 }
 
 /** Una pagina di un elenco, con il numero di pagine e la «fotografia» (Last-Modified) da cui viene. */
-export async function esiPagina<T>(percorso: string, pagina: number, conLogin = false): Promise<{ dati: T[]; pagine: number; versione: string | null }> {
+export async function esiPagina<T>(percorso: string, pagina: number, conLogin = false, signal?: AbortSignal): Promise<{ dati: T[]; pagine: number; versione: string | null }> {
   const sep = percorso.includes('?') ? '&' : '?'
-  const r = await fetch(`${BASE}${percorso}${sep}page=${pagina}`, { headers: await intestazioni(conLogin) })
+  const r = await fetch(`${BASE}${percorso}${sep}page=${pagina}`, { headers: await intestazioni(conLogin), signal })
   await controlla(r, percorso)
   const dati = await r.json()
   if (!Array.isArray(dati)) throw new Error(t('Elenco ESI incompleto o non valido. Riprova tra qualche minuto.'))
@@ -63,10 +63,10 @@ export async function esiPagina<T>(percorso: string, pagina: number, conLogin = 
 }
 
 /** Legge tutte le pagine di un elenco (intestazione X-Pages). */
-export async function esiGetTutte<T>(percorso: string, conLogin = false): Promise<T[]> {
+export async function esiGetTutte<T>(percorso: string, conLogin = false, signal?: AbortSignal): Promise<T[]> {
   const sep = percorso.includes('?') ? '&' : '?'
   const h = await intestazioni(conLogin)
-  const prima = await fetch(`${BASE}${percorso}${sep}page=1`, { headers: h })
+  const prima = await fetch(`${BASE}${percorso}${sep}page=1`, { headers: h, signal })
   await controlla(prima, percorso)
   const risultati: T[] = await prima.json()
   const pagine = Number(prima.headers.get('X-Pages') ?? '1')
@@ -74,7 +74,7 @@ export async function esiGetTutte<T>(percorso: string, conLogin = false): Promis
     throw new Error(t('Elenco ESI incompleto o non valido. Riprova tra qualche minuto.'))
   const risposte = [prima]
   for (let p = 2; p <= pagine; p++) {
-    const r = await fetch(`${BASE}${percorso}${sep}page=${p}`, { headers: h })
+    const r = await fetch(`${BASE}${percorso}${sep}page=${p}`, { headers: h, signal })
     await controlla(r, percorso)
     const dati = await r.json()
     const cambiato = r.headers.get('Last-Modified') && prima.headers.get('Last-Modified') &&
@@ -88,11 +88,12 @@ export async function esiGetTutte<T>(percorso: string, conLogin = false): Promis
   return risultati
 }
 
-export async function esiPost<T>(percorso: string, corpo?: unknown, conLogin = false): Promise<T> {
+export async function esiPost<T>(percorso: string, corpo?: unknown, conLogin = false, signal?: AbortSignal): Promise<T> {
   const h = await intestazioni(conLogin)
   if (corpo !== undefined) h['Content-Type'] = 'application/json'
   const r = await fetch(BASE + percorso, {
     method: 'POST',
+    signal,
     headers: h,
     body: corpo === undefined ? undefined : JSON.stringify(corpo),
   })

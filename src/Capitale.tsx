@@ -64,7 +64,7 @@ export function useCapitale(characterId: number, saldo: number | null) {
     () =>
       saldo === null || ordini === null
         ? null
-        : capitaleDisponibile(saldo, fondo, ordini.lista, lotti, (id) => gruppi.get(id) ?? t('Altro')),
+        : capitaleDisponibile(saldo, fondo, ordini.lista, lotti, (id) => gruppi.get(id) ?? 'unknown'),
     [saldo, fondo, ordini, lotti, gruppi],
   )
 

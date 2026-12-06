@@ -30,11 +30,13 @@ export default function Divisione({
   saldo,
   occasioni,
   confronto,
+  capitaleRicerca,
 }: {
   characterId: number
   saldo: number | null
   occasioni: { o: Occasione; p: Punteggio }[]
   confronto?: Record<ScenarioTrading, { o: Occasione; p: Punteggio }[]>
+  capitaleRicerca?: number
 }) {
   const imp = useImpostazioni()
   const [capitale, setCapitale] = useState('')
@@ -46,10 +48,10 @@ export default function Divisione({
   )
 
 
-  const richiesto = Number(capitale.replace(',', '.')) * 1_000_000
-  const valido = capitale.trim() !== '' && richiesto >= 0 && Number.isFinite(richiesto)
+  const richiesto = capitaleRicerca ?? Number(capitale.replace(',', '.')) * 1_000_000
+  const valido = (capitaleRicerca !== undefined || capitale.trim() !== '') && richiesto >= 0 && Number.isFinite(richiesto)
   // Nessuna proposta oltre il capitale spendibile (saldo meno fondo protetto)
-  const valore = cap ? Math.min(richiesto, cap.spendibile) : richiesto
+  const valore = cap ? Math.min(richiesto, cap.spendibile) : 0
   const ridotto = cap !== null && valido && richiesto > cap.spendibile
   const esposizioni = cap?.esposizioni ?? []
   // «Poco lavoro»: non più oggetti di quanti ne segui con il tempo di oggi
@@ -119,7 +121,7 @@ export default function Divisione({
           <span className={`etichetta ${valido ? '' : 'da-correggere'}`}>
             {t('Capitale da investire (milioni ISK)')} {!valido && <em>{t('da correggere')}</em>}
           </span>
-          <input inputMode="decimal" value={capitale} aria-invalid={!valido || undefined} onChange={(e) => setCapitale(e.target.value)} />
+          <input inputMode="decimal" readOnly={capitaleRicerca!==undefined} value={capitaleRicerca!==undefined?String(capitaleRicerca/1_000_000):capitale} aria-invalid={!valido || undefined} onChange={(e) => setCapitale(e.target.value)} />
         </label>
       </div>
       {ridotto && (
@@ -134,7 +136,7 @@ export default function Divisione({
         {t('Il piano conserva il 20% liquido e limita le nuove proposte per categoria. Gli ordini liberi devono essere verificati.')}{' '}
         {t('Conto anche quello che hai già in gioco: ISK negli ordini di acquisto e merce non venduta, al prezzo pagato.')}{' '}
         {t(
-          'Provo più quantità per ogni occasione e scelgo la combinazione con il profitto atteso al giorno più alto: al massimo il {quota} del capitale su un oggetto solo, e solo quante ne puoi seguire con gli ordini liberi (ogni oggetto ne usa due: acquisto e vendita). Non è obbligatorio investire tutto.',
+          'Provo quantità intere rispettando capitale, categoria e ordini liberi. Il limite per oggetto dipende dal profilo e non supera il {quota}; ogni oggetto riserva due ordini. Non è obbligatorio investire tutto.',
           { quota: new Intl.NumberFormat(locale, { style: 'percent' }).format(QUOTA_MASSIMA) },
         )}
         {ordiniLiberi !== null && ' ' + t('Ordini liberi adesso: {n}.', { n: ordiniLiberi })}
@@ -177,8 +179,8 @@ export default function Divisione({
                   <th scope="col">{t('Oggetto')}</th>
                   <th scope="col">{t('ISK da investire')}</th>
                   <th scope="col">{t('Pezzi da comprare')}</th>
-                  <th scope="col">{t('Profitto atteso al giorno')}</th>
-                  <th scope="col">{t('Durata del giro')}</th>
+                  <th scope="col">{t('Risultato prudente al giorno')}</th>
+                  <th scope="col">{t('Rientro nello scenario lento')}</th>
                   <th scope="col">{t('Quantità fermata da')}</th>
                 </tr>
               </thead>
@@ -204,19 +206,21 @@ export default function Divisione({
               profitto: formattaIsk(d.profitto),
             })}
           </p>
+          {d.profittoRiferimento!==undefined && <p className="tenue piccolo">{t('Stesso piano, senza aggiungere capitale: riferimento {riferimento}/giorno; favorevole {favorevole}/giorno.',{
+            riferimento:formattaIsk(d.profittoRiferimento),favorevole:formattaIsk(d.profittoFavorevole??0)})}</p>}
           {d.liberi > d.investito * 0.2 && !d.fermatoDagliOrdini && (
             <p className="tenue piccolo">
-              {t('Restano molti ISK liberi: le occasioni di adesso non reggono di più. Alza il budget per oggetto e cerca di nuovo per trovarne altre.')}
+              {t('Il capitale non investito resta disponibile. Il piano non forza acquisti per utilizzare tutto il budget.')}
             </p>
           )}
           <p className="tenue piccolo">
             {d.esatto
               ? t('Il piano migliore fra le quantità provate.')
               : t("Miglior piano trovato: la ricerca si è fermata al limite di calcolo, potrebbe esisterne uno un po' migliore.")}{' '}
-            {d.profitto > d.profittoGreedy + 1
+            {!d.obiettivoMotore && (d.profitto > d.profittoGreedy + 1
               ? t('Il metodo semplice (prima le occasioni che rendono di più per ISK) darebbe {isk} al giorno.', { isk: formattaIsk(d.profittoGreedy) })
-              : t('Il metodo semplice (prima le occasioni che rendono di più per ISK) dà lo stesso risultato.')}{' '}
-            {t('Sono stime con lo scenario dei volumi scelto, non guadagni garantiti.')}
+              : t('Il metodo semplice (prima le occasioni che rendono di più per ISK) dà lo stesso risultato.'))}{' '}
+            {t('Il piano confronta lo stesso obiettivo scelto nella ricerca. I risultati sono scenari, non guadagni garantiti.')}
           </p>
           {d.fermatoDagliOrdini && (
             <p className="tenue piccolo">{t('Mi sono fermato perché gli ordini liberi sono finiti.')}</p>

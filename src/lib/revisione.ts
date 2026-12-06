@@ -14,7 +14,8 @@ export interface Revisione {
   storicoCompleto: boolean | null // l'ultima lettura dello storico è arrivata tutta?
 }
 
-let stato: Revisione = { versione: 0, saldo: null, ordini: null, storico: null, storicoCompleto: null }
+const INIZIALE: Revisione = { versione: 0, saldo: null, ordini: null, storico: null, storicoCompleto: null }
+let stato: Revisione = { ...INIZIALE }
 const ascolta = new Set<() => void>()
 
 /** Una fonte è stata appena letta da CCP. */
@@ -37,6 +38,7 @@ export function useRevisione(): Revisione {
       return () => ascolta.delete(f)
     },
     () => stato,
+    () => INIZIALE,
   )
 }
 
