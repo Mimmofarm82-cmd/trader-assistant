@@ -351,7 +351,7 @@ export async function apriNelGioco(typeId: number): Promise<void> {
 
 /** Messaggio da mostrare quando la richiesta è partita. */
 export const testoFinestraInviata = () =>
-  t('Richiesta mandata al gioco: la finestra si apre se EVE è acceso con questo stesso personaggio.')
+  t('Richiesta mandata al gioco: la finestra si apre se EVE è acceso con questo stesso personaggio. Se non si apre, nel gioco apri una volta il mercato (Alt+R) e riprova: dopo funziona fino alla chiusura del gioco.')
 
 export const PERMESSO_ROTTA = 'esi-ui.write_waypoint.v1'
 

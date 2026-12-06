@@ -1368,7 +1368,7 @@ export const INGLESE: Record<string, string> = {
   "Troppe richieste a CCP: aspetta un minuto e riprova.": "Too many requests to CCP: wait a minute and try again.",
   "Non riesco a contattare CCP: controlla la connessione e riprova.": "I can’t reach CCP: check your connection and try again.",
   "CCP non risponde in questo momento ({stato}): riprova tra poco.": "CCP is not responding right now ({stato}): try again shortly.",
-  "Richiesta mandata al gioco: la finestra si apre se EVE è acceso con questo stesso personaggio.": "Request sent to the game: the window opens if EVE is running with this same character.",
+  "Richiesta mandata al gioco: la finestra si apre se EVE è acceso con questo stesso personaggio. Se non si apre, nel gioco apri una volta il mercato (Alt+R) e riprova: dopo funziona fino alla chiusura del gioco.": "Request sent to the game: the window opens if EVE is running with this same character. If it doesn't open, open the market once in the game (Alt+R) and try again: after that it works until you close the game.",
   "+5% di resa dei droni da mining per livello.": "+5% mining drone yield per level.",
   "I moduli che aumentano l’estrazione usano meno CPU: −5% per livello.": "Mining upgrade modules use less CPU: −5% per level.",
   "Serve per minare il Mercoxit; −10% di probabilità della nube che danneggia la nave, per livello.": "Needed to mine Mercoxit; −10% chance of the damaging gas cloud, per level.",
