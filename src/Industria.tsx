@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useRiempiUnaVolta } from './lib/riempiUnaVolta'
+import MappaEconomica from './MappaEconomica'
 import { HUB, INDUSTRIA } from './config'
 import { caricaMieiBlueprint, type MieiBlueprint, type MioBlueprint } from './lib/blueprint'
 import { formattaBreve, formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
@@ -86,14 +87,16 @@ export default function Industria({ characterId, saldo }: { characterId: number;
     <section className="occasioni industria">
       {b.imp.schedaIndustria === 'classifica' ? (
         <Classifica b={b} saldo={saldo} />
-      ) : b.imp.schedaIndustria === 'lavori' ? null : (
+      ) : b.imp.schedaIndustria === 'lavori' ? null : b.imp.schedaIndustria === 'mappa' ? (
+        <MappaEconomica b={b} characterId={characterId} />
+      ) : (
         <Calcolatore b={b} />
       )}
     </section>
   )
 }
 
-type Base = ReturnType<typeof useBase>
+export type Base = ReturnType<typeof useBase>
 
 function Parametri({ b }: { b: Base }) {
   const { imp } = b
@@ -442,10 +445,20 @@ function SchedaProposta({ p, posizione, nomi }: { p: Proposta; posizione: number
           >
             {t('Apri nel calcolatore')}
           </button>
+          <BottoneMappa typeId={id} />
           <BottoneGioco typeId={id} />
         </div>
       </div>
     </li>
+  )
+}
+
+/** Collegamento alla «Mappa economica» con l'oggetto al centro. */
+export function BottoneMappa({ typeId }: { typeId: number }) {
+  return (
+    <button onClick={() => cambiaImpostazioni({ gruppo: 'industria', schedaIndustria: 'mappa', oggettoMappa: typeId })}>
+      {t('Vedi nella mappa')}
+    </button>
   )
 }
 
@@ -805,6 +818,7 @@ function Calcolatore({ b }: { b: Base }) {
                 {t('Copia prezzo vendita')}
               </button>
             )}
+            <BottoneMappa typeId={c.ricetta.prodotto} />
             <BottoneGioco typeId={c.ricetta.prodotto} />
           </div>
           {messaggio && (

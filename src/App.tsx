@@ -19,6 +19,7 @@ import Acquisti from './Acquisti'
 import { useAcquisti } from './lib/rivendere'
 import StatisticheMercato from './StatisticheMercato'
 import Profilo from './Profilo'
+import StatoRete from './StatoRete'
 import Magazzino from './Magazzino'
 import PianoSkill from './PianoSkill'
 import Preferiti from './Preferiti'
@@ -91,6 +92,7 @@ function App() {
           )}
         </div>
       </header>
+      <StatoRete />
 
       {inCorso ? (
         <div className="pannello benvenuto">
@@ -363,6 +365,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
             { id: 'classifica', icona: '🏆', etichetta: t('Cosa costruire') },
             { id: 'calcolatore', icona: '🧮', etichetta: t('Calcolatore produzione') },
             { id: 'lavori', icona: '⏳', etichetta: t('Lavori in corso') },
+            { id: 'mappa', icona: '🗺️', etichetta: t('Mappa economica') },
           ]}
           attiva={imp.schedaIndustria}
           scegli={(id) => cambiaImpostazioni({ schedaIndustria: id as Impostazioni['schedaIndustria'] })}
@@ -408,7 +411,7 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
 
       {aiutoAperto && <AiutoPannello chiave={chiaveAiuto} />}
 
-      {gruppo === 'inizio' && <Inizio daFare={daFare} />}
+      {gruppo === 'inizio' && <Inizio daFare={daFare} characterId={sessione.characterId} saldo={saldo} aggiornato={aggiornato} />}
       {gruppo === 'mercato' && <StatisticheMercato />}
 
       {/* Le schede restano montate: gli ordini continuano il controllo ogni 5 minuti */}

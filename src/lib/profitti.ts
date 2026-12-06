@@ -3,6 +3,7 @@
 // così lo storico cresce a ogni visita.
 import { esiGet, esiPost } from './esi'
 import { t } from './lingua'
+import { segnalaScrittura } from './spazio'
 
 export interface Transazione {
   transaction_id: number
@@ -69,8 +70,8 @@ function unisci<T>(chiave: string, nuove: T[], id: (x: T) => number, data: (x: T
   const elenco = [...tutte.values()].sort((a, b) => data(b).localeCompare(data(a))).slice(0, MASSIMO)
   try {
     localStorage.setItem(chiave, JSON.stringify(elenco))
-  } catch {
-    /* memoria piena o non disponibile: usiamo comunque i dati di questa visita */
+  } catch (e) {
+    segnalaScrittura(chiave, e) // memoria piena o non disponibile: usiamo comunque i dati di questa visita
   }
   return elenco
 }

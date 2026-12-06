@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 // Il mio mining: quanto ho estratto negli ultimi 30 giorni e quanto vale oggi, grezzo o raffinato.
 // Solo lettura, permesso esi-industry (registro minerario del personaggio).
 import type { Hub } from '../config'
@@ -97,4 +98,26 @@ export async function caricaMining(
     grezzo: righe.reduce((s, r) => s + (r.grezzo ?? 0), 0),
     migliore: righe.reduce((s, r) => s + Math.max(r.grezzo ?? 0, r.raffinato ?? 0), 0),
   }
+}
+
+// L'ultimo riepilogo del mining letto in questa visita, condiviso con lo spazio di lavoro.
+let ultimoMining: { dati: Mining | null; ora: Date } | null = null
+const ascoltatoriMining = new Set<() => void>()
+
+export function pubblicaMining(dati: Mining | null): void {
+  ultimoMining = { dati, ora: new Date() }
+  ascoltatoriMining.forEach((f) => f())
+}
+
+export function useUltimoMining() {
+  const [v, setV] = useState(ultimoMining)
+  useEffect(() => {
+    const f = () => setV(ultimoMining)
+    ascoltatoriMining.add(f)
+    f()
+    return () => {
+      ascoltatoriMining.delete(f)
+    }
+  }, [])
+  return v
 }

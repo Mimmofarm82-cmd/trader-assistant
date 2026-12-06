@@ -30,7 +30,8 @@ export interface Divisione {
 }
 
 export function dividi(occasioni: { o: Occasione; p: Punteggio }[], capitale: number,
-  ordiniLiberi: number | null, esposizioni: Esposizione[] = [], massimoOggetti: number | null = null): Divisione {
+  ordiniLiberi: number | null, esposizioni: Esposizione[] = [], massimoOggetti: number | null = null,
+  avanza?: (passi: number, massimo: number) => void): Divisione {
   const candidati = occasioni.filter(({ o, p }) => o.valutazioneTrading?.ammissibile && o.tariffeTrading && p.atteso > 0)
   const costo = (o: Occasione, q: number) => costiGiro(o.prezzoAcquisto, o.prezzoVendita, q, o.tariffeTrading!, LOGICA_TRADING)
   // Capitale e profitto al giorno per una quantità, con gli stessi controlli del motore
@@ -50,7 +51,7 @@ export function dividi(occasioni: { o: Occasione; p: Punteggio }[], capitale: nu
   const piano = ottimizzaPortafoglio(candidati.map(({ o, p }) => ({ typeId: o.typeId,
     gruppo: o.categoriaTrading ?? 'unknown', quantitaMassima: o.pezziAlGiorno,
     valuta: (q: number) => valuta(o, p, q),
-  })), capitale, esposizioni, ordiniLiberi, CAPITALE_TRADING, massimoOggetti)
+  })), capitale, esposizioni, ordiniLiberi, CAPITALE_TRADING, massimoOggetti, undefined, avanza)
   const parti: Parte[] = piano.scelte.flatMap((x) => {
     const trovato = candidati.find(({ o }) => o.typeId === x.typeId)
     if (!trovato) return []

@@ -167,6 +167,13 @@ export const TEMPO_TRADING = {
 // acquisto può chiudersi prima della vendita: scelta prudente, non obbligo del gioco.
 // Radar dei cambiamenti di mercato: valori PROVVISORI. Riferimento robusto (mediana e MAD) dei
 // giorni precedenti; un'anomalia non è una prova di truffa o manipolazione.
+// «Mappa economica» (Industria). PROVVISORI.
+export const MAPPA = {
+  ricetteSimulate: 25, // produzioni ricalcolate al massimo quando simuli un cambio di prezzo
+  legamiVisibili: 20, // legami mostrati per gruppo prima di «Mostra tutti»
+  nodiSchema: 8, // nodi per lato nello schema disegnato
+}
+
 export const RADAR = {
   giorniRiferimento: 30, // giorni dello storico regionale usati come riferimento (escluso l'ultimo)
   campioniMinimi: 10, // giorni con scambi necessari, altrimenti «non valutabile»

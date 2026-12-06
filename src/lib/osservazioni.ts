@@ -5,6 +5,7 @@ import { calibra, registraOsservazioni, type Calibrazione, type ChiusoEsi, type 
 import { esiGetTutte } from './esi'
 import type { OrdineAnalizzato } from './mercato'
 import { transazioniSalvate } from './profitti'
+import { segnalaScrittura } from './spazio'
 
 export const CHIAVE_OSSERVAZIONI = 'ta.osservazioni'
 
@@ -48,8 +49,8 @@ export async function aggiornaOsservazioni(characterId: number, ordini: OrdineAn
   )
   try {
     localStorage.setItem(CHIAVE_OSSERVAZIONI, JSON.stringify(dopo))
-  } catch {
-    /* memoria piena: le osservazioni di oggi si perdono, le stime restano quelle di prima */
+  } catch (e) {
+    segnalaScrittura(CHIAVE_OSSERVAZIONI, e) // le osservazioni di oggi si perdono, le stime restano quelle di prima
   }
 }
 

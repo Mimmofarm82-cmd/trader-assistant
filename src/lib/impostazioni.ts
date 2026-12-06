@@ -18,6 +18,7 @@ import type { Attivita } from './pianoSkill'
 import type { ModoVendita } from './trasporto'
 import type { TestiFiltri } from '../FiltriOccasioni'
 import { TEMPO_PREDEFINITO, tempoValido, type TempoDisponibile } from './tempoTrading'
+import { segnalaScrittura } from './spazio'
 
 export type Gruppo = 'inizio' | 'commercio' | 'mercato' | 'ordini' | 'industria' | 'mining' | 'risultati' | 'personaggio'
 export const GRUPPI_VALIDI: Gruppo[] = ['inizio', 'commercio', 'mercato', 'ordini', 'industria', 'mining', 'risultati', 'personaggio']
@@ -45,7 +46,7 @@ export interface Impostazioni {
   schedaOrdini: 'ordini' | 'acquisti' | 'contratti'
   filtroOrdini: 'tutti' | 'acquisto' | 'vendita' // «I tuoi ordini»: quali mostrare
   schedaRisultati: 'profitti' | 'lotti' | 'statistiche' | 'traguardi'
-  schedaIndustria: 'classifica' | 'calcolatore' | 'lavori'
+  schedaIndustria: 'classifica' | 'calcolatore' | 'lavori' | 'mappa'
   schedaMining: 'minerale' | 'mining' | 'cosafarne'
   schedaPersonaggio: 'base' | 'piano' | 'magazzino'
   attivitaSkill: Attivita // «Piano skill»: cosa vuoi fare nel gioco
@@ -65,6 +66,7 @@ export interface Impostazioni {
   livelloIndustria: 'T1' | 'T2' | 'tutti'
   decryptor: 'auto' | number // 0 = nessuno
   prodottoCalcolatore: number | null
+  oggettoMappa: number | null // «Mappa economica»: l'oggetto al centro
 }
 
 const CHIAVE = 'ta.impostazioni' // localStorage
@@ -106,6 +108,7 @@ const PREDEFINITE: Impostazioni = {
   livelloIndustria: 'T1',
   decryptor: 'auto',
   prodottoCalcolatore: null,
+  oggettoMappa: null,
 }
 
 /**
@@ -130,6 +133,9 @@ function migra(v: Record<string, unknown>): Partial<Impostazioni> {
     x.schedaIndustria = 'classifica'
   }
   if (!GRUPPI_VALIDI.includes(x.gruppo as Gruppo)) delete x.gruppo
+  if (x.schedaIndustria !== undefined && !['classifica', 'calcolatore', 'lavori', 'mappa'].includes(String(x.schedaIndustria)))
+    delete x.schedaIndustria
+  if (x.oggettoMappa !== undefined && !(Number.isInteger(x.oggettoMappa) && (x.oggettoMappa as number) > 0)) delete x.oggettoMappa
   if (x.schedaCommercio !== undefined && !['stazione', 'trasporto', 'preferiti', 'calcolatore', 'radar', 'strategie'].includes(String(x.schedaCommercio)))
     delete x.schedaCommercio
   if (x.scenarioTrading !== undefined && !(String(x.scenarioTrading) in SCENARI_TRADING)) delete x.scenarioTrading
@@ -162,8 +168,8 @@ export function cambiaImpostazioni(modifica: Partial<Impostazioni>) {
   attuali = { ...attuali, ...modifica }
   try {
     localStorage.setItem(CHIAVE, JSON.stringify(attuali))
-  } catch {
-    /* memoria non disponibile */
+  } catch (e) {
+    segnalaScrittura(CHIAVE, e)
   }
   ascoltatori.forEach((f) => f(attuali))
 }

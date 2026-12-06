@@ -224,6 +224,12 @@ export default function Minerale({ skill }: { skill: Skill | null }) {
                     <th scope="row">
                       {r.roccia.nome}
                       {r.roccia.gruppo !== r.roccia.nome && <div className="tenue piccolo">{r.roccia.gruppo}</div>}
+                      <button
+                        className="collegamento piccolo"
+                        onClick={() => cambiaImpostazioni({ gruppo: 'industria', schedaIndustria: 'mappa', oggettoMappa: r.roccia.id })}
+                      >
+                        {t('Vedi nella mappa')}
+                      </button>
                     </th>
                     <td>{percentuale(r.resa)}</td>
                     <td>{isk(r.grezzoM3)}</td>

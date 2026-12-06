@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { SCENARI_TRADING, TEMPO_TRADING, type ScenarioTrading } from './config'
 import { oggettiOggi } from './lib/tempoTrading'
 import { capitaleDisponibile, type OrdineCapitale } from './lib/capitale'
 import { useRiempiUnaVolta } from './lib/riempiUnaVolta'
 import { esiGet, formattaData, formattaIsk, formattaNumero } from './lib/esi'
-import { dividi, QUOTA_MASSIMA } from './lib/divisione'
+import { QUOTA_MASSIMA } from './lib/divisione'
+import { Annullato, dividiInSottofondo, type RispostaDivisione } from './lib/sottofondo'
 import type { Limite } from './lib/ottimizza'
 import { testoTempo } from './lib/velocita'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
@@ -111,21 +112,58 @@ export default function Divisione({
   const esposizioni = cap?.esposizioni ?? []
   // «Poco lavoro»: non più oggetti di quanti ne segui con il tempo di oggi
   const massimoOggetti = imp.obiettivo === 'pocoLavoro' ? oggettiOggi(imp.tempoTrading, TEMPO_TRADING) : null
-  const d = useMemo(
-    () => (valido && valore > 0 ? dividi(occasioni, valore, ordiniLiberi, esposizioni, massimoOggetti) : null),
+  // Il piano si calcola in un Web Worker: la pagina resta reattiva e un calcolo vecchio non
+  // sovrascrive mai quello nuovo (ogni richiesta ha il suo id).
+  const [piano, setPiano] = useState<RispostaDivisione | null>(null)
+  const [avanzamento, setAvanzamento] = useState<number | null>(null)
+  const [annullato, setAnnullato] = useState(false)
+  const [erroreCalcolo, setErroreCalcolo] = useState<string | null>(null)
+  const lavoro = useRef<{ annulla: () => void } | null>(null)
+  const [giro, setGiro] = useState(0) // per rifare il calcolo dopo un annullamento
+  useEffect(() => {
+    setAnnullato(false)
+    setErroreCalcolo(null)
+    if (!(valido && valore > 0)) {
+      setPiano(null)
+      setAvanzamento(null)
+      return
+    }
+    setAvanzamento(0)
+    const l = dividiInSottofondo(
+      {
+        occasioni,
+        capitale: valore,
+        ordiniLiberi,
+        esposizioni,
+        massimoOggetti,
+        scenari: confronto ? (Object.keys(SCENARI_TRADING) as ScenarioTrading[]).map((k) => ({ k, occasioni: confronto[k] })) : null,
+      },
+      setAvanzamento,
+    )
+    lavoro.current = l
+    let vivo = true
+    l.promessa
+      .then((r) => {
+        if (!vivo) return
+        setPiano(r)
+        setAvanzamento(null)
+      })
+      .catch((e: Error) => {
+        if (!vivo) return
+        setAvanzamento(null)
+        if (e instanceof Annullato) setAnnullato(true)
+        else setErroreCalcolo(e.message)
+      })
+    return () => {
+      vivo = false
+      l.annulla()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [occasioni, valore, valido, ordiniLiberi, cap, massimoOggetti],
-  )
-  // Confronto fra scenari: lo STESSO capitale diviso davvero in ognuno (riserva, commissioni, limiti,
-  // ordini liberi), non la somma di occasioni indipendenti.
-  const perScenario = useMemo(
-    () =>
-      valido && valore > 0 && confronto
-        ? (Object.keys(SCENARI_TRADING) as ScenarioTrading[]).map((k) => ({ k, d: dividi(confronto[k], valore, ordiniLiberi, esposizioni, massimoOggetti) }))
-        : null,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [confronto, valore, valido, ordiniLiberi, cap, massimoOggetti],
-  )
+  }, [occasioni, confronto, valore, valido, ordiniLiberi, cap, massimoOggetti, giro])
+  // Dopo un annullamento il piano di prima non vale per i dati nuovi: non lo mostro
+  const mostra = valido && valore > 0 && !annullato
+  const d = mostra ? (piano?.d ?? null) : null
+  const perScenario = mostra ? (piano?.perScenario ?? null) : null
 
   return (
     <details className="pannello divisione">
@@ -224,6 +262,24 @@ export default function Divisione({
         )}
         {ordiniLiberi !== null && ' ' + t('Ordini liberi adesso: {n}.', { n: ordiniLiberi })}
       </p>
+      {avanzamento !== null && (
+        <div className="piccolo calcolo-piano" role="status">
+          {t('Calcolo il piano… {p}', { p: new Intl.NumberFormat(locale, { style: 'percent' }).format(avanzamento) })}{' '}
+          {piano && t('(sotto vedi ancora il piano di prima)')}{' '}
+          <button onClick={() => lavoro.current?.annulla()}>{t('Annulla il calcolo')}</button>
+        </div>
+      )}
+      {annullato && (
+        <p className="piccolo" role="status">
+          {t('Calcolo annullato.')}{' '}
+          <button onClick={() => setGiro((g) => g + 1)}>{t('Rifai il calcolo')}</button>
+        </p>
+      )}
+      {erroreCalcolo && (
+        <div className="errore" role="alert">
+          {erroreCalcolo}
+        </div>
+      )}
       {d && d.parti.length === 0 && (
         <p className="tenue">
           {massimoOggetti === 0

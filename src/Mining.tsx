@@ -5,7 +5,7 @@ import { formattaBreve as breve, formattaNumero, iconaOggetto } from './lib/esi'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { locale, t } from './lib/lingua'
 import type { Lato } from './lib/minerale'
-import { caricaMining, type Mining as Dati } from './lib/mining'
+import { caricaMining, pubblicaMining, type Mining as Dati } from './lib/mining'
 import { caricaSkill } from './lib/skill'
 
 const giornoBreve = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' })
@@ -22,7 +22,9 @@ export default function Mining({ characterId }: { characterId: number }) {
     setCaricamento(true)
     try {
       const skill = await caricaSkill(characterId).catch(() => null)
-      setDati(await caricaMining(characterId, hub, skill, lato, imp.resaBaseRaffinazione, imp.tassaRaffinazione))
+      const d = await caricaMining(characterId, hub, skill, lato, imp.resaBaseRaffinazione, imp.tassaRaffinazione)
+      setDati(d)
+      pubblicaMining(d)
       setErrore(null)
     } catch (e) {
       setErrore((e as Error).message)

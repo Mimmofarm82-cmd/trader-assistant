@@ -39,6 +39,7 @@ import { applica, type Valori } from './lib/strategie'
 import { attivaStrategia, useStrategie } from './lib/strategieSalvate'
 import { testoCondizione } from './Strategie'
 import { giorniPerRiempire, testoTempo } from './lib/velocita'
+import { sonoInLinea, useInLinea } from './lib/rete'
 
 /**
  * Giorni stimati per comprare e per rivendere la quantità consigliata. Conta anche il prezzo:
@@ -265,6 +266,7 @@ export default function Occasioni({
   const budget = Number(budgetMilioni.replace(',', '.')) * 1_000_000
 
   const [ultimaRicerca, setUltimaRicerca] = useState<number | null>(null)
+  const { inLinea } = useInLinea()
   const [automatico, setAutomatico] = useState(true)
   const adesso = useAdesso()
   const intervallo = RICERCA.aggiornaOgniMinuti * 60_000
@@ -272,6 +274,8 @@ export default function Occasioni({
 
   const cerca = async (daSolo = false) => {
     if (!tasse) return
+    // Offline non cerco: le quotazioni salvate non diventano occasioni nuove
+    if (!sonoInLinea()) return daSolo ? undefined : setErrore(t('Sei offline: la ricerca si può rifare quando torna la connessione.'))
     if (!(budget > 0)) {
       setErrore(t('Inserisci un budget per oggetto maggiore di zero.'))
       setErroreBudget(true)
@@ -323,15 +327,15 @@ export default function Occasioni({
 
   // Con l'avviso acceso la prima ricerca parte da sola, poi si ripete ogni 10 minuti
   useEffect(() => {
-    if (imp.avvisoOccasioni && tasse && budget > 0 && ultimaRicerca === null && avanzamento === null) cerca(true)
+    if (imp.avvisoOccasioni && inLinea && tasse && budget > 0 && ultimaRicerca === null && avanzamento === null) cerca(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [imp.avvisoOccasioni, tasse, budget, ultimaRicerca, avanzamento])
+  }, [imp.avvisoOccasioni, inLinea, tasse, budget, ultimaRicerca, avanzamento])
 
   // Allo zero del conto alla rovescia la ricerca riparte da sola.
   useEffect(() => {
-    if (automatico && mancano !== null && mancano <= 0 && avanzamento === null) cerca(true)
+    if (automatico && inLinea && mancano !== null && mancano <= 0 && avanzamento === null) cerca(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [automatico, mancano, avanzamento])
+  }, [automatico, inLinea, mancano, avanzamento])
 
   return (
     <section className="occasioni">
@@ -370,7 +374,7 @@ export default function Occasioni({
             aria-invalid={erroreBudget || undefined}
           />
         </label>
-        <button className="primario" onClick={() => cerca()} disabled={!tasse || avanzamento !== null}>
+        <button className="primario" onClick={() => cerca()} disabled={!tasse || avanzamento !== null || !inLinea}>
           {avanzamento ? t('Cerco…') : ultimaRicerca ? t('Cerca di nuovo') : t('Trova le migliori 10')}
         </button>
       </div>
@@ -391,6 +395,15 @@ export default function Occasioni({
       />
 
       <AvvisoOccasioni />
+
+      {!inLinea && ultimaRicerca !== null && occasioni && (
+        <p className="negativo" role="status">
+          📴{' '}
+          {t('Offline: questi risultati sono delle {ora} e non si aggiornano. Non sono occasioni nuove: ricontrolla quando torna la connessione.', {
+            ora: new Date(ultimaRicerca).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }),
+          })}
+        </p>
+      )}
 
       {ultimaRicerca !== null && (
         <div className="countdown">

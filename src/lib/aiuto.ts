@@ -71,6 +71,11 @@ export const AIUTO: Record<string, () => string[]> = {
     t('Come leggerla: quando un lavoro finisce ti avviso, anche se sei in un’altra scheda.'),
     t('Cosa fare: ritira il prodotto nel gioco e avvia subito un nuovo lavoro, così le linee non restano ferme.'),
   ],
+  'industria/mappa': () => [
+    t('Cosa mostra: per un materiale o un prodotto, da dove viene e a cosa serve (produzione, invenzione, raffinazione, compressione), dai dati statici di CCP.'),
+    t('Come leggerla: un legame dice che una cosa serve a farne un’altra, non che i loro prezzi si muovano insieme. Le rese di raffinazione al 100% sono teoriche: accanto trovi la tua resa stimata.'),
+    t('Cosa fare: tocca un oggetto per spostare il centro; con la simulazione vedi quanto cambiano i margini di produzione se il prezzo sale o scende.'),
+  ],
   'mining/minerale': () => [
     t('Cosa mostra: quanto rende ogni roccia per m³ e all’ora, venduta grezza o raffinata con le tue skill.'),
     t('Come leggerla: scegli dove mini (highsec, lowsec, nullsec) e quanti m³ estrai in un’ora; in cima trovi cosa conviene minare adesso.'),

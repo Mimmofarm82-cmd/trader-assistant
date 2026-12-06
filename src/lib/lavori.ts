@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 // Lavori di industria in corso: produzione, ricerca, copie, invenzione e reazioni.
 // Solo lettura, permesso esi-industry. Consegnare il lavoro lo fa il giocatore nel gioco.
 import { esiGet } from './esi'
@@ -134,4 +135,26 @@ export function mancano(ms: number): string {
   if (g > 0) return h ? t('{g} g {h} h', { g, h }) : t('{g} g', { g })
   if (h > 0) return m ? t('{h} h {m} min', { h, m }) : t('{h} h', { h })
   return t('{m} min', { m: Math.max(1, m) })
+}
+
+// Gli ultimi lavori letti, condivisi: lo spazio di lavoro li mostra senza chiederli di nuovo a CCP.
+let ultimiLavori: { dati: Lavori | null; ora: Date } | null = null
+const ascoltatoriLavori = new Set<() => void>()
+
+export function pubblicaLavori(dati: Lavori | null): void {
+  ultimiLavori = { dati, ora: new Date() }
+  ascoltatoriLavori.forEach((f) => f())
+}
+
+export function useUltimiLavori() {
+  const [v, setV] = useState(ultimiLavori)
+  useEffect(() => {
+    const f = () => setV(ultimiLavori)
+    ascoltatoriLavori.add(f)
+    f()
+    return () => {
+      ascoltatoriLavori.delete(f)
+    }
+  }, [])
+  return v
 }

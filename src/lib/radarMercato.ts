@@ -10,6 +10,7 @@ import { leggiOrigini } from './origini'
 import { leggiPreferiti } from './preferiti'
 import { transazioniSalvate } from './profitti'
 import { aggiungiFoto, analizzaBook, analizzaStorico, nuoviAvvisi, type Esito, type FotoBook, type GiornoStorico, type Segnale } from './radar'
+import { segnalaScrittura } from './spazio'
 
 const CHIAVE_FOTO = 'ta.radar-foto'
 const CHIAVE_AVVISI = 'ta.radar-avvisi'
@@ -36,8 +37,8 @@ function leggi<T>(k: string, vuoto: T): T {
 function scrivi(k: string, v: unknown) {
   try {
     localStorage.setItem(k, JSON.stringify(v))
-  } catch {
-    /* memoria piena: le fotografie di questo giro si perdono */
+  } catch (e) {
+    segnalaScrittura(k, e) // le fotografie di questo giro si perdono
   }
 }
 

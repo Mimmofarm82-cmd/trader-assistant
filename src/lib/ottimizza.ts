@@ -52,6 +52,7 @@ export function ottimizzaPortafoglio(
   limiti: LimitiCapitale,
   massimoOggetti: number | null = null,
   passiMassimi = PASSI_MASSIMI,
+  avanza?: (passi: number, massimo: number) => void, // ogni tanto, per la barra di avanzamento
 ): PianoOttimizzato {
   const vuoto = { scelte: [], profitto: 0, investito: 0, esatto: true, profittoGreedy: 0, passi: 0 }
   if (slotLiberi === null) return vuoto // ordini liberi non verificati: nessun piano eseguibile
@@ -141,6 +142,7 @@ export function ottimizzaPortafoglio(
       interrotta = true
       return
     }
+    if (avanza && passi % 5000 === 0) avanza(passi, passiMassimi)
     // a parità di profitto preferisco il piano che impegna meno capitale
     if (profitto > profittoMeglio + 1e-6 || (Math.abs(profitto - profittoMeglio) <= 1e-6 && capitale < capitaleMeglio)) {
       profittoMeglio = profitto

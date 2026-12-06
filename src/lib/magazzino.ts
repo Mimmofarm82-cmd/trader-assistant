@@ -160,3 +160,24 @@ export async function caricaMagazzino(characterId: number, hub: Hub): Promise<Ma
     righe: righe.sort((a, b) => a.luogo.localeCompare(b.luogo) || b.subito - a.subito),
   }
 }
+
+const posseduti = new Map<number, Promise<Map<number, number>>>()
+
+/**
+ * Pezzi che hai per ogni oggetto (montati sulle navi esclusi). Una lettura per personaggio e per
+ * pagina aperta: CCP aggiorna gli asset al massimo ogni ora. null senza il permesso.
+ */
+export function quantitaPossedute(characterId: number): Promise<Map<number, number>> | null {
+  if (!haPermesso(PERMESSO_ASSET)) return null
+  let p = posseduti.get(characterId)
+  if (!p) {
+    p = esiGetTutte<AssetEsi>(`/characters/${characterId}/assets`, true).then((asset) => {
+      const m = new Map<number, number>()
+      for (const a of asset) if (!MONTATO.test(a.location_flag)) m.set(a.type_id, (m.get(a.type_id) ?? 0) + a.quantity)
+      return m
+    })
+    posseduti.set(characterId, p)
+    p.catch(() => posseduti.delete(characterId))
+  }
+  return p
+}

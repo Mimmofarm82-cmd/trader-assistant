@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { avviaGiro } from './GiroGuidato'
 import CosaFareAdesso from './CosaFareAdesso'
-import RiepilogoOrdini from './RiepilogoOrdini'
+import SpazioLavoro from './SpazioLavoro'
 import Glossario from './Glossario'
 import Guida, { leggiFatti } from './Guida'
 import { GUIDE, type IdGuida } from './lib/guide'
@@ -66,14 +66,25 @@ function guideIniziate(): boolean {
   return GUIDE.some((g) => leggiFatti(g.chiave).length > 0)
 }
 
-export default function Inizio({ daFare }: { daFare: number }) {
+export default function Inizio({
+  daFare,
+  characterId,
+  saldo,
+  aggiornato,
+}: {
+  daFare: number
+  characterId: number
+  saldo: number | null
+  aggiornato: Date | null
+}) {
   const [guida, setGuida] = useState<IdGuida>('trading')
   const [, setVersione] = useState(0) // ridisegna i conteggi quando segni un passo
   const [guideAperte] = useState(() => !guideIniziate()) // aperte alla prima visita
   return (
     <section className="inizio">
       <CosaFareAdesso />
-      <RiepilogoOrdini />
+      {/* Il riepilogo degli ordini ora è un pannello dello spazio di lavoro (c'è nella disposizione iniziale) */}
+      <SpazioLavoro characterId={characterId} saldo={saldo} aggiornato={aggiornato} />
       <h2>{t('Cosa vuoi fare oggi?')}</h2>
       <p className="tenue piccolo">
         {t('Il programma è diviso in menù, uno per ogni attività. Scegline uno qui sotto o dalla barra in alto: dentro ogni menù trovi le schede più piccole.')}

@@ -3,7 +3,7 @@ import { notifica, suonaAvviso } from './lib/avvisi'
 import { formattaData, formattaIsk, iconaOggetto } from './lib/esi'
 import { pubblica, type Cosa } from './lib/daFare'
 import { useImpostazioni } from './lib/impostazioni'
-import { caricaLavori, mancano, nomeAttivita, type Lavori as Dati, type Linea } from './lib/lavori'
+import { caricaLavori, mancano, pubblicaLavori, nomeAttivita, type Lavori as Dati, type Linea } from './lib/lavori'
 import { locale, t } from './lib/lingua'
 import { useAdesso } from './lib/orologio'
 import Rotta from './Rotta'
@@ -30,7 +30,9 @@ export default function Lavori({ characterId, attiva }: { characterId: number; a
   const carica = useCallback(async () => {
     setCaricamento(true)
     try {
-      setDati(await caricaLavori(characterId))
+      const d = await caricaLavori(characterId)
+      setDati(d)
+      pubblicaLavori(d)
       setErrore(null)
     } catch (e) {
       setErrore((e as Error).message)

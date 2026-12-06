@@ -1,6 +1,7 @@
 // Le strategie salvate in questo browser (comuni a tutti i personaggi, nel backup).
 import { useEffect, useState } from 'react'
 import { archivioValido, type ArchivioStrategie, type Strategia } from './strategie'
+import { segnalaScrittura } from './spazio'
 
 const CHIAVE = 'ta.strategie'
 const VUOTO: ArchivioStrategie = { attiva: null, elenco: [] }
@@ -21,8 +22,8 @@ function salva(a: ArchivioStrategie) {
   attuale = a
   try {
     localStorage.setItem(CHIAVE, JSON.stringify(a))
-  } catch {
-    /* memoria piena: resta in uso fino alla chiusura */
+  } catch (e) {
+    segnalaScrittura(CHIAVE, e) // resta in uso fino alla chiusura
   }
   ascoltatori.forEach((f) => f())
 }

@@ -4,16 +4,22 @@ import { locale, t } from './lib/lingua'
 import { riassunto, useMieiOrdini } from './lib/mieiOrdini'
 
 /** In Inizio: i tuoi ordini di acquisto e di vendita in due riquadri; premi per vederli. */
-export default function RiepilogoOrdini() {
+export default function RiepilogoOrdini({ incorporato = false }: { incorporato?: boolean }) {
   const ultimi = useMieiOrdini()
   const vai = (filtroOrdini: Impostazioni['filtroOrdini']) =>
     cambiaImpostazioni({ gruppo: 'ordini', schedaOrdini: 'ordini', filtroOrdini })
 
   return (
-    <section className="pannello blocco riepilogo-ordini" aria-labelledby="riepilogo-ordini-titolo">
-      <h2 id="riepilogo-ordini-titolo">
-        <span aria-hidden="true">📋</span> {t('I tuoi ordini al mercato')}
-      </h2>
+    // Dentro lo spazio di lavoro il titolo e la cornice li mette il pannello
+    <section
+      className={incorporato ? 'riepilogo-ordini' : 'pannello blocco riepilogo-ordini'}
+      aria-labelledby={incorporato ? undefined : 'riepilogo-ordini-titolo'}
+    >
+      {!incorporato && (
+        <h2 id="riepilogo-ordini-titolo">
+          <span aria-hidden="true">📋</span> {t('I tuoi ordini al mercato')}
+        </h2>
+      )}
       {!ultimi ? (
         <p className="tenue">{t('Carico i tuoi ordini…')}</p>
       ) : ultimi.ordini.length === 0 ? (

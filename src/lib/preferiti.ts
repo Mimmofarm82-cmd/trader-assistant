@@ -6,6 +6,7 @@ import { esiGet, esiPost } from './esi'
 import { t } from './lingua'
 import { prezzoSopra, prezzoSotto } from './prezzi'
 import type { Tasse } from './tasse'
+import { segnalaScrittura } from './spazio'
 
 const CHIAVE = 'ta.preferiti' // localStorage
 
@@ -33,8 +34,8 @@ export function cambiaPreferiti(modifica: Partial<Preferiti>) {
   attuali = { ...attuali, ...modifica }
   try {
     localStorage.setItem(CHIAVE, JSON.stringify(attuali))
-  } catch {
-    /* memoria non disponibile */
+  } catch (e) {
+    segnalaScrittura(CHIAVE, e)
   }
   ascoltatori.forEach((f) => f(attuali))
 }

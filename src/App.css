@@ -3063,3 +3063,117 @@ button.pericolo {
   border-color: var(--errore);
   color: var(--errore);
 }
+
+/* ---------- Mappa economica ---------- */
+.mappa-centro {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 12px 0;
+}
+.mappa-schema {
+  margin: 12px 0;
+}
+.mappa-schema svg {
+  width: 100%;
+  height: auto;
+  max-width: 720px;
+}
+.mappa-schema line {
+  stroke: var(--tenue);
+  stroke-width: 2;
+}
+.mappa-nodo rect {
+  fill: var(--pannello);
+  stroke: var(--tenue);
+  stroke-width: 1;
+}
+.mappa-nodo.centro rect {
+  stroke: var(--accento);
+  stroke-width: 2;
+}
+.mappa-nodo text {
+  font-size: 13px;
+  fill: currentColor;
+}
+.mappa-nodo text.tenue {
+  font-size: 11px;
+  opacity: 0.7;
+}
+.mappa-nodo[role='button'] {
+  cursor: pointer;
+}
+.mappa-nodo[role='button']:hover rect,
+.mappa-nodo[role='button']:focus-visible rect {
+  stroke: var(--accento);
+  stroke-width: 2;
+}
+.mappa-nodo:focus {
+  outline: none;
+}
+.mappa-colonne {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+.mappa-elenco {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 8px;
+}
+.mappa-elenco li {
+  padding: 2px 0;
+}
+.mappa-elenco .collegamento {
+  text-align: left;
+}
+
+/* ---------- connessione e spazio ---------- */
+.avviso-rete {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--bordo);
+  border-radius: 8px;
+  background: var(--pannello);
+}
+.spazio-dati h4 {
+  margin: 16px 0 4px;
+}
+
+/* ---------- spazio di lavoro ---------- */
+.spazio-lavoro {
+  margin: 16px 0;
+}
+.spazio-griglia {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.spazio-pannello {
+  margin: 0;
+  min-width: 0;
+}
+.spazio-pannello.largo {
+  grid-column: 1 / -1;
+}
+.spazio-testata {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.spazio-testata h3 {
+  margin: 0;
+}
+.spazio-comandi button {
+  min-width: 44px;
+}
+.spazio-modifica button.attiva {
+  border-color: var(--accento);
+}
+@media (max-width: 699px) {
+  .spazio-griglia {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

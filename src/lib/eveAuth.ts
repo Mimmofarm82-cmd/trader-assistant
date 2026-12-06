@@ -2,6 +2,7 @@
 // Tutto avviene nel browser: nessuna Secret Key, nessun server nostro.
 
 import { t } from './lingua'
+import { riprendiDallArchivio } from './memoria'
 import { dopoLogin, parcheggia } from './personaggi'
 
 const CLIENT_ID = import.meta.env.VITE_EVE_CLIENT_ID as string
@@ -205,6 +206,8 @@ async function scambiaCodice(): Promise<Sessione> {
   })
   const s = sessioneDaToken(token)
   salvaSessione(s)
+  // Se era stato spostato in IndexedDB, prima lo riporto qui
+  await riprendiDallArchivio(s.characterId).catch(() => false)
   dopoLogin(s.characterId) // se il personaggio era già stato collegato, riprende il suo storico
   return s
 }

@@ -5,6 +5,7 @@ import { cambiaImpostazioni, cercaSistema, salti, useImpostazioni } from './lib/
 import { attivaNotifiche, percheNoNotifiche, suonaAvviso } from './lib/avvisi'
 import { t, tx } from './lib/lingua'
 import Backup from './Backup'
+import SpazioDati from './SpazioDati'
 import Omega from './Omega'
 import StandingCommissioni from './Standing'
 import {
@@ -273,6 +274,7 @@ export default function Profilo({ characterId }: { characterId: number }) {
       </div>
 
       <Backup />
+      <SpazioDati />
     </section>
   )
 }

@@ -1,6 +1,7 @@
 // Backup e ripristino dei dati salvati in questo browser. Il login non c'è mai nel file.
 import { useEffect, useState } from 'react'
 import { cancellaArchivio, leggiArchivio, scriviArchivio } from './lib/archivio'
+import { memoriaCompleta } from './lib/memoria'
 import {
   applicaRipristino, contieneSegreti, creaBackup, DIMENSIONE_MASSIMA, leggiBackup, personaggioAttivo,
   preparaRipristino, type ContoChiave, type Destinazione, type ErroreBackup, type FileBackup, type Scelte,
@@ -98,10 +99,11 @@ export default function Backup() {
       .catch(() => setAnnulla(null))
   }, [])
 
-  const scarica = () => {
+  const scarica = async () => {
     setErrore(null)
     setErroreFile(false)
-    const f = creaBackup(localStorage, __VERSIONE_APP__)
+    // Anche i personaggi spostati in IndexedDB finiscono nel backup
+    const f = creaBackup(await memoriaCompleta(), __VERSIONE_APP__)
     const testo = JSON.stringify(f)
     if (contieneSegreti(testo)) return setErrore(t('Ho fermato il backup: sembrava contenere dati di accesso. Non ho scaricato niente.'))
     const a = document.createElement('a')
