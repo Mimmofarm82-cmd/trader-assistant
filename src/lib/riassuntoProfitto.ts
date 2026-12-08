@@ -41,3 +41,13 @@ export function profittoPeriodo(transazioni: Transazione[], registro: VoceRegist
     if (v.date >= da && (v.ref_type === 'transaction_tax' || v.ref_type === 'brokers_fee')) spese -= v.amount ?? 0
   return { netto: lordo - spese, vendite, senzaCosto }
 }
+
+/**
+ * Profitto di una vendita: incasso meno tassa di vendita e commissione del broker, meno il costo
+ * medio d'acquisto con la sua commissione. Stesso costo medio della pagina Profitti; le percentuali
+ * sono quelle attuali del personaggio, quindi è una stima. null se il costo d'acquisto non è noto.
+ */
+export function profittoVendita(pezzi: number, prezzo: number, costoMedio: number | undefined, tasse: { vendita: number; broker: number }): number | null {
+  if (costoMedio === undefined || !Number.isFinite(costoMedio) || !(pezzi > 0) || !Number.isFinite(prezzo)) return null
+  return pezzi * (prezzo * (1 - tasse.vendita - tasse.broker) - costoMedio * (1 + tasse.broker))
+}

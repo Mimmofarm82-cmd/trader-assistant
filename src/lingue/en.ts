@@ -381,6 +381,8 @@ export const INGLESE: Record<string, string> = {
   "Le hai tolte perché adesso non conviene farle. Restano qui finché non le rimetti, o finché spariscono da sole (per esempio quando l’ordine si chiude).": "You removed these because they aren't worth doing right now. They stay here until you put them back, or until they go away on their own (for example when the order closes).",
   "Rimetti in lista": "Put back on the list",
   "Rimettile tutte": "Put them all back",
+  "Profitto: non lo so, manca il prezzo a cui l’hai comprato": "Profit: unknown, the price you bought at is missing",
+  "Profitto: {isk} (dopo tasse e commissioni)": "Profit: {isk} (after taxes and fees)",
   'Prova il suono': 'Test the sound',
   'Il browser non ha dato il permesso per le notifiche.': 'The browser did not allow notifications.',
 

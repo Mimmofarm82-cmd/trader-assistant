@@ -5,6 +5,8 @@ import { useEffect, useState } from 'react'
 import { esiGet, formattaIsk, formattaNumero } from './esi'
 import { t } from './lingua'
 import type { OrdineAnalizzato } from './mercato'
+import { transazioniSalvate } from './profitti'
+import { costoMedioPerOggetto, profittoVendita } from './riassuntoProfitto'
 
 export interface PopupOrdine {
   id: string
@@ -16,7 +18,11 @@ export interface PopupOrdine {
   prezzo: number
   luogo: string
   completo: boolean // l'ordine è finito
+  // Solo vendite: profitto stimato dei pezzi venduti. null = prezzo d'acquisto non noto (mai zero).
+  // Assente nei popup degli acquisti e in quelli salvati prima di questa funzione.
+  profitto?: number | null
 }
+
 
 interface FotoVendita {
   rimanenti: number
@@ -99,8 +105,15 @@ export function usePopupOrdini(): PopupOrdine[] {
  * Confronta i tuoi ordini di vendita con quelli del controllo precedente:
  * restituisce le vendite avvenute (pezzi venduti per ordine).
  */
-export async function controllaVendite(characterId: number, ordini: OrdineAnalizzato[]): Promise<PopupOrdine[]> {
+export async function controllaVendite(
+  characterId: number,
+  ordini: OrdineAnalizzato[],
+  tasse: { vendita: number; broker: number } | null = null,
+): Promise<PopupOrdine[]> {
   const adesso = Date.now()
+  // Il costo medio si legge solo se serve (c'è stata una vendita) e una volta sola
+  let costi: Map<number, number> | null = null
+  const costoDi = (typeId: number) => (costi ??= costoMedioPerOggetto(transazioniSalvate())).get(typeId)
   const prima = leggi<Record<string, FotoVendita> | null>(CHIAVE_VENDITE, null)
   const foto: Record<string, FotoVendita> = {}
   for (const o of ordini.filter((x) => !x.acquisto))
@@ -125,6 +138,7 @@ export async function controllaVendite(characterId: number, ordini: OrdineAnaliz
       prezzo: f.prezzo,
       luogo: f.luogo,
       completo,
+      profitto: tasse ? profittoVendita(pezzi, f.prezzo, costoDi(f.typeId), tasse) : null,
     })
 
   if (prima) {
@@ -163,13 +177,23 @@ export function titoloPopup(p: PopupOrdine): string {
   return p.completo ? t('Vendita completata') : t('Vendita in parte')
 }
 
-/** «1.000 × Nocxium a 889,80 ISK = 889.800,00 ISK · Jita IV - …» */
-export function testoPopup(p: PopupOrdine): string {
-  return t('{pezzi} × {nome} a {prezzo} = {totale} · {luogo}', {
+/** «1.000 × Nocxium a 889,80 ISK = 889.800,00 ISK · Jita IV - …», e per le vendite il profitto. */
+export function testoPopup(p: PopupOrdine, conProfitto = true): string {
+  const base = t('{pezzi} × {nome} a {prezzo} = {totale} · {luogo}', {
     pezzi: formattaNumero(p.pezzi),
     nome: p.nome,
     prezzo: formattaIsk(p.prezzo),
     totale: formattaIsk(p.pezzi * p.prezzo),
     luogo: p.luogo,
   })
+  const profitto = conProfitto ? testoProfitto(p) : ''
+  return profitto ? `${base}
+${profitto}` : base
+}
+
+/** «Profitto: +1.234.567,00 ISK (dopo tasse e commissioni)» oppure perché non lo so. Vuoto per gli acquisti. */
+export function testoProfitto(p: PopupOrdine): string {
+  if (p.tipo !== 'vendita' || p.profitto === undefined) return ''
+  if (p.profitto === null) return t('Profitto: non lo so, manca il prezzo a cui l’hai comprato')
+  return t('Profitto: {isk} (dopo tasse e commissioni)', { isk: (p.profitto > 0 ? '+' : '') + formattaIsk(p.profitto) })
 }

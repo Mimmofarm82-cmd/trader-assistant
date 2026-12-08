@@ -16,6 +16,8 @@ import { aggiornaMovimenti, consiglioFermo, eFermo, testoFermo } from './lib/ord
 import { testoTempo } from './lib/velocita'
 import ModificaOAspetta from './ModificaOAspetta'
 import { aggiornaOsservazioni } from './lib/osservazioni'
+import { tasseDelPersonaggio } from './lib/tasse'
+import { HUB } from './config'
 
 // CCP aggiorna i tuoi ordini circa ogni 20 minuti e il mercato ogni 5:
 // controllare più spesso non darebbe dati più freschi.
@@ -104,7 +106,11 @@ export default function Ordini({
       // Acquisti riempiti (li preparo per la vendita) e vendite avvenute: popup che restano finché non premi «OK»
       Promise.all([
         controllaAcquisti(characterId, nuovi).catch(() => null),
-        controllaVendite(characterId, nuovi).catch(() => [] as PopupOrdine[]),
+        // Le tasse del personaggio servono al profitto della vendita; se non arrivano, il profitto resta «non lo so»
+        tasseDelPersonaggio(characterId, (HUB[leggiImpostazioni().hubIndice] ?? HUB[0]).stazione)
+          .catch(() => null)
+          .then((tasse) => controllaVendite(characterId, nuovi, tasse))
+          .catch(() => [] as PopupOrdine[]),
       ])
         .then(([acquisti, vendite]) => {
           const comprati: PopupOrdine[] = (acquisti?.riempiti ?? []).map((r) => ({

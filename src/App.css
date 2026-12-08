@@ -2888,6 +2888,17 @@ details.subito p {
   flex: none;
   border-radius: 4px;
 }
+/* Profitto della vendita, su una riga sua: verde se guadagni, rosso se perdi (il testo dice comunque il segno) */
+.popup-ordine .po-profitto {
+  display: block;
+  margin-top: 2px;
+}
+.popup-ordine .po-profitto.guadagno {
+  color: var(--ok);
+}
+.popup-ordine .po-profitto.perdita {
+  color: var(--errore);
+}
 .popup-ordine .azioni {
   margin: 0;
 }

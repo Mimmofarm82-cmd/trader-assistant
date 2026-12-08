@@ -4,7 +4,7 @@ import { attivaNotifiche, numeroSullIcona, percheNoNotifiche } from './lib/avvis
 import { iconaOggetto } from './lib/esi'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { locale, t } from './lib/lingua'
-import { chiudiPopup, chiudiTuttiPopup, testoPopup, titoloPopup, usePopupOrdini } from './lib/popupOrdini'
+import { chiudiPopup, chiudiTuttiPopup, testoPopup, testoProfitto, titoloPopup, usePopupOrdini } from './lib/popupOrdini'
 
 const VISIBILI = 3
 
@@ -34,7 +34,12 @@ export default function PopupOrdini() {
           </div>
           <div className="po-corpo">
             <img src={iconaOggetto(p.typeId, 32)} alt="" width={32} height={32} />
-            <span>{testoPopup(p)}</span>
+            <span>
+              {testoPopup(p, false)}
+              {testoProfitto(p) && (
+                <strong className={`po-profitto ${p.profitto == null ? 'tenue' : p.profitto >= 0 ? 'guadagno' : 'perdita'}`}>{testoProfitto(p)}</strong>
+              )}
+            </span>
           </div>
           <div className="azioni">
             <button className="primario" onClick={() => chiudiPopup(p.id)}>
