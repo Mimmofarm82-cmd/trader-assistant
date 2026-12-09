@@ -5,6 +5,7 @@ import { esiGet, esiGetTutte } from './esi'
 import { nomiOggetti } from './esporta'
 import { haPermesso } from './eveAuth'
 import { t } from './lingua'
+import type { Scorta } from './opportunita'
 import type { Fisico } from './posizioni'
 
 export const PERMESSO_ASSET = 'esi-assets.read_assets.v1'
@@ -190,23 +191,48 @@ export async function leggiFisico(characterId: number): Promise<{ fisico: Fisico
   }
 }
 
-const posseduti = new Map<number, Promise<Map<number, number>>>()
+const scorteLette = new Map<number, Promise<{ scorte: Scorta[]; ora: number }>>()
 
 /**
- * Pezzi che hai per ogni oggetto (montati sulle navi esclusi). Una lettura per personaggio e per
- * pagina aperta: CCP aggiorna gli asset al massimo ogni ora. null senza il permesso.
+ * Le tue scorte con il luogo: pezzi per oggetto e per stazione o struttura (risalendo da contenitori
+ * e navi), moduli montati esclusi. Una lettura per personaggio e per pagina aperta: CCP aggiorna gli
+ * asset al massimo ogni ora. null senza il permesso.
  */
-export function quantitaPossedute(characterId: number): Promise<Map<number, number>> | null {
+export function scorteConLuogo(characterId: number): Promise<{ scorte: Scorta[]; ora: number }> | null {
   if (!haPermesso(PERMESSO_ASSET)) return null
-  let p = posseduti.get(characterId)
+  let p = scorteLette.get(characterId)
   if (!p) {
     p = esiGetTutte<AssetEsi>(`/characters/${characterId}/assets`, true).then((asset) => {
-      const m = new Map<number, number>()
-      for (const a of asset) if (!MONTATO.test(a.location_flag)) m.set(a.type_id, (m.get(a.type_id) ?? 0) + a.quantity)
-      return m
+      const perId = new Map(asset.map((a) => [a.item_id, a]))
+      const radice = (a: AssetEsi) => {
+        let x = a
+        for (let i = 0; i < 10 && x.location_type === 'item' && perId.has(x.location_id); i++) x = perId.get(x.location_id)!
+        return x.location_id
+      }
+      const m = new Map<string, Scorta>()
+      for (const a of asset) {
+        if (MONTATO.test(a.location_flag)) continue
+        const luogo = radice(a)
+        const k = `${a.type_id}:${luogo}`
+        const s = m.get(k) ?? { typeId: a.type_id, luogo, pezzi: 0 }
+        s.pezzi += a.quantity
+        m.set(k, s)
+      }
+      return { scorte: [...m.values()], ora: Date.now() }
     })
-    posseduti.set(characterId, p)
-    p.catch(() => posseduti.delete(characterId))
+    scorteLette.set(characterId, p)
+    p.catch(() => scorteLette.delete(characterId))
   }
   return p
+}
+
+/** Pezzi che hai per ogni oggetto, in tutti i luoghi insieme. null senza il permesso. */
+export function quantitaPossedute(characterId: number): Promise<Map<number, number>> | null {
+  return (
+    scorteConLuogo(characterId)?.then(({ scorte }) => {
+      const m = new Map<number, number>()
+      for (const s of scorte) m.set(s.typeId, (m.get(s.typeId) ?? 0) + s.pezzi)
+      return m
+    }) ?? null
+  )
 }

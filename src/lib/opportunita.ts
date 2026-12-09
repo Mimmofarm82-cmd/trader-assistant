@@ -60,3 +60,23 @@ export function costoOpportunita(
     profittoControVendita: completo ? profittoComprandoTutto + somma('riacquisto') - somma('seLiVendi') : null,
   }
 }
+
+/** Pezzi di un oggetto in un luogo (stazione o struttura), dagli asset del personaggio. */
+export interface Scorta {
+  typeId: number
+  luogo: number
+  pezzi: number
+}
+
+/**
+ * Divide le scorte tra quelle dove costruisci (`qui`: i luoghi nel sistema di produzione) e quelle
+ * altrove: le scorte a Jita non sono disponibili per un lavoro ad Ardene senza un trasporto.
+ */
+export function scortePerLuogo(scorte: Scorta[], qui: ReadonlySet<number>): { qui: Map<number, number>; altrove: Map<number, number> } {
+  const r = { qui: new Map<number, number>(), altrove: new Map<number, number>() }
+  for (const s of scorte) {
+    const m = qui.has(s.luogo) ? r.qui : r.altrove
+    m.set(s.typeId, (m.get(s.typeId) ?? 0) + s.pezzi)
+  }
+  return r
+}
