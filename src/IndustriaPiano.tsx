@@ -262,10 +262,14 @@ function VerificaOrdini({ p, hub, nome }: { p: Piano; hub: Hub; nome: (id: numbe
                   disponibile: milioni(p.cassa),
                 })
               : v.incompleti > 0
-                ? t('Non si trova tutto: per {n} oggetti a {hub} ci sono meno pezzi in vendita di quelli che servono. Compra altrove, usa un ordine di acquisto o prepara un piano più piccolo.', {
-                    n: formattaNumero(v.incompleti),
-                    hub: hub.nome,
-                  })
+                ? v.incompleti === 1
+                  ? t('Non si trova tutto: per un oggetto a {hub} ci sono meno pezzi in vendita di quelli che servono. Compra altrove, usa un ordine di acquisto o prepara un piano più piccolo.', {
+                      hub: hub.nome,
+                    })
+                  : t('Non si trova tutto: per {n} oggetti a {hub} ci sono meno pezzi in vendita di quelli che servono. Compra altrove, usa un ordine di acquisto o prepara un piano più piccolo.', {
+                      n: formattaNumero(v.incompleti),
+                      hub: hub.nome,
+                    })
                 : t('Con i prezzi veri la cassa non basta: il piano impegnerebbe {cassa} su {disponibile}. Prepara il piano con meno cassa o aspetta prezzi migliori.', {
                     cassa: milioni(v.cassaVera),
                     disponibile: milioni(p.cassa),

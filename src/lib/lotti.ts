@@ -146,6 +146,7 @@ export interface Contabilita {
   utileIndustriale: number // lotti P con costo noto: incassi − costo − tasse
   utileIndustrialeCompleto: boolean // false: qualche prodotto venduto ha costo non noto o tassa non trovata
   capitaleInProduzione: number // parti note di materiali, tasse e scienza dei lavori non ancora consegnati
+  capitaleInProduzioneCompleto: boolean // false: qualche lavoro in corso ha una parte di costo non nota
   capitaleProdotti: number // costo dei prodotti fatti e non ancora venduti (solo quelli con costo noto)
   lavoriSenzaCosto: number // lavori consegnati il cui costo non è noto per intero
   invenzioneDaAttribuire: number // costo d'invenzione nei fondi: copie T2 non ancora usate, o tentativi senza successi
@@ -535,10 +536,13 @@ export function costruisciLotti(
   for (const k of Object.keys(ricavo) as OrigineDichiarata[]) ricavo[k] = isk(ricavo[k])
   // Lavori non ancora consegnati: quello che hanno preso (parti note) è capitale in produzione
   let inProduzioneCent = 0
+  let inProduzioneCompleto = true
   for (const p of unici.values()) {
     if (p.fine !== null) continue
-    const scienza = p.tipo === 'invenzione' ? 0 : p.daFondo !== undefined ? (scienzaDi.get(p.lavoro) ?? 0) : (p.costoScienza ?? 0)
-    inProduzioneCent += (consumato.get(p.lavoro)?.cent ?? 0) + cent(p.costoLavoro ?? 0) + cent(scienza ?? 0)
+    const scienza = p.tipo === 'invenzione' ? 0 : p.daFondo !== undefined ? (scienzaDi.get(p.lavoro) ?? null) : p.costoScienza
+    const c = consumato.get(p.lavoro)
+    inProduzioneCent += (c?.cent ?? 0) + cent(p.costoLavoro ?? 0) + cent(scienza ?? 0)
+    if (p.materiali === null || !c || c.senzaCosto > 0 || p.costoLavoro === null || scienza === null) inProduzioneCompleto = false
   }
   // Nei fondi restano le invenzioni consegnate non ancora usate da una produzione (o senza successi)
   const daAttribuireCent = [...fondi.values()].reduce((s, f) => s + f.cent, 0)
@@ -562,6 +566,7 @@ export function costruisciLotti(
     utileIndustriale: isk(industrialeCent),
     utileIndustrialeCompleto: industrialeCompleto,
     capitaleInProduzione: isk(inProduzioneCent),
+    capitaleInProduzioneCompleto: inProduzioneCompleto,
     capitaleProdotti: isk(prodottiCent),
     lavoriSenzaCosto,
     invenzioneDaAttribuire: isk(daAttribuireCent),

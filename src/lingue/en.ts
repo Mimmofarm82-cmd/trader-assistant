@@ -3071,4 +3071,6 @@ export const INGLESE: Record<string, string> = {
   "Stima del piano": "Plan estimate",
   "Mancano": "Missing",
   "Prezzo limite: il prezzo più alto da accettare (in ISK per pezzo) per avere tutti i pezzi coperti, comprando dai venditori più economici di {hub}. Il costo vero conta solo i pezzi coperti.": "Price limit: the highest price to accept (ISK per piece) to get all pieces covered, buying from the cheapest sellers in {hub}. The real cost counts only the covered pieces.",
+  "Non si trova tutto: per un oggetto a {hub} ci sono meno pezzi in vendita di quelli che servono. Compra altrove, usa un ordine di acquisto o prepara un piano più piccolo.": "Not everything is available: for one item in {hub} fewer pieces are on sale than needed. Buy elsewhere, use a buy order or prepare a smaller plan.",
+  "Costruisci a {sistema}.": "You build in {sistema}.",
 }

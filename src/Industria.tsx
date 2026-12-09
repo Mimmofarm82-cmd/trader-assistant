@@ -139,6 +139,10 @@ export default function Industria({ characterId, saldo }: { characterId: number;
             <>
               <SceltaLivello b={b} />
               <Parametri b={b} />
+              <div className="stazione-gioco">
+                <p>{tx('Costruisci a {sistema}.', { sistema: <b>{b.nomeSistema}</b> })}</p>
+                <StrutturaDiLavoro b={b} />
+              </div>
             </>
           }
         />
@@ -285,6 +289,15 @@ function DoveCostruisci({ b, indici }: { b: Base; indici: Indici | null }) {
         </span>
       )}
       </p>
+      <StrutturaDiLavoro b={b} />
+    </div>
+  )
+}
+
+/** La stazione o struttura esatta dove costruisci e la sua tassa: in Cosa costruire, nel calcolatore e nel piano. */
+function StrutturaDiLavoro({ b }: { b: Base }) {
+  return (
+    <>
       <SceltaStruttura
         characterId={b.characterId}
         sistema={b.sistema}
@@ -297,7 +310,7 @@ function DoveCostruisci({ b, indici }: { b: Base; indici: Indici | null }) {
         dichiarata={b.struttura}
         suggerita={b.strutturaDelSistema}
       />
-    </div>
+    </>
   )
 }
 

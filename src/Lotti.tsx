@@ -321,7 +321,9 @@ export default function Lotti({ characterId, attiva }: { characterId: number; at
                   <div className={`valore isk-piccolo ${segno(conti.utileIndustriale)}`}>{formattaIsk(conti.utileIndustriale)}</div>
                 </div>
                 <div className="riquadro">
-                  <div className="etichetta">{t('In produzione')}</div>
+                  <div className={`etichetta ${conti.capitaleInProduzioneCompleto ? '' : 'da-correggere'}`}>
+                    {t('In produzione')} {!conti.capitaleInProduzioneCompleto && <em>{t('incompleto')}</em>}
+                  </div>
                   <div className="valore isk-piccolo">{formattaIsk(conti.capitaleInProduzione)}</div>
                 </div>
                 <div className="riquadro">

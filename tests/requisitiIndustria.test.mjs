@@ -259,6 +259,11 @@ test('Consuntivo: un costo non noto per intero resta non noto, con la parte nota
 test('Consuntivo: un lavoro non consegnato è capitale in produzione, e una vendita prima della consegna non usa i suoi prodotti', () => {
   const c = lotti.costruisciLotti([compra(1, 1, 34, 100, 5)], [], {}, undefined, [produzione({ fine: null })])
   assert.equal(c.capitaleInProduzione, 400)
+  assert.equal(c.capitaleInProduzioneCompleto, true)
+  // Materiali senza acquisto documentato: la parte nota resta, ma il totale è dichiarato incompleto
+  const m = lotti.costruisciLotti([compra(1, 1, 34, 50, 5)], [], {}, undefined, [produzione({ fine: null })])
+  assert.equal(m.capitaleInProduzione, 350)
+  assert.equal(m.capitaleInProduzioneCompleto, false)
   assert.equal(c.lotti.some((l) => l.id === 'P900'), false)
   // Vendita del giorno 2 (prima della consegna del giorno 3): non consuma il lotto prodotto
   const d = lotti.costruisciLotti([compra(1, 1, 34, 100, 5), vende(2, 2, 22, 1, 100)], [], {}, undefined, [produzione({ inizio: giorno(1, 13) })])
