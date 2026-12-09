@@ -102,6 +102,7 @@ export const PAGINE_MENU: Record<Gruppo, VocePagina[]> = {
   ],
   industria: [
     P('classifica', '🏆', () => t('Cosa costruire')),
+    P('piano', '🗓️', () => t('Piano di produzione')),
     P('calcolatore', '🧮', () => t('Calcolatore produzione')),
     P('lavori', '⏳', () => t('Lavori in corso')),
     P('mappa', '🗺️', () => t('Mappa economica')),

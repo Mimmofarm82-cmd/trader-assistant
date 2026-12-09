@@ -5,7 +5,7 @@ import { caricaBlueprintUnoPerUno, type BlueprintIndividuale } from './lib/bluep
 import { formattaBreve, formattaData, formattaIsk, formattaNumero } from './lib/esi'
 import { nomiOggetti } from './lib/esporta'
 import { cambiaImpostazioni, leggiImpostazioni } from './lib/impostazioni'
-import { probabilitaAlmeno, type Calcolo } from './lib/industria'
+import type { Calcolo } from './lib/industria'
 import { locale, t } from './lib/lingua'
 import { nomeLuogo } from './lib/magazzino'
 import { INDUSTRIA } from './config'
@@ -34,10 +34,11 @@ function Attenzione({ children }: { children: ReactNode }) {
 /** Che cosa manca nel calcolo, che cosa blocca il lotto e da dove viene il prezzo di vendita. */
 export function AvvisiCalcolo({ c, nomi }: { c: Calcolo; nomi: Record<number, string> }) {
   const nome = (id: number) => nomi[id] ?? String(id)
-  const elenco = (tipo: 'prezzo' | 'prezzo-riferimento') =>
+  const elenco = (tipo: 'prezzo' | 'prezzo-riferimento' | 'tempo') =>
     c.qualita.mancanze.flatMap((m) => (m.tipo === tipo ? [nome(m.id)] : [])).join(', ')
   const prezzi = elenco('prezzo')
   const riferimento = elenco('prezzo-riferimento')
+  const tempi = elenco('tempo')
   const indici = c.qualita.mancanze.flatMap((m) => (m.tipo === 'indice' ? [ATTIVITA[m.attivita]()] : [])).join(', ')
   const runMancanti = c.pezzi / c.ricetta.quantita - c.runCoperti
   return (
@@ -80,6 +81,7 @@ export function AvvisiCalcolo({ c, nomi }: { c: Calcolo; nomi: Record<number, st
                 })}
               </li>
             )}
+            {tempi && <li>{t('CCP non pubblica il tempo di copia di: {nomi}. Il calendario non sa quando arrivano le copie.', { nomi: tempi })}</li>}
             {indici && (
               <li>
                 {t('CCP non pubblica l’indice di costo di {attivita} per questo sistema: quella parte della tassa non è contata.', {
@@ -112,23 +114,23 @@ export function AvvisiCalcolo({ c, nomi }: { c: Calcolo; nomi: Record<number, st
 /** Riquadro dell'invenzione: copie intere, tentativi attesi e cassa, separati dal costo attribuito. */
 export function TestoInvenzione({ c }: { c: Calcolo }) {
   const inv = c.invenzione!
-  const tentativi = Math.ceil(inv.tentativiMedi)
   const uno = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 })
   const valori = {
     run: formattaNumero(inv.runDaInventare),
     successi: formattaNumero(inv.successiNecessari),
     medi: uno.format(inv.tentativiMedi),
-    tentativi: formattaNumero(tentativi),
-    pct: percentuale(probabilitaAlmeno(inv.successiNecessari, tentativi, inv.probabilita), 0),
+    tentativi: formattaNumero(inv.tentativiPianificati),
+    pct: percentuale(inv.probabilitaRiuscita, 1),
+    rischio: percentuale(1 - inv.probabilitaRiuscita, 1),
     costo: milioni(inv.costo),
-    cassa: milioni(inv.cassaMedia),
+    cassa: milioni(inv.cassaTentativi),
     avanzati: formattaNumero(inv.runAvanzati),
   }
   return (
     <p className="tenue piccolo">
       {inv.successiNecessari === 1
-        ? t('Per {run} run serve una copia riuscita: in media {medi} tentativi, ma non è garantito. Con {tentativi} tentativi la probabilità di averla è {pct}. Al lotto attribuisco {costo}; per ottenere la copia spendi in media {cassa}, e {avanzati} run della copia avanzano e restano a te.', valori)
-        : t('Per {run} run servono {successi} copie riuscite: in media {medi} tentativi, ma non è garantito. Con {tentativi} tentativi la probabilità di averle tutte è {pct}. Al lotto attribuisco {costo}; per ottenere tutte le copie spendi in media {cassa}, e {avanzati} run delle copie avanzano e restano a te.', valori)}
+        ? t('Per {run} run serve una copia riuscita: in media {medi} tentativi, ma non è garantito. Con {tentativi} tentativi la probabilità di averla è {pct} (rischio di restare senza: {rischio}). Ogni tentativo consuma datacore e tasse anche se fallisce: la cassa che serve è {cassa}. Al lotto attribuisco {costo} (la media); {avanzati} run della copia avanzano e restano a te.', valori)
+        : t('Per {run} run servono {successi} copie riuscite: in media {medi} tentativi, ma non è garantito. Con {tentativi} tentativi la probabilità di averle tutte è {pct} (rischio di averne meno: {rischio}; con meno copie il lotto si riduce). Ogni tentativo consuma datacore e tasse anche se fallisce: la cassa che serve è {cassa}. Al lotto attribuisco {costo} (la media); {avanzati} run delle copie avanzano e restano a te.', valori)}
     </p>
   )
 }

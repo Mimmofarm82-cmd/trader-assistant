@@ -22,6 +22,7 @@ import {
 } from './lib/industria'
 import { cercaDaCostruire, ricetteCollegate, type Proposta, type RisultatoRicerca } from './lib/lotto'
 import { LottoConsigliato, PreventivoLavoro, SceltaLotto, type ContestoLotto } from './IndustriaLotto'
+import { PianoProduzione } from './IndustriaPiano'
 import { LIMITI, OBIETTIVI, testoDurata, testoPezzi, useScorteDove } from './lib/testiLotto'
 import { leggiSessione } from './lib/eveAuth'
 import { locale, t, tx } from './lib/lingua'
@@ -93,7 +94,9 @@ function useBase(characterId: number) {
   // Lavori di produzione insieme: 1 più Mass Production e Advanced Mass Production; il giocatore può scriverne meno
   const lineeDaSkill = skill ? 1 + livello(skill, SKILL.massProduction) + livello(skill, SKILL.advancedMassProduction) : 1
   const linee = imp.lineeIndustria ?? lineeDaSkill
-  return { characterId, imp, tasse, skill, errore, hub, sistema, nomeSistema, struttura, alpha, miei, erroreMiei, lineeDaSkill, linee }
+  // Copia e invenzione insieme: 1 più Laboratory Operation e Advanced Laboratory Operation
+  const laboratori = skill ? 1 + livello(skill, SKILL.laboratoryOperation) + livello(skill, SKILL.advancedLaboratoryOperation) : 1
+  return { characterId, imp, tasse, skill, errore, hub, sistema, nomeSistema, struttura, alpha, miei, erroreMiei, lineeDaSkill, linee, laboratori }
 }
 
 export default function Industria({ characterId, saldo }: { characterId: number; saldo: number | null }) {
@@ -102,6 +105,18 @@ export default function Industria({ characterId, saldo }: { characterId: number;
     <section className="occasioni industria">
       {b.imp.schedaIndustria === 'classifica' ? (
         <Classifica b={b} saldo={saldo} />
+      ) : b.imp.schedaIndustria === 'piano' ? (
+        <PianoProduzione
+          key={characterId}
+          b={b}
+          saldo={saldo}
+          parametri={
+            <>
+              <SceltaLivello b={b} />
+              <Parametri b={b} />
+            </>
+          }
+        />
       ) : b.imp.schedaIndustria === 'lavori' ? null : b.imp.schedaIndustria === 'mappa' ? (
         <MappaEconomica b={b} characterId={characterId} />
       ) : (
@@ -285,6 +300,38 @@ function CampoCassa({ id, c }: { id: string; c: ReturnType<typeof useCassa> }) {
   )
 }
 
+/** T1, T2 o tutti: la stessa scelta per la classifica e per il piano. */
+function SceltaLivello({ b }: { b: Base }) {
+  const { imp } = b
+  return (
+    <div className="scelta">
+      <div>
+        <span className="etichetta">{t('Cosa cerco')}</span>
+        <div className="segmenti" role="radiogroup" aria-label={t('Cosa cerco')}>
+          {LIVELLI.map((l) => (
+            <button
+              key={l.id}
+              role="radio"
+              aria-checked={imp.livelloIndustria === l.id}
+              className={imp.livelloIndustria === l.id ? 'attiva' : ''}
+              onClick={() => cambiaImpostazioni({ livelloIndustria: l.id })}
+            >
+              {l.etichetta()}
+            </button>
+          ))}
+        </div>
+        {imp.livelloIndustria !== 'T1' && (
+          <p className="tenue piccolo">
+            {t(
+              'Il T2 richiede un account Omega. Il blueprint T2 si ottiene con l’invenzione: nel costo conto datacore, decryptor, copia del blueprint T1 e tasse, divisi per la probabilità di riuscita con le tue skill. Per ogni oggetto scelgo il decryptor più conveniente.',
+            )}
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
   const { imp } = b
   const cassaCampo = useCassa(saldo)
@@ -327,6 +374,7 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
             miei: b.miei,
             struttura: b.struttura,
             linee: b.linee,
+            laboratori: b.laboratori,
           },
           {
             soloConSkill: imp.soloConSkill,
@@ -355,31 +403,7 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
           'Per ogni oggetto cerco il lotto migliore entro i giorni scelti: materiali comprati nell’hub, tasse dei lavori, linee di produzione, cassa e quanto compra il mercato. Ogni lotto è ricalcolato per intero, e la classifica segue l’obiettivo scelto: lo stesso del calcolatore.',
         )}
       </p>
-      <div className="scelta">
-        <div>
-          <span className="etichetta">{t('Cosa cerco')}</span>
-          <div className="segmenti" role="radiogroup" aria-label={t('Cosa cerco')}>
-            {LIVELLI.map((l) => (
-              <button
-                key={l.id}
-                role="radio"
-                aria-checked={imp.livelloIndustria === l.id}
-                className={imp.livelloIndustria === l.id ? 'attiva' : ''}
-                onClick={() => cambiaImpostazioni({ livelloIndustria: l.id })}
-              >
-                {l.etichetta()}
-              </button>
-            ))}
-          </div>
-          {imp.livelloIndustria !== 'T1' && (
-            <p className="tenue piccolo">
-              {t(
-                'Il T2 richiede un account Omega. Il blueprint T2 si ottiene con l’invenzione: nel costo conto datacore, decryptor, copia del blueprint T1 e tasse, divisi per la probabilità di riuscita con le tue skill. Per ogni oggetto scelgo il decryptor più conveniente.',
-              )}
-            </p>
-          )}
-        </div>
-      </div>
+      <SceltaLivello b={b} />
       <Parametri b={b} />
       <div className="filtri">
         <CampoCassa id="industria-budget" c={cassaCampo} />
@@ -601,6 +625,24 @@ function Invenzione({ c, nomi }: { c: Calcolo; nomi: Record<number, string> }) {
         )}
       </p>
       <TestoInvenzione c={c} />
+      <p className="tenue piccolo">
+        {inv.runDaCopiare > 0
+          ? t('Tempi: prima la copia del blueprint T1 ({run} run, {copia}), poi l’invenzione ({tentativi} tentativi su {laboratori} laboratori, {invenzione}); la produzione parte dopo.', {
+              run: formattaNumero(inv.runDaCopiare),
+              copia: inv.durataCopia === null ? t('tempo non noto') : durata(inv.durataCopia),
+              tentativi: formattaNumero(inv.tentativiPianificati),
+              laboratori: formattaNumero(inv.laboratori),
+              invenzione: durata(inv.durataInvenzione),
+            })
+          : t('Tempi: l’invenzione ({tentativi} tentativi su {laboratori} laboratori, {invenzione}) usa le copie T1 che hai già; la produzione parte dopo.', {
+              tentativi: formattaNumero(inv.tentativiPianificati),
+              laboratori: formattaNumero(inv.laboratori),
+              invenzione: durata(inv.durataInvenzione),
+            })}{' '}
+        {t('Sono i tempi di base di CCP, senza le riduzioni di skill e struttura: una stima prudente.')}
+        {inv.runCopieT1 > 0 &&
+          ' ' + t('Usi prima {n} run delle copie T1 che hai.', { n: formattaNumero(inv.runCopieT1) })}
+      </p>
       <div className="tabella-scorre">
         <table className="tabella">
           <thead>
@@ -729,7 +771,9 @@ function Calcolatore({ b, saldo }: { b: Base; saldo: number | null }) {
   const [prezziCalcolo, setPrezziCalcolo] = useState<RispostaFuzzwork | null>(null)
   const [indici, setIndici] = useState<Indici | null>(null)
   const [errore, setErrore] = useState<string | null>(null)
-  const [daCorreggere, setDaCorreggere] = useState<'oggetto' | 'run' | 'budget' | null>(null)
+  const [daCorreggere, setDaCorreggere] = useState<'oggetto' | 'run' | 'budget' | 'tentativi' | null>(null)
+  // T2: tentativi d'invenzione che prepari; vuoto = quelli attesi, arrotondati per eccesso
+  const [tentativiTesto, setTentativiTesto] = useState('')
   const [inCorso, setInCorso] = useState(false)
   const [messaggio, setMessaggio] = useState<string | null>(null)
   const [senzaBook, setSenzaBook] = useState(false) // i compratori veri non si sono letti: resta la stima
@@ -753,7 +797,7 @@ function Calcolatore({ b, saldo }: { b: Base; saldo: number | null }) {
     return m
   }, [dati])
 
-  const sbaglia = (campo: 'oggetto' | 'run' | 'budget', testoErrore: string) => {
+  const sbaglia = (campo: 'oggetto' | 'run' | 'budget' | 'tentativi', testoErrore: string) => {
     setErrore(testoErrore)
     setDaCorreggere(campo)
     if (campo === 'budget') cassaCampo.setErrore(true)
@@ -771,6 +815,9 @@ function Calcolatore({ b, saldo }: { b: Base; saldo: number | null }) {
     if (!id) return sbaglia('oggetto', t('Non trovo «{nome}» tra gli oggetti che si costruiscono. Scegli un nome dall’elenco.', { nome: testo }))
     if (!(run >= 1)) return sbaglia('run', t('Il numero di run deve essere almeno 1.'))
     if (!cassaValida) return sbaglia('budget', t('Scrivi la cassa in milioni di ISK, maggiore di zero, oppure lascia vuoto.'))
+    const tentativi = tentativiTesto.trim() === '' ? null : Number(tentativiTesto.trim())
+    if (tentativi !== null && !(Number.isInteger(tentativi) && tentativi >= 1 && tentativi <= 10_000))
+      return sbaglia('tentativi', t('I tentativi sono un numero intero da 1 in su, oppure lascia vuoto per quelli attesi.'))
     if (runScelti !== undefined) setRunTesto(String(runScelti))
     setErrore(null)
     setDaCorreggere(null)
@@ -806,6 +853,8 @@ function Calcolatore({ b, saldo }: { b: Base; saldo: number | null }) {
         miei: b.miei,
         struttura: b.struttura,
         book,
+        laboratori: b.laboratori,
+        tentativi,
       }
       setIndici(ind)
       setPrezziCalcolo(prezzi)
@@ -870,6 +919,24 @@ function Calcolatore({ b, saldo }: { b: Base; saldo: number | null }) {
             }}
           />
         </label>
+        {dati && dati.perProdotto.get(perNome.get(testo.trim().toLowerCase()) ?? 0)?.invenzione && (
+          <label>
+            <span className={`etichetta ${daCorreggere === 'tentativi' ? 'da-correggere' : ''}`}>
+              {t('Tentativi d’invenzione')} {daCorreggere === 'tentativi' && <em>{t('da correggere')}</em>}
+            </span>
+            <input
+              id="calcolatore-tentativi"
+              inputMode="numeric"
+              placeholder={t('quelli attesi')}
+              value={tentativiTesto}
+              aria-invalid={daCorreggere === 'tentativi' || undefined}
+              onChange={(e) => {
+                setTentativiTesto(e.target.value)
+                setDaCorreggere(null)
+              }}
+            />
+          </label>
+        )}
         {dati && dati.perProdotto.get(perNome.get(testo.trim().toLowerCase()) ?? 0)?.invenzione && (
           <label>
             <span className="etichetta">{t('Decryptor')}</span>

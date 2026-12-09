@@ -61,6 +61,11 @@ export const AIUTO: Record<string, () => string[]> = {
     t('Come leggerla: il guadagno tiene conto di materiali, tasse e di quanto si vende davvero; per il T2 c’è anche il costo dell’invenzione.'),
     t('Cosa fare: premi un oggetto per aprirlo nel calcolatore di produzione e vedere la lista dei materiali.'),
   ],
+  'industria/piano': () => [
+    t('Cosa mostra: un piano con più lotti sulle stesse risorse: una cassa sola, le scorte dove costruisci, i tuoi blueprint, le linee di produzione e i laboratori, con il calendario dei lavori.'),
+    t('Come leggerlo: ogni lotto ha cassa, utile e date; quelli rimasti fuori dicono perché. Il piano è il migliore tra quelli provati, non per forza il migliore possibile.'),
+    t('Cosa fare: compra con la lista per Multibuy e avvia i lavori nel gioco come nel calendario. Se lo segui, qui vedi quali lavori hai già avviato.'),
+  ],
   'industria/calcolatore': () => [
     t('Cosa mostra: la lista dei materiali, il costo e il guadagno di una produzione, con le run che scegli tu.'),
     t('Come leggerla: «Da comprare» è la spesa che devi fare; il guadagno è già senza tasse e commissioni.'),

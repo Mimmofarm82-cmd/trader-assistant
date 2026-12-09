@@ -10,7 +10,7 @@ export const PAGINE = {
   ordini: ['ordini', 'rivendere', 'contratti'],
   patrimonio: ['capitale', 'magazzino', 'liquidazione'],
   mining: ['minerale', 'mining', 'cosafarne'],
-  industria: ['classifica', 'calcolatore', 'lavori', 'mappa'],
+  industria: ['classifica', 'piano', 'calcolatore', 'lavori', 'mappa'],
   risultati: ['profitti', 'lotti', 'statistiche', 'previsioni', 'orari', 'traguardi', 'crescita'],
   personaggio: ['profilo', 'piano'],
   impostazioni: [],
