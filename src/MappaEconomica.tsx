@@ -445,7 +445,7 @@ function Simula({ id, dati, b, nome }: { id: number; dati: Dati; b: Base; nome: 
           skill: b.skill,
           miei: b.miei,
         }
-        const m = (c: Calcolo) => ({ profitto: c.profitto, margine: c.margine, costo: c.costo, incompleto: c.prezziMancanti })
+        const m = (c: Calcolo) => ({ profitto: c.profitto, margine: c.margine, costo: c.costo, incompleto: c.prezziMancanti || !c.datiCompleti })
         margini.push(
           ...confrontaMargini(
             ricette.map((r) => {

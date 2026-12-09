@@ -44,6 +44,30 @@ function registraOrari(percorso: string, risposte: Response[]): void {
 /** Ora dei dati di CCP per un percorso già letto, e ora dei prossimi. */
 export const orariEsi = (percorso: string) => orari.get(percorso) ?? null
 
+const inMemoria = new Map<string, { p: Promise<unknown>; scade: number }>()
+
+/**
+ * Una lettura tenuta in memoria finché CCP non ha dati nuovi (intestazione Expires, almeno un
+ * minuto): così indici di costo e prezzi di riferimento non restano vecchi in una scheda aperta
+ * per ore. Un errore non resta in memoria.
+ */
+export function esiInMemoria<T>(percorso: string, leggi: () => Promise<T>): Promise<T> {
+  const c = inMemoria.get(percorso)
+  if (c && Date.now() < c.scade) return c.p as Promise<T>
+  const voce = { p: leggi() as Promise<unknown>, scade: Infinity }
+  inMemoria.set(percorso, voce)
+  voce.p.then(
+    () => {
+      const prossimi = orari.get(percorso)?.prossimi.getTime() ?? NaN
+      voce.scade = Math.max(Date.now() + 60_000, Number.isFinite(prossimi) ? prossimi : 0)
+    },
+    () => {
+      if (inMemoria.get(percorso) === voce) inMemoria.delete(percorso)
+    },
+  )
+  return voce.p as Promise<T>
+}
+
 export async function esiGet<T>(percorso: string, conLogin = false, signal?: AbortSignal): Promise<T> {
   const r = await fetch(BASE + percorso, { headers: await intestazioni(conLogin), signal })
   await controlla(r, percorso)

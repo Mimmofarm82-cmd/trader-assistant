@@ -10,8 +10,7 @@ import { pathToFileURL } from 'node:url'
 // Sono regressioni di accettazione: sul commit 0cc651d otto test devono fallire.
 // Nessuna chiamata a EVE, nessun accesso a credenziali reali o dati di giocatori.
 // Copia del file consegnato con l'audit dell'8/12/2026 (prove_regressione_industria.test.mjs).
-// Unica modifica: R05, R06 e R07 sono marcati «todo» finché la fase 3 (dati industriali) non li
-// corregge; i test e le loro condizioni sono identici e girano lo stesso (il risultato si vede come todo).
+// Test e condizioni identici all'originale.
 const root = resolve(process.env.TRADER_ASSISTANT_ROOT ?? process.cwd())
 const require = createRequire(resolve(root, 'package.json'))
 const { createServer } = await import(pathToFileURL(require.resolve('vite')).href)
@@ -111,7 +110,7 @@ test('R04: una perdita osservata non si trasforma nel rendimento positivo predef
   assert.ok(r.valore <= 0, `Il dato osservato è -1%; il programma propone ${r.valore}`)
 })
 
-test('R05: una copia T2 da un run non copre gratuitamente dieci run', { todo: 'fase 3: dati industriali' }, () => {
+test('R05: una copia T2 da un run non copre gratuitamente dieci run', () => {
   reset()
   const t2 = { ...recipe, tech: 2, invenzione: {
     blueprintT1: 111, probabilita: .4, run: 10, tempo: 3600,
@@ -124,14 +123,14 @@ test('R05: una copia T2 da un run non copre gratuitamente dieci run', { todo: 'f
     'I nove run mancanti devono richiedere altra copia/invenzione o bloccare il piano')
 })
 
-test('R06: adjusted price mancante non diventa un costo del lavoro zero confermato', { todo: 'fase 3: dati industriali' }, () => {
+test('R06: adjusted price mancante non diventa un costo del lavoro zero confermato', () => {
   reset()
   const c = calcola(recipe, params, prices, new Map())
   assert.ok(c.prezziMancanti || c.datiCompleti === false || !Number.isFinite(c.costoLavoro),
     `Costo lavoro = ${c.costoLavoro}, prezziMancanti = ${c.prezziMancanti}`)
 })
 
-test('R07: vendita immediata di dieci pezzi non è eseguibile con compratori per un solo pezzo', { todo: 'fase 3: dati industriali' }, () => {
+test('R07: vendita immediata di dieci pezzi non è eseguibile con compratori per un solo pezzo', () => {
   reset()
   const scarce = structuredClone(prices)
   scarce[22].buy.volume = '1'

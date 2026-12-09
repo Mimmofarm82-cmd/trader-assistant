@@ -232,7 +232,8 @@ export async function cosaCostruire(
     )
     const run = Math.max(1, Math.min(RUN_MASSIMI, possibili))
     const c = calcolaRun(r, run)
-    if (c.prezziMancanti || c.profitto <= 0 || c.margine < INDUSTRIA.margineMinimo / 2) continue
+    // Dati di CCP mancanti o vendita subito senza compratori per tutti: il profitto sarebbe sbagliato
+    if (c.prezziMancanti || !c.datiCompleti || !c.eseguibile || c.profitto <= 0 || c.margine < INDUSTRIA.margineMinimo / 2) continue
     if (Number(prezzi[r.prodotto]?.sell.orderCount ?? 0) < RICERCA.ordiniMinimiPerLato) continue
     candidati.push({ calcolo: c, run, ...conScorta(c), quota: coperto / costoRun, vendutiAlGiorno: 0 })
   }
