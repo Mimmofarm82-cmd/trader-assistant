@@ -20,7 +20,8 @@ export const PERSONALI = [
 export const FORMATO = 'trader-assistant-backup'
 export const SCHEMA = 1
 export const DIMENSIONE_MASSIMA = 25 * 1024 * 1024 // 25 MB
-export const COMUNI = ['ta.impostazioni', 'ta.preferiti', 'ta.nascosti', 'ta.strategie', 'ta.spazio-lavoro'] as const
+// ta.piano-industria: il piano di produzione seguito, uno per personaggio (la chiave dice di chi è)
+export const COMUNI = ['ta.impostazioni', 'ta.preferiti', 'ta.nascosti', 'ta.strategie', 'ta.spazio-lavoro', 'ta.piano-industria'] as const
 const SESSIONE = 'ta.sessione'
 const PREFISSO = 'ta.pg.'
 const MASSIMO_PERSONAGGI = 50
@@ -139,6 +140,22 @@ const testo = (v: unknown) => typeof v === 'string' && v.length <= 200
 const elenco = (controllo: (x: Record<string, unknown>) => boolean) => (v: unknown) =>
   Array.isArray(v) && v.length <= MASSIMO_RECORD && v.every((x) => isOggetto(x) && controllo(x))
 
+/** I piani di produzione seguiti: personaggio → piano (versione 1), e il piano è proprio di quel personaggio. */
+const pianiValidi = (v: unknown) =>
+  isOggetto(v) &&
+  Object.keys(v).length <= MASSIMO_PERSONAGGI &&
+  Object.entries(v).every(
+    ([k, p]) =>
+      /^\d+$/.test(k) &&
+      isOggetto(p) &&
+      p.versione === 1 &&
+      intero(p.characterId) &&
+      String(p.characterId) === k &&
+      numero(p.creato) &&
+      numero(p.cassa) &&
+      elenco((l) => intero(l.prodotto) && intero(l.blueprint) && intero(l.run) && elenco((x) => numero(x.inizio) && numero(x.fine) && intero(x.run))(l.lavori))(p.lotti),
+  )
+
 /** Che forma devono avere i dati di ogni chiave ammessa. */
 const CONTROLLI: Record<string, (v: unknown) => boolean> = {
   'ta.transazioni': elenco(
@@ -167,6 +184,7 @@ const CONTROLLI: Record<string, (v: unknown) => boolean> = {
   'ta.nascosti': (v) => Array.isArray(v) && v.every(intero),
   'ta.strategie': archivioValido, // regole come dati, controllate una per una: niente codice
   'ta.spazio-lavoro': (v) => archivioSpazioValido(v) !== null, // solo l'aspetto di Inizio, nessun dato economico
+  'ta.piano-industria': pianiValidi,
 }
 
 /** Aggiorna un file di una versione vecchia al formato attuale (oggi c'è solo la versione 1). */

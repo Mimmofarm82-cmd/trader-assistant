@@ -159,3 +159,34 @@ test('le impostazioni del file si ripristinano solo se scelto', () => {
   const unisci = preparaRipristino(mem, letto.file, { modo: 'unisci', personaggi: [], comuni: true })
   assert.equal(unisci.scritture['ta.impostazioni'], undefined) // con «Unisci» restano quelle di questo browser
 })
+
+test('il piano di produzione seguito va nel backup, si ripristina per personaggio e un piano rovinato blocca il file', () => {
+  const piano = (id: number, creato: number) => ({
+    versione: 1, characterId: id, creato, sistema: 30000142, obiettivo: 'utile', orizzonteGiorni: 7, cassa: 1e8, cassaImpegnata: 2e7,
+    lotti: [{ prodotto: 587, blueprint: 691, blueprintT1: null, run: 10, cassa: 2e7, utile: 3e6, fineProduzione: creato + 1e6,
+      lavori: [{ fase: 'produzione', blueprint: 691, run: 10, posto: 0, inizio: creato, fine: creato + 1e6 }] }],
+    nomi: { '587': 'Rifter' },
+  })
+  const sorgente = browser()
+  sorgente.setItem('ta.piano-industria', JSON.stringify({ 111: piano(111, 1000), 222: piano(222, 2000) }))
+  const testo = JSON.stringify(creaBackup(sorgente, 'prova'))
+  assert.ok(!contieneSegreti(testo))
+  const letto = leggiBackup(testo)
+  assert.ok(letto.ok)
+  assert.deepEqual(Object.keys(letto.file.comuni['ta.piano-industria'] as object), ['111', '222'])
+
+  // «Unisci»: il piano che questo browser segue già resta; quello che manca si aggiunge
+  const mem = browser()
+  mem.setItem('ta.piano-industria', JSON.stringify({ 111: piano(111, 5000) }))
+  const unisci = preparaRipristino(mem, letto.file, { modo: 'unisci', personaggi: [], comuni: true })
+  const dopo = JSON.parse(unisci.scritture['ta.piano-industria']!)
+  assert.equal(dopo['111'].creato, 5000)
+  assert.equal(dopo['222'].creato, 2000)
+
+  // Un piano messo sotto un altro personaggio, o senza lavori validi, rende il file non valido: non cambia niente
+  const f = JSON.parse(testo)
+  f.comuni['ta.piano-industria'] = { 111: piano(222, 1) }
+  assert.deepEqual(leggiBackup(JSON.stringify(f)), { ok: false, errore: { codice: 'struttura', dove: 'ta.piano-industria' } })
+  f.comuni['ta.piano-industria'] = { 111: { ...piano(111, 1), lotti: [{ prodotto: 587, blueprint: 691, run: 'tanti', lavori: [] }] } }
+  assert.deepEqual(leggiBackup(JSON.stringify(f)), { ok: false, errore: { codice: 'struttura', dove: 'ta.piano-industria' } })
+})

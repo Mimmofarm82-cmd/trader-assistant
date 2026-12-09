@@ -33,6 +33,11 @@ const nomeChiave = (k: string) =>
     'ta.impostazioni': t('Impostazioni'),
     'ta.preferiti': t('Preferiti'),
     'ta.nascosti': t('Oggetti nascosti'),
+    'ta.osservazioni': t('Riempimenti osservati'),
+    'ta.riempimenti': t('Riempimenti degli ordini'),
+    'ta.strategie': t('Strategie'),
+    'ta.spazio-lavoro': t('Spazio di lavoro'),
+    'ta.piano-industria': t('Piani di produzione seguiti'),
   })[k] ?? k
 
 const testoErrore = (e: ErroreBackup) =>
@@ -286,7 +291,7 @@ export default function Backup() {
               <legend>
                 <label className="interruttore">
                   <input type="checkbox" checked={scelte.comuni} onChange={(e) => setScelte({ ...scelte, comuni: e.target.checked })} />
-                  <strong>{t('Anche impostazioni, preferiti e oggetti nascosti')}</strong>
+                  <strong>{t('Anche impostazioni, preferiti, oggetti nascosti, strategie, spazio di lavoro e piani di produzione')}</strong>
                 </label>
               </legend>
               <Conti chiavi={anteprima.comuni} />

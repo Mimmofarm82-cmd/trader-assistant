@@ -29,6 +29,7 @@ const NOMI: Record<string, () => string> = {
   'ta.impostazioni': () => t('Impostazioni'),
   'ta.previsioni': () => t('Previsioni'),
   'ta.patrimonio': () => t('Patrimonio'),
+  'ta.piano-industria': () => t('Piani di produzione seguiti'),
 }
 const nomeChiave = (k: string) =>
   NOMI[k]?.() ?? (k.startsWith('ta.pg.') ? t('Personaggio parcheggiato {id}', { id: k.slice(6) }) : k)
