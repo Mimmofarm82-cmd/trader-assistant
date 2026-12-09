@@ -14,7 +14,9 @@ e calcola i tuoi profitti veri.
 - **Industria**: cosa conviene costruire con i tuoi blueprint, le tue skill, le scorte dove costruisci e la tua cassa
   (T1 e T2, con tentativi d'invenzione interi, probabilità e rischio), il lotto possibile e cosa lo limita; calcolatore con materiali,
   alternative, tasse, tempi e lista per il «Multibuy» del gioco; **piano di produzione** con più lotti su una cassa sola, linee,
-  laboratori e calendario, da seguire e confrontare con i lavori del gioco. Con i **menù dell'industria** (Impostazioni → Menù)
+  laboratori e calendario, da seguire e confrontare con i lavori del gioco (anche quante invenzioni sono riuscite); stazione
+  o struttura esatta dove costruisci, acquisti verificati sugli ordini veri, preventivo da confrontare con il gioco e
+  consuntivo dei lotti prodotti in Risultati → Lotti. Con i **menù dell'industria** (Impostazioni → Menù)
   il programma segue il lavoro: Oggi, Pianifica, Scorte e logistica, Produzione, Vendite, Mining e Risultati.
   Come funziona e i limiti: [docs/industria.md](docs/industria.md). Ricette e tempi di copia dai dati statici ufficiali di CCP
   (`node scripts/aggiorna-industria.ts` e `node scripts/aggiorna-copie.ts` dopo una patch).

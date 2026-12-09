@@ -15,7 +15,9 @@ il giocatore nel gioco. Niente bot, niente clic simulati.
    materiali; le scorte valgono quanto potresti venderle (non sono gratis).
 4. **Quando finisce e quando rientrano gli ISK?** Tempi di copia, invenzione e produzione, poi i giorni di
    vendita stimati dalla domanda.
-5. **Quanto ho guadagnato davvero?** Risultati usa una sola contabilità FIFO per trading, industria e avvisi.
+5. **Quanto ho guadagnato davvero?** Risultati → Lotti: la contabilità FIFO dei lotti comprende anche i lavori di
+   industria (materiali consumati quando il lavoro parte, prodotti alla consegna, invenzione, vendite dei prodotti)
+   con un **utile industriale separato** da quello del trading. Profitti e Inizio restano del solo trading.
 
 ## Le pagine
 
@@ -36,12 +38,14 @@ Anche indirizzi brevi come `#/vendite` o `#/pianifica/piano` aprono la pagina gi
 
 ## Il lotto (fase 3)
 
-- Run interi; i materiali si arrotondano per lavoro, come nel gioco. Un blueprint **originale fa un lavoro alla
+- Run interi; i materiali si arrotondano per lavoro (quantità di base × run × (1 − ME), per eccesso, almeno 1 per run):
+  è la regola nota, non confrontata dal programmatore con il client. Un blueprint **originale fa un lavoro alla
   volta**: un lotto si divide su più linee solo se hai più originali uguali (stessi ME e TE). Una copia lavora
   solo per i suoi run.
 - Costo del lavoro: valore stimato dei materiali (prezzi di riferimento di CCP) × indice di costo del sistema,
-  più la tassa della struttura che scrivi tu per ogni sistema (senza, il valore NPC, PROVVISORIO), più le tasse
-  di CCP. Il preventivo è mostrato voce per voce per confrontarlo con la finestra Industry del gioco.
+  più la tassa della struttura che scrivi tu per **ogni stazione o struttura** (senza, il valore NPC, PROVVISORIO), più
+  le tasse di CCP. Il preventivo è mostrato voce per voce; resta «non confrontato» finché non scrivi il «Total job cost»
+  del gioco (vedi sotto, requisito 4).
 - Un dato che CCP non pubblica (prezzo di riferimento, indice di costo) rende il calcolo **incompleto**: non vale zero.
 - Vendita subito solo per i pezzi che hanno un compratore vero (raggio e quantità minima rispettati), con il residuo.
 - Quattro obiettivi uguali per classifica e calcolatore: più utile, rendimento, rientro veloce, poco lavoro.
@@ -72,6 +76,71 @@ Anche indirizzi brevi come `#/vendite` o `#/pianifica/piano` aprono la pagina gi
   La pagina Oggi lo confronta con i lavori letti da CCP (avviati dopo il salvataggio, ogni lavoro conta una volta)
   e dice cosa consegnare, cosa avviare, cosa è in ritardo e cosa vendere.
 
+## Struttura esatta e disponibilità sul posto (verifica del 9/12/2026, requisito 1)
+
+- In «Costruisci a» (Cosa costruire, Calcolatore, Piano di produzione) scegli la **stazione o struttura** dove
+  costruisci: le stazioni NPC del sistema e le strutture dei giocatori dove hai oggetti o lavori (CCP non elenca
+  le altre). La scelta si salva nelle impostazioni (`strutturaIndustria`).
+- La tassa della struttura vale per **quella** stazione o struttura. Un valore scritto prima per tutto il sistema
+  viene solo proposto («Sì, usa …»), non applicato da solo.
+- Con una struttura scelta le scorte contano **solo lì**. I materiali comprati nell'hub fanno il viaggio vero:
+  stessa stazione nessuno; stesso sistema uno spostamento (`oreSpostamento`, mezz'ora, PROVVISORIO); altro sistema
+  il trasporto (`oreTrasporto`, PROVVISORIO).
+- Originali e copie che stanno in un'altra stazione si portano **prima del loro primo lavoro**: il piano conta il
+  tempo del viaggio e dice quali blueprint portare e da dove («Porta Rifter Blueprint (1) da … a …»).
+- Senza struttura scelta, senza il permesso di leggere il magazzino o con blueprint di cui non si trova il posto,
+  il piano scrive «Materiali e blueprint sul posto: **non verificati**» con il motivo.
+
+## Esiti veri dell'invenzione (requisito 2)
+
+- Il piano seguito legge da CCP i run riusciti di ogni invenzione consegnata (`successful_runs`) e il blueprint T2
+  inventato. Un'invenzione di un altro prodotto non conta per il lotto.
+- Il piano salvato tiene copie da inventare, run per copia e run da inventare, per poterlo controllare dopo.
+- **Invenzione consegnata non vuol dire riuscita**: la produzione si avvia solo se le copie uscite bastano. Se CCP
+  non dice l'esito, contano le copie T2 libere lette dai tuoi blueprint. Altrimenti Oggi e il piano scrivono
+  «controlla quante copie sono uscite» oppure «ne sono uscite meno: puoi produrre N run».
+- La tabella del piano seguito ha la colonna «Copie T2 inventate».
+
+## Consuntivo dei lotti industriali (requisito 3)
+
+- I lavori letti da CCP si salvano nel browser (`ta.lavori-industria`, per personaggio, nella copia di sicurezza),
+  con l'ME del blueprint letto mentre il lavoro è in corso. CCP tiene i lavori finiti circa 90 giorni.
+- Un lavoro di produzione **toglie i materiali dai lotti FIFO quando parte** e alla consegna crea un lotto
+  `P<lavoro>` che costa materiali + tassa del lavoro + invenzione. Le vendite di quel prodotto consumano questi
+  lotti come quelli comprati.
+- Le invenzioni vanno in un fondo per blueprint T2: ogni run prodotto con quelle copie ne prende la sua parte;
+  quello che resta è «invenzione non ancora attribuita».
+- Un costo non noto per intero (materiali senza acquisto salvato, ricetta o ME non noti, tassa del lavoro non letta,
+  invenzione non nota) **resta non noto**: il lotto mostra la parte nota e il perché, le sue vendite vanno tra i
+  ricavi senza costo, l'utile industriale e il capitale in produzione si dichiarano «incompleti».
+- Risultati → Lotti mostra utile industriale, capitale in produzione, prodotti non venduti al costo e il filtro
+  «Prodotti». Senza lavori di industria i conti del trading restano identici (c'è una prova apposta).
+
+## Acquisti e preventivo verificati (requisito 4)
+
+- Nel piano proposto «**Verifica gli acquisti sugli ordini veri**» legge da CCP gli ordini di vendita della
+  stazione dell'hub per ogni oggetto da comprare: pezzi in vendita, **prezzo limite** (il prezzo più alto da
+  accettare per avere tutti i pezzi), costo vero contro la stima del piano, pezzi che mancano. La cassa del piano
+  si rifà con i costi veri: «basta», «non basta» o «non si trova tutto», con data e ora. Finché non la usi, gli
+  acquisti sono «non verificati» e il piano usa i prezzi aggregati di Fuzzwork.
+- Il preventivo del lavoro ha il campo «Total job cost» del gioco (scritto all'italiana o all'inglese). Lo stato
+  resta «**non confrontato**» finché il giocatore non lo confronta; «corrisponde» solo entro 1 ISK per lavoro
+  (l'arrotondamento), altrimenti dice di quanto è diverso e suggerisce di controllare la tassa della struttura.
+
+## Correzioni della verifica del 9/12/2026 (V01–V04)
+
+Le prove della verifica sono in `tests/verificaIndustria.test.mjs` (identiche a quelle consegnate) e altre 10 in
+`tests/correzioniIndustria.test.mjs`. Sulla revisione di partenza (`963cce3`) ne passavano 3 su 16 (i due
+controlli e la somma diretta per n piccoli); ora passano tutte. Il dettaglio prova per prova, anche dei requisiti
+1–4, è in [prove-prima-dopo-industria.md](prove-prima-dopo-industria.md).
+
+| Prova | Prima | Adesso |
+|---|---|---|
+| V01 | il lotto supponeva che la convenienza crescesse o calasse con i run: un lotto piccolo conveniente spariva se il massimo vendeva peggio | fino a 128 run le prova tutte; oltre, una ricerca limitata e dichiarata (griglia, soglie di compratori, copie, lavori e scorte, affinamento) |
+| V02 | un run di copia T1 finanziava due invenzioni, e una copia usata per produrre finanziava anche un'invenzione | le copie sono prenotate una per una da tutto il piano, occupate fino alla fine del loro lavoro, con l'ID nel calendario |
+| V03 | una coda binomiale rarissima diventava probabilità 1 per underflow | calcolo stabile con logaritmi e coda più piccola, fino a 100.000 tentativi |
+| V04 | «rientro veloce» aveva criteri diversi in lotto e piano, e un piano vuoto poteva vincere | stesso criterio (meno giorni fino all'ultimo incasso), piano vuoto mai migliore, a pari valore vince più utile |
+
 ## Difetti dell'audit corretti
 
 Le otto prove di `tests/regressioniIndustria.test.mjs` fallivano sulla revisione di partenza (`0cc651d`) e ora passano:
@@ -94,16 +163,23 @@ cassa del piano, lavori lunghi, tentativi interi, riconciliazione con i lavori d
 ## Limiti che restano
 
 - Tempi di copia e invenzione **senza riduzioni** di skill e struttura (stima prudente).
-- Il piano non controlla che blueprint e materiali siano nella **stessa stazione o struttura**: conta le scorte
-  del sistema dove costruisci.
-- Il piano T2 conta sulle copie attese: se l'invenzione fallisce più del previsto, il passo dopo resta da avviare
-  e va preparato un piano nuovo (il programma non legge ancora quante invenzioni sono riuscite).
+- Senza struttura scelta il piano conta scorte e blueprint di tutto il sistema e lo dichiara «non verificato».
+  Le strutture dei giocatori compaiono solo se ci hai oggetti o lavori.
+- Nessun bonus ai materiali o ai tempi delle strutture dei giocatori (rig, Engineering Complex): il programma non li
+  conosce, quindi il costo dei materiali può essere più alto di quello vero.
+- Il piano T2 si prepara sulle copie attese (con la probabilità scritta); dopo, il piano seguito legge l'esito vero
+  e, se le copie non bastano, dice quanti run si possono produrre o di preparare un piano nuovo.
+- La verifica degli acquisti è una fotografia degli ordini della stazione dell'hub in quel momento; il piano
+  resta calcolato sui prezzi aggregati di Fuzzwork.
+- Consuntivo: le tasse dei lavori di copia non entrano; bonus delle strutture e decryptor usato non sono noti
+  (il lotto lo segnala come stima); i lavori finiti più di circa 90 giorni prima che il programma li vedesse non ci sono.
 - Il piano si calcola nel browser in modo sincrono (al massimo 16 ordini provati): non è un ottimo garantito.
 - Il confronto con il gioco riconosce i lavori per attività e tipo di blueprint, non per singolo blueprint.
-- I minuti del giocatore, le ore di trasporto, le soglie e gli scenari di stress sono valori **PROVVISORI**
+- I minuti del giocatore, le ore di trasporto e di spostamento, le soglie e gli scenari di stress sono valori **PROVVISORI**
   (`src/config.ts`), non misure.
-- Nessun confronto reale con la finestra Industry del client è stato fatto dal programmatore: il preventivo voce
-  per voce serve proprio perché il giocatore possa confrontarlo con il gioco.
+- Nessun confronto reale con la finestra Industry del client è stato fatto dal programmatore: aliquote, tassa della
+  struttura e arrotondamenti **non sono verificati**. Per questo il preventivo resta «non confrontato» finché il
+  giocatore non scrive il «Total job cost» del gioco, e il programma non dice mai «come nel gioco» da solo.
 
 ## Dati e costi
 

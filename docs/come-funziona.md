@@ -268,7 +268,9 @@ non più usate. Numeri e date usano sempre il formato della lingua scelta.
 - **`lotti.ts`**: la contabilità vera, per lotto, con il metodo **FIFO** (ogni vendita consuma i pezzi
   comprati per primi). Prezzi e quantità vengono solo dalle transazioni; dal registro del portafoglio
   si prendono solo tasse e commissioni, così niente si conta due volte. I conti sono in **centesimi
-  interi**: le parti sommano sempre esattamente al totale.
+  interi**: le parti sommano sempre esattamente al totale. In Risultati → Lotti accetta anche i lavori di
+  industria (salvati da **`consuntivoIndustria.ts`**): i materiali escono dai lotti quando il lavoro parte, i
+  prodotti diventano un lotto alla consegna, con un utile industriale separato da quello del trading.
 - **`contabilita.ts`**: lo stesso registro per tutti. Inizio, Profitti, notifiche, statistiche,
   traguardi, esportazioni e Industria leggono da qui, quindi danno lo stesso utile. Un pezzo venduto
   senza un acquisto documentato resta «senza costo»: non gli si inventa un costo zero.
@@ -287,7 +289,9 @@ non più usate. Numeri e date usano sempre il formato della lingua scelta.
 
 **`industria.ts`** (costo T1 e T2 con l'invenzione), **`lotto.ts`** (quanti run fare e perché),
 **`piano.ts`** (più lotti su una cassa sola, linee e laboratori nel tempo), **`pianoSeguito.ts`** (il
-piano scelto, salvato nel browser), **`oggi.ts`** (i passi del giorno), **`lavori.ts`**,
+piano scelto, salvato nel browser, con l'esito vero delle invenzioni), **`oggi.ts`** (i passi del giorno),
+**`strutturaIndustria.ts`** (la stazione o struttura esatta e dove stanno i blueprint),
+**`verificaAcquisti.ts`** (acquisti sugli ordini veri e confronto del preventivo con il gioco), **`lavori.ts`**,
 **`blueprint.ts`**, **`opportunita.ts`** (usare i materiali che hai vuol dire rinunciare a venderli),
 **`mappaEconomica.ts`**. Tutto spiegato in [industria.md](industria.md).
 
@@ -315,7 +319,7 @@ Prima di ogni pubblicazione:
 | Controllo | Comando | Cosa verifica |
 |---|---|---|
 | Tipi | `npx tsc -b` | che ogni pezzo riceva i dati nella forma giusta (TypeScript) |
-| Prove automatiche | `node --test tests/*.test.ts tests/*.test.mjs` | 271 prove sui motori: conti, regole, casi limite |
+| Prove automatiche | `node --test tests/*.test.ts tests/*.test.mjs` | 309 prove sui motori: conti, regole, casi limite |
 | Stile del codice | `npm run lint` | errori comuni; oggi 66 avvisi già noti, che non devono aumentare |
 | Traduzioni | `node scripts/controlla-traduzioni.ts` | ogni frase ha l'inglese |
 | Costruzione | `npm run build` | che il sito si possa costruire come su Cloudflare |
@@ -326,7 +330,9 @@ git, che finge le risposte di CCP con dati inventati. A fine prova la si cancell
 finti.
 
 Ogni difetto corretto nei motori ha la sua prova, così non può tornare senza che ce ne accorgiamo
-(per l'industria: `tests/regressioniIndustria.test.mjs`, difetti R01–R08).
+(per l'industria: `tests/regressioniIndustria.test.mjs`, difetti R01–R08; `tests/verificaIndustria.test.mjs` e
+`tests/correzioniIndustria.test.mjs`, difetti V01–V04; `tests/requisitiIndustria.test.mjs`, requisiti 1–4 della
+verifica del 9/12/2026, con il confronto prima/dopo in [prove-prima-dopo-industria.md](prove-prima-dopo-industria.md)).
 
 ---
 
