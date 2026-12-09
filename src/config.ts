@@ -408,6 +408,25 @@ export const INDUSTRIA = {
   prezzoMassimoSuMedia: 1.5,
 }
 
+// Motore dei lotti di produzione (Industria). PROVVISORI: i minuti del giocatore, le ore di trasporto e
+// gli scenari di stress sono valori di partenza, non misure. Il conto mostra sempre su cosa si basa.
+export const MOTORE_INDUSTRIA = {
+  orizzonti: [1, 3, 7, 14], // giorni tra cui scegliere
+  orizzontePredefinito: 3,
+  runMassimi: 100_000, // fin dove cerca il lotto più grande
+  oreTrasporto: 1, // per tratta, se costruisci fuori dal sistema dell'hub (andata materiali, ritorno prodotti)
+  minutiAcquisto: 5, // comprare i materiali con Multibuy
+  minutiPerLavoro: 2, // avviare e consegnare un lavoro
+  minutiTrasporto: 15, // per tratta
+  minutiVenditaSubito: 3,
+  minutiOrdine: 5, // mettere l'ordine di vendita
+  minutiAggiornamentoGiorno: 3, // ritoccare il prezzo, per ogni giorno di vendita
+  stressPrezzoProdotto: 0.1, // il prodotto vale il 10% in meno
+  stressMateriali: 0.1, // i materiali costano il 10% in più
+  convieneProdurre: 0.05, // un componente si produce se costa almeno il 5% meno che comprarlo
+  profonditaComponenti: 3, // livelli di componenti da esplorare
+}
+
 // Raffinazione del minerale (scheda Industria → Minerale). La resa base delle stazioni NPC
 // è 50%; la tassa dipende dagli standing con la corporazione della stazione: PROVVISORIA,
 // il giocatore la cambia con quella che vede nella finestra di raffinazione del gioco.

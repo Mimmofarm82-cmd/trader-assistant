@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import {
   AUTOMAZIONE,
   INDUSTRIA,
+  MOTORE_INDUSTRIA,
   RAFFINAZIONE,
   SCENARI_TRADING,
   SCENARIO_RIFERIMENTO,
@@ -86,7 +87,12 @@ export interface Impostazioni {
   // Tassa della struttura dove costruisci, per sistema: il valore che il giocatore legge nel gioco,
   // con la data (dato dichiarato). Senza, vale la tassa della stazione NPC PROVVISORIA di config.ts.
   struttureIndustria: Record<string, { tassa: number; data: string }>
+  // Motore dei lotti: in quanti giorni, con quale obiettivo e su quante linee (null = dalle skill)
+  orizzonteIndustria: number
+  obiettivoIndustria: 'utile' | 'rendimento' | 'rientro' | 'pocoLavoro'
+  lineeIndustria: number | null
   prodottoCalcolatore: number | null
+  runCalcolatore: number | null // run proposti quando apri il calcolatore dalla classifica
   oggettoMappa: number | null // «Mappa economica»: l'oggetto al centro
 }
 
@@ -134,7 +140,11 @@ const PREDEFINITE: Impostazioni = {
   livelloIndustria: 'T1',
   decryptor: 'auto',
   struttureIndustria: {},
+  orizzonteIndustria: MOTORE_INDUSTRIA.orizzontePredefinito,
+  obiettivoIndustria: 'utile',
+  lineeIndustria: null,
   prodottoCalcolatore: null,
+  runCalcolatore: null,
   oggettoMappa: null,
 }
 
@@ -171,6 +181,11 @@ function migra(v: Record<string, unknown>): Partial<Impostazioni> {
         ? Object.fromEntries(Object.entries(f).filter(([k, v]) => /^\d+$/.test(k) && typeof v === 'number' && Number.isFinite(v) && v >= 0))
         : {}
   }
+  if (x.orizzonteIndustria !== undefined && !MOTORE_INDUSTRIA.orizzonti.includes(x.orizzonteIndustria as number)) delete x.orizzonteIndustria
+  if (x.obiettivoIndustria !== undefined && !['utile', 'rendimento', 'rientro', 'pocoLavoro'].includes(String(x.obiettivoIndustria)))
+    delete x.obiettivoIndustria
+  if (x.lineeIndustria !== undefined && x.lineeIndustria !== null && !(Number.isInteger(x.lineeIndustria) && (x.lineeIndustria as number) >= 1))
+    delete x.lineeIndustria
   if (x.pianiCrescita !== undefined && !(x.pianiCrescita && typeof x.pianiCrescita === 'object' && !Array.isArray(x.pianiCrescita)))
     x.pianiCrescita = {}
   return x as Partial<Impostazioni>

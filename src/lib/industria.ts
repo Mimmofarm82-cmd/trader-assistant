@@ -8,7 +8,6 @@ import { INDUSTRIA, RICERCA, SKILL, type Hub } from '../config'
 import { liquida, type OrdineBook } from './capitale'
 import { esiGet, esiGetTutte, esiInMemoria, orariEsi } from './esi'
 import { t } from './lingua'
-import { inParallelo } from './mercato'
 import type { Avanzamento } from './occasioni'
 import { prezzoSotto } from './prezzi'
 import { completa, nuovaQualita, segnaMancanza, segnaStato, type AttivitaIndice, type Qualita } from './qualitaDati'
@@ -215,6 +214,7 @@ export interface Parametri {
   miei?: MieiBlueprint | null // i blueprint del personaggio: per questi valgono i loro ME e TE
   struttura?: StrutturaDichiarata | null // senza, la tassa della stazione NPC PROVVISORIA di config.ts
   book?: BookVendita | null // vendita subito: senza, il prezzo aggregato (una stima)
+  linee?: number // linee di produzione da usare insieme: con l'originale il lotto si divide in un lavoro per linea
 }
 
 export interface RigaMateriale {
@@ -263,11 +263,14 @@ export interface Calcolo {
   ricetta: Ricetta
   mio: MioBlueprint | null // il blueprint che hai (per il T2: le copie già inventate)
   runCoperti: number // run del lotto coperti dal tuo blueprint
-  lavori: { run: number; me: number; te: number }[] // un lavoro per copia: ogni lavoro arrotonda i materiali per conto suo
+  lavori: { run: number; me: number; te: number }[] // un lavoro per copia o per linea: ogni lavoro arrotonda i materiali per conto suo
   invenzione: CalcoloInvenzione | null
   materiali: RigaMateriale[]
   costoMateriali: number
   costoLavoro: number // tasse del lavoro di produzione (sulla parte nota, se mancano dati)
+  // Preventivo da confrontare con il gioco: valore stimato del lotto (EIV) per le aliquote
+  valoreStimato: number // materiali di base ai prezzi «adjusted» di CCP, per tutti i run (la parte nota)
+  aliquote: { indice: number | null; struttura: number; strutturaDichiarata: boolean; scc: number; alpha: number }
   costo: number // materiali + tasse + invenzione
   pezzi: number
   prezzoVendita: number
@@ -275,7 +278,8 @@ export interface Calcolo {
   ricavo: number // netto, tasse di vendita incluse
   profitto: number
   margine: number
-  secondi: number
+  secondi: number // ore-linea in tutto: la somma dei lavori
+  durata: number // secondi dall'inizio alla fine, con i lavori divisi sulle linee
   profittoOra: number
   skillMancanti: { id: number; lv: number; hai: number }[]
   prezziMancanti: boolean // qualche prezzo non c'è nell'hub: calcolo incompleto
@@ -297,6 +301,19 @@ export function dividiInLavori(run: number, perCopia: number): number[] {
   const lavori: number[] = []
   if (!(perCopia >= 1)) return run > 0 ? [run] : []
   for (let resto = run; resto > 0; resto -= perCopia) lavori.push(Math.min(resto, perCopia))
+  return lavori
+}
+
+/** I run del lotto sulle tue copie: un lavoro per copia, prima le copie con più run. */
+export function lavoriDelleCopie(mio: MioBlueprint, run: number): number[] {
+  const copie = [...(mio.runCopie?.length ? mio.runCopie : [mio.run])].filter((x) => x > 0).sort((a, b) => b - a)
+  const lavori: number[] = []
+  let resto = run
+  for (const x of copie) {
+    if (resto <= 0) break
+    lavori.push(Math.min(x, resto))
+    resto -= Math.min(x, resto)
+  }
   return lavori
 }
 
@@ -388,16 +405,29 @@ function calcolaCon(
 
   // I lavori del lotto. Con il tuo blueprint valgono i suoi ME e TE; le copie T2 inventate hanno
   // ME 2 e TE 4 più il decryptor, un lavoro per copia; senza blueprint T1 si simula con ME e TE scelti.
+  // Con l'originale (o in simulazione) il lotto si divide sulle linee: un lavoro per linea.
+  const linee = Math.max(1, Math.floor(par.linee ?? 1))
+  const suLinee = (run: number) => dividiInLavori(run, Math.ceil(run / linee))
   const lavori: { run: number; me: number; te: number }[] = []
-  if (coperti > 0) lavori.push({ run: coperti, me: mio!.me, te: mio!.te })
+  if (coperti > 0)
+    (mio!.originale ? suLinee(coperti) : lavoriDelleCopie(mio!, coperti)).forEach((run) => lavori.push({ run, me: mio!.me, te: mio!.te }))
   if (inventa) dividiInLavori(mancanti, runPerCopia).forEach((run) => lavori.push({ run, me: meInventato, te: teInventato }))
   else if (mancanti > 0) {
-    lavori.push({ run: mancanti, me: mio ? mio.me : par.me, te: mio ? mio.te : par.te })
+    ;(mio ? [mancanti] : suLinee(mancanti)).forEach((run) => lavori.push({ run, me: mio ? mio.me : par.me, te: mio ? mio.te : par.te }))
     // Una copia T1 con meno run del lotto non fa gli altri run: serve un'altra copia o l'originale
     if (mio && !mio.originale) blocchi.push({ tipo: 'run-blueprint', hai: coperti, servono: par.run })
   }
+  // Lavori uguali (stessi run e ME) arrotondano allo stesso modo: li conto una volta sola
+  const gruppi = new Map<string, { run: number; me: number; quanti: number }>()
+  for (const l of lavori) {
+    const k = `${l.run}|${l.me}`
+    const g = gruppi.get(k)
+    if (g) g.quanti++
+    else gruppi.set(k, { run: l.run, me: l.me, quanti: 1 })
+  }
   const materiali = r.materiali.map((m) => {
-    const quantita = lavori.reduce((s, l) => s + quantitaMateriale(m.q, l.run, l.me), 0)
+    let quantita = 0
+    for (const g of gruppi.values()) quantita += quantitaMateriale(m.q, g.run, g.me) * g.quanti
     const prezzo = prezzoAcquisto(prezzi[m.id])
     if (!(prezzo > 0)) {
       prezziMancanti = true
@@ -503,8 +533,15 @@ function calcolaCon(
   const lvIndustry = par.skill ? livello(par.skill, SKILL.industry) : 0
   const lvAdvanced = par.skill ? livello(par.skill, SKILL.advancedIndustry) : 0
   const riduzioneSkill = (1 - INDUSTRIA.riduzioneIndustry * lvIndustry) * (1 - INDUSTRIA.riduzioneAdvancedIndustry * lvAdvanced)
-  // Con una sola linea i lavori vanno uno dopo l'altro
-  const secondi = lavori.reduce((s, l) => s + r.tempo * l.run * (1 - l.te / 100), 0) * riduzioneSkill
+  // Ore-linea: la somma dei lavori. Durata: ogni lavoro va sulla linea più libera, i più lunghi prima.
+  const tempi = lavori.map((l) => r.tempo * l.run * (1 - l.te / 100) * riduzioneSkill)
+  const secondi = tempi.reduce((s, x) => s + x, 0)
+  const carico = new Array<number>(linee).fill(0)
+  for (const x of [...tempi].sort((a, b) => b - a)) {
+    const i = carico.indexOf(Math.min(...carico))
+    carico[i] += x
+  }
+  const durata = Math.max(0, ...carico)
 
   // Skill per costruire e, per il T2, per inventare (senza doppioni).
   const richieste = new Map<number, number>()
@@ -525,6 +562,14 @@ function calcolaCon(
     materiali,
     costoMateriali,
     costoLavoro,
+    valoreStimato: valoreRun * par.run,
+    aliquote: {
+      indice: Number.isFinite(par.indici.produzione) ? par.indici.produzione : null,
+      struttura: par.struttura?.tassa ?? INDUSTRIA.tassaStruttura,
+      strutturaDichiarata: !!par.struttura,
+      scc: INDUSTRIA.tassaScc,
+      alpha: tassaAlpha,
+    },
     costo,
     pezzi,
     prezzoVendita,
@@ -533,6 +578,7 @@ function calcolaCon(
     profitto,
     margine: costo > 0 ? profitto / costo : 0,
     secondi,
+    durata,
     profittoOra: secondi > 0 ? profitto / (secondi / 3600) : 0,
     skillMancanti,
     prezziMancanti,
@@ -574,106 +620,28 @@ export function listaMultibuy(c: Calcolo, nomi: Record<number, string>): string 
   return [...c.materiali, ...datacoreNecessari(c)].map((m) => `${nomi[m.id] ?? m.id}\t${m.quantita}`).join('\n')
 }
 
+// ---------- vendite del prodotto ----------
+
+export interface VenditeProdotto {
+  alGiorno: number // pezzi venduti al giorno nella regione: il più basso tra media di 30 e di 7 giorni
+  costante: boolean // scambiato in quasi tutti gli ultimi 30 giorni
+  vecchio: boolean // sul mercato da abbastanza tempo (non un oggetto da evento)
+}
+
+/** Quanto si vende un prodotto nella regione dell'hub, dallo storico di CCP (un dato regionale, non dell'hub). */
+export async function venditeDelProdotto(hub: Hub, typeId: number, signal?: AbortSignal): Promise<VenditeProdotto> {
+  const storia = await esiGet<{ date: string; volume: number }[]>(`/markets/${hub.regione}/history?type_id=${typeId}`, false, signal)
+  const giorno = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)
+  const ultimi30 = storia.filter((g) => g.date >= giorno(30))
+  const ultimi7 = storia.filter((g) => g.date >= giorno(7))
+  return {
+    alGiorno: Math.min(ultimi30.reduce((s, g) => s + g.volume, 0) / 30, ultimi7.reduce((s, g) => s + g.volume, 0) / 7),
+    costante: ultimi30.length >= RICERCA.giorniAttiviMinimi,
+    vecchio: storia.length > 0 && storia[0].date <= giorno(RICERCA.storiaMinimaGiorni),
+  }
+}
+
 // ---------- classifica ----------
 
 export type LivelloTech = 'T1' | 'T2' | 'tutti'
 
-export interface Proposta {
-  calcolo: Calcolo // un run
-  runAlGiorno: number // con una linea di produzione, limitati da tempo, vendite e budget
-  profittoGiorno: number
-  vendutiAlGiorno: number
-}
-
-export interface RisultatoRicerca {
-  proposte: Proposta[]
-  indici: Indici
-  nomi: Record<number, string>
-  incompleti: number // prodotti esclusi perché manca un dato di CCP (prezzo di riferimento o indice)
-}
-
-export async function cercaDaCostruire(
-  hub: Hub,
-  sistemaProduzione: number,
-  budget: number,
-  par: Omit<Parametri, 'run' | 'indici'>,
-  soloConSkill: boolean,
-  livelloTech: LivelloTech,
-  soloMiei: boolean,
-  avanza: Avanzamento,
-): Promise<RisultatoRicerca> {
-  avanza('1/4 · ' + t('Carico le ricette dei blueprint…'))
-  const d = await caricaRicette()
-  const [adjusted, indici] = await Promise.all([prezziDiRiferimento(), indiciDiCosto(sistemaProduzione)])
-  const miei = par.miei
-  const ricette = d.ricette.filter(
-    (r) =>
-      (livelloTech === 'tutti' || (livelloTech === 'T2') === (r.tech === 2)) &&
-      // I tuoi: il blueprint, o per il T2 quello T1 da cui inventarlo.
-      (!soloMiei || !miei || miei.has(r.blueprint) || (!!r.invenzione && miei.has(r.invenzione.blueprintT1))),
-  )
-
-  avanza('2/4 · ' + t('Prezzi di materiali e prodotti…'))
-  const prezzi = await prezziPerRicette(hub, ricette, (s) => avanza('2/4 · ' + s))
-
-  // Primo filtro: un run, margine e budget. Un calcolo con dati di CCP mancanti non entra in
-  // classifica (sarebbe ottimista): lo conto, e la pagina dice quanti sono.
-  const calcolati = ricette.map((r) => calcola(r, { ...par, run: 1, indici }, prezzi, adjusted))
-  const incompleti = calcolati.filter((c) => !c.prezziMancanti && !c.datiCompleti).length
-  const candidati = calcolati
-    .filter(
-      (c) =>
-        !c.prezziMancanti &&
-        c.datiCompleti &&
-        c.eseguibile &&
-        c.costo <= budget &&
-        c.margine >= INDUSTRIA.margineMinimo &&
-        c.margine <= INDUSTRIA.margineMassimo &&
-        Number(prezzi[c.ricetta.prodotto]?.sell.orderCount ?? 0) >= RICERCA.ordiniMinimiPerLato &&
-        (!soloConSkill || c.skillMancanti.length === 0),
-    )
-    .sort((a, b) => b.profittoOra - a.profittoOra)
-    .slice(0, INDUSTRIA.daVerificare)
-
-  // Vendite reali del prodotto nella regione dell'hub
-  avanza('3/4 · ' + t('Controllo quanto si vende ogni prodotto…'))
-  const proposte: Proposta[] = []
-  let fatti = 0
-  await inParallelo(candidati, 6, async (c) => {
-    try {
-      const storia = await esiGet<{ date: string; volume: number }[]>(
-        `/markets/${hub.regione}/history?type_id=${c.ricetta.prodotto}`,
-      )
-      const giorno = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)
-      const ultimi30 = storia.filter((g) => g.date >= giorno(30))
-      const ultimi7 = storia.filter((g) => g.date >= giorno(7))
-      const costante = ultimi30.length >= RICERCA.giorniAttiviMinimi
-      const vecchio = storia.length > 0 && storia[0].date <= giorno(RICERCA.storiaMinimaGiorni)
-      const venduti = Math.min(
-        ultimi30.reduce((s, g) => s + g.volume, 0) / 30,
-        ultimi7.reduce((s, g) => s + g.volume, 0) / 7,
-      )
-      if (costante && vecchio && venduti >= INDUSTRIA.vendutiMinimi) {
-        const perTempo = 86_400 / c.secondi
-        const perVendite = (venduti * INDUSTRIA.quotaMercato) / c.ricetta.quantita
-        const perBudget = budget / c.costo
-        // Vendita subito: non più pezzi di quanti ne comprano adesso gli ordini d'acquisto (stima aggregata)
-        const perCompratori =
-          par.modoVendita === 'subito'
-            ? Math.max(0, Math.floor(Number(prezzi[c.ricetta.prodotto]?.buy.volume ?? 0))) / c.ricetta.quantita
-            : Infinity
-        const run = Math.floor(Math.min(perTempo, perVendite, perBudget, perCompratori))
-        if (run >= 1)
-          proposte.push({ calcolo: c, runAlGiorno: run, profittoGiorno: c.profitto * run, vendutiAlGiorno: venduti })
-      }
-    } catch {
-      /* prodotto senza storico: lo saltiamo */
-    }
-    if (++fatti % 10 === 0)
-      avanza('3/4 · ' + t('Vendite reali: {fatti}/{totale} oggetti controllati', { fatti, totale: candidati.length }))
-  })
-
-  avanza('4/4 · ' + t('Preparo la classifica…'))
-  proposte.sort((a, b) => b.profittoGiorno - a.profittoGiorno)
-  return { proposte: proposte.slice(0, INDUSTRIA.quanti), indici, nomi: d.nomi, incompleti }
-}

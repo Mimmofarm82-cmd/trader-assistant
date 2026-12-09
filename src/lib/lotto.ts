@@ -1,0 +1,527 @@
+// Motore dei lotti di produzione: quanti run fare entro un orizzonte, con quali limiti e perché.
+// Ogni quantità candidata si ricalcola per intero con calcola(): arrotondamenti per lavoro, copie
+// intere, tasse e compratori. Il costo di un run non si moltiplica per i run.
+// I minuti del giocatore restano una misura a parte: non diventano ISK.
+import { INDUSTRIA, MOTORE_INDUSTRIA, RICERCA, type Hub } from '../config'
+import {
+  caricaRicette,
+  calcola,
+  indiciDiCosto,
+  prezziDiRiferimento,
+  prezziPerRicette,
+  venditaAggregata,
+  venditaDalBook,
+  venditeDelProdotto,
+  type Calcolo,
+  type Indici,
+  type LivelloTech,
+  type Parametri,
+  type Ricetta,
+} from './industria'
+import { t } from './lingua'
+import { inParallelo } from './mercato'
+import type { Avanzamento } from './occasioni'
+import { prezzoSopra } from './prezzi'
+import type { RispostaFuzzwork } from './trasporto'
+
+/** Che cosa conta di più nella scelta del lotto (e nella classifica: lo stesso criterio). */
+export type ObiettivoLotto = 'utile' | 'rendimento' | 'rientro' | 'pocoLavoro'
+
+export type TipoLimite = 'blueprint' | 'linee' | 'budget' | 'materiali' | 'compratori' | 'domanda'
+
+export interface Limite {
+  tipo: TipoLimite
+  run: number // run massimi per questo limite; Infinity = non limita
+  stimato: boolean // viene da un dato aggregato o da un valore PROVVISORIO
+}
+
+export interface DatiLotto {
+  ricetta: Ricetta
+  par: Omit<Parametri, 'run'>
+  prezzi: RispostaFuzzwork
+  adjusted: Map<number, number>
+  orizzonteGiorni: number
+  cassa: number | null // ISK che puoi spendere per il lotto; null = non nota: il limite non si applica, e lo dico
+  vendutiAlGiorno: number | null // pezzi al giorno nella regione dell'hub (storico); null = non noto
+  quotaMercato: number // parte delle vendite che puoi prenderti (PROVVISORIA)
+  scorte?: Map<number, number> // materiali che hai dove costruisci
+  trasporto: boolean // costruisci fuori dal sistema dell'hub: materiali all'andata, prodotti al ritorno
+}
+
+export interface ScorteUsate {
+  id: number
+  usati: number
+  valore: number // quanto incasseresti vendendoli adesso, tassa tolta
+  prudente: boolean // nessun compratore: valgono quanto ricomprarli, così l'utile non sembra più alto
+}
+
+export interface Stress {
+  prodotto: number // utile con il prodotto che vale meno
+  materiali: number // utile con i materiali da comprare che costano di più
+  venditaLenta: number | null // utile per giorno di ciclo con la vendita due volte più lenta
+  tutti: number // prodotto e materiali insieme
+}
+
+export interface ScenarioLotto {
+  run: number
+  calcolo: Calcolo
+  scorte: ScorteUsate[]
+  valoreScorte: number // costo opportunità delle scorte usate
+  daComprare: number // materiali da comprare (cassa)
+  cassa: number // ISK da spendere: materiali da comprare, tasse dei lavori, invenzione (cassa media)
+  costoEconomico: number // costo del lotto con le scorte al loro valore di vendita: è il capitale impegnato
+  utile: number // incassi − costo economico: quanto rende in più che vendere le scorte
+  margine: number
+  giorniProduzione: number // lavori divisi sulle linee, trasporti inclusi
+  giorniVendita: number | null // null = vendite giornaliere non note
+  giorniCiclo: number | null // dall'acquisto all'incasso
+  oreLinea: number
+  minutiAttivi: number
+  perOraLinea: number
+  perOraAttiva: number
+  perGiornoCiclo: number | null
+  rendimentoGiorno: number | null // utile / capitale impegnato / giorni del ciclo
+  stress: Stress
+}
+
+export interface RisultatoLotto {
+  obiettivo: ObiettivoLotto
+  orizzonteGiorni: number
+  limiti: Limite[]
+  massimo: number // il limite più stretto (0 = nemmeno un run sta nei limiti)
+  vincolo: TipoLimite | null // il limite che decide il massimo
+  minimo: number | null // il lotto più piccolo con utile e margine minimo; null = nessuno entro il massimo
+  candidati: ScenarioLotto[] // le quantità ricalcolate per intero, dalla più piccola
+  scelto: ScenarioLotto | null
+  ripiego: boolean // l'obiettivo chiedeva un dato che manca (vendite): scelto per utile
+  mancano: ('cassa' | 'vendite')[] // dati non noti: i limiti relativi non sono applicati
+}
+
+const GIORNO = 86_400
+
+/** Un lotto di `run` run, ricalcolato per intero: costi, scorte, cassa, tempi, utile e stress. */
+export function valutaLotto(d: DatiLotto, run: number): ScenarioLotto {
+  const M = MOTORE_INDUSTRIA
+  const c = calcola(d.ricetta, { ...d.par, run }, d.prezzi, d.adjusted)
+  const tassa = d.par.tasse.vendita
+  const scorte: ScorteUsate[] = []
+  let risparmio = 0
+  let valoreScorte = 0
+  for (const m of c.materiali) {
+    const usati = Math.min(m.quantita, Math.max(0, Math.floor(d.scorte?.get(m.id) ?? 0)))
+    if (usati <= 0) continue
+    const compratore = Number(d.prezzi[m.id]?.buy.max ?? 0)
+    const prudente = !(compratore > 0)
+    const valore = prudente ? usati * m.prezzo : usati * compratore * (1 - tassa)
+    scorte.push({ id: m.id, usati, valore, prudente })
+    risparmio += usati * m.prezzo
+    valoreScorte += valore
+  }
+  const daComprare = Math.max(0, c.costoMateriali - risparmio)
+  const cassa = daComprare + c.costoLavoro + (c.invenzione?.cassaMedia ?? 0)
+  const costoEconomico = c.costo - risparmio + valoreScorte
+  const utile = c.ricavo - costoEconomico
+
+  const trasporto = d.trasporto ? (2 * M.oreTrasporto) / 24 : 0
+  const giorniProduzione = c.durata / GIORNO + trasporto
+  const ritmo = d.vendutiAlGiorno !== null ? d.vendutiAlGiorno * d.quotaMercato : null
+  const giorniVendita = d.par.modoVendita === 'subito' ? 0 : ritmo !== null && ritmo > 0 ? c.pezzi / ritmo : null
+  const giorniCiclo = giorniVendita === null ? null : giorniProduzione + giorniVendita
+  const minutiAttivi =
+    M.minutiAcquisto +
+    c.lavori.length * M.minutiPerLavoro +
+    (c.invenzione ? Math.ceil(c.invenzione.tentativiMedi) * M.minutiPerLavoro : 0) +
+    (d.trasporto ? 2 * M.minutiTrasporto : 0) +
+    (d.par.modoVendita === 'subito'
+      ? M.minutiVenditaSubito
+      : M.minutiOrdine + Math.ceil(giorniVendita ?? 1) * M.minutiAggiornamentoGiorno)
+  const oreLinea = c.secondi / 3600
+  const lenta = giorniVendita === null ? null : giorniProduzione + 2 * giorniVendita
+  return {
+    run,
+    calcolo: c,
+    scorte,
+    valoreScorte,
+    daComprare,
+    cassa,
+    costoEconomico,
+    utile,
+    margine: costoEconomico > 0 ? utile / costoEconomico : 0,
+    giorniProduzione,
+    giorniVendita,
+    giorniCiclo,
+    oreLinea,
+    minutiAttivi,
+    perOraLinea: oreLinea > 0 ? utile / oreLinea : 0,
+    perOraAttiva: utile / (minutiAttivi / 60),
+    perGiornoCiclo: giorniCiclo !== null && giorniCiclo > 0 ? utile / giorniCiclo : null,
+    rendimentoGiorno: giorniCiclo !== null && giorniCiclo > 0 && costoEconomico > 0 ? utile / costoEconomico / giorniCiclo : null,
+    stress: {
+      prodotto: c.ricavo * (1 - M.stressPrezzoProdotto) - costoEconomico,
+      materiali: utile - daComprare * M.stressMateriali,
+      venditaLenta: lenta !== null && lenta > 0 ? utile / lenta : null,
+      tutti: c.ricavo * (1 - M.stressPrezzoProdotto) - costoEconomico - daComprare * M.stressMateriali,
+    },
+  }
+}
+
+/**
+ * Il numero più grande tra 1 e `massimo` per cui `vale` è vera; 0 se non vale nemmeno per 1.
+ * `vale` deve essere vera fino a un punto e poi falsa (un limite che cresce con i run).
+ */
+export function piuGrande(vale: (n: number) => boolean, massimo: number): number {
+  if (!(massimo >= 1) || !vale(1)) return 0
+  let basso = 1
+  let alto = 2
+  while (alto <= massimo && vale(alto)) {
+    basso = alto
+    alto *= 2
+  }
+  if (alto > massimo) {
+    if (vale(massimo)) return massimo
+    alto = massimo
+  }
+  while (alto - basso > 1) {
+    const m = Math.floor((basso + alto) / 2)
+    if (vale(m)) basso = m
+    else alto = m
+  }
+  return basso
+}
+
+/** Il numero più piccolo tra 1 e `massimo` per cui `vale` è vera (falsa fino a un punto, poi vera); null se nessuno. */
+export function piuPiccolo(vale: (n: number) => boolean, massimo: number): number | null {
+  if (!(massimo >= 1) || !vale(massimo)) return null
+  if (vale(1)) return 1
+  let basso = 1 // falso
+  let alto = massimo // vero
+  while (alto - basso > 1) {
+    const m = Math.floor((basso + alto) / 2)
+    if (vale(m)) alto = m
+    else basso = m
+  }
+  return alto
+}
+
+/** Il lotto è accettabile: rende, ha il margine minimo, si può fare e i dati sono completi. */
+function accettabile(s: ScenarioLotto): boolean {
+  const c = s.calcolo
+  return s.utile > 0 && s.margine >= INDUSTRIA.margineMinimo && c.eseguibile && !c.prezziMancanti && c.datiCompleti
+}
+
+/** Il valore secondo l'obiettivo (più alto = meglio); null se manca il dato che serve. */
+export function punteggio(s: ScenarioLotto, obiettivo: ObiettivoLotto): number | null {
+  switch (obiettivo) {
+    case 'utile':
+      return s.utile
+    case 'rendimento':
+      return s.rendimentoGiorno
+    case 'rientro':
+      return -(s.giorniCiclo ?? s.giorniProduzione) // prima torna la cassa, meglio è
+    case 'pocoLavoro':
+      return s.perOraAttiva
+  }
+}
+
+/**
+ * Cerca il lotto: i limiti (blueprint, linee nell'orizzonte, cassa, materiali in vendita, compratori
+ * o domanda), il lotto minimo che rende, e tra le quantità possibili la migliore per l'obiettivo.
+ */
+export function cercaLotto(d: DatiLotto, obiettivo: ObiettivoLotto): RisultatoLotto {
+  const M = MOTORE_INDUSTRIA
+  const r = d.ricetta
+  const memoria = new Map<number, ScenarioLotto>()
+  const scenario = (n: number) => {
+    let s = memoria.get(n)
+    if (!s) memoria.set(n, (s = valutaLotto(d, n)))
+    return s
+  }
+  const mancano: RisultatoLotto['mancano'] = []
+  const limiti: Limite[] = []
+  // Fin dove cercare: le linee non producono più di così nell'orizzonte (con margine), e mai oltre runMassimi
+  const linee = Math.max(1, Math.floor(d.par.linee ?? 1))
+  const tetto = Math.min(
+    M.runMassimi,
+    Math.max(1, Math.ceil((2 * d.orizzonteGiorni * GIORNO * linee) / Math.max(1, scenario(1).calcolo.secondi))),
+  )
+  // Un limite che arriva al tetto non decide niente: vale come «nessun limite» entro la ricerca
+  const fin = (vale: (n: number) => boolean) => {
+    const n = piuGrande(vale, tetto)
+    return n >= tetto ? Infinity : n
+  }
+
+  // Blueprint: le copie T1 fanno solo i loro run; l'originale tutti; per il T2 le copie si inventano
+  const mio = d.par.miei?.get(r.blueprint) ?? null
+  limiti.push({ tipo: 'blueprint', run: mio && !mio.originale && !r.invenzione ? Math.max(0, mio.run) : Infinity, stimato: false })
+
+  // Linee e calendario: la produzione (con i trasporti) deve finire entro l'orizzonte; un lavoro può durare più di un giorno
+  limiti.push({ tipo: 'linee', run: fin((n) => scenario(n).giorniProduzione <= d.orizzonteGiorni), stimato: false })
+
+  // Cassa: il picco di spesa è all'inizio (materiali, tasse dei lavori, invenzione)
+  if (d.cassa === null) mancano.push('cassa')
+  limiti.push({
+    tipo: 'budget',
+    run: d.cassa === null ? Infinity : fin((n) => scenario(n).cassa <= d.cassa!),
+    stimato: false,
+  })
+
+  // Materiali: non più di quanto hai qui più quanto è in vendita nell'hub (volume aggregato: una stima)
+  const disponibili = (id: number) =>
+    Math.max(0, Math.floor(d.scorte?.get(id) ?? 0)) + Math.max(0, Math.floor(Number(d.prezzi[id]?.sell.volume ?? 0)))
+  limiti.push({
+    tipo: 'materiali',
+    run: fin((n) => scenario(n).calcolo.materiali.every((m) => m.quantita <= disponibili(m.id))),
+    stimato: true,
+  })
+
+  if (d.par.modoVendita === 'subito') {
+    // Compratori: tutti quelli che ci sono adesso (con il book di CCP rispettando raggio e quantità minima)
+    const tutti = 1e12
+    const v = d.par.book
+      ? venditaDalBook(r.prodotto, tutti, d.par.book, d.par.tasse.vendita)
+      : venditaAggregata(d.prezzi[r.prodotto], tutti, d.par.tasse.vendita)
+    limiti.push({ tipo: 'compratori', run: Math.floor(v.vendibili / r.quantita), stimato: !d.par.book })
+  } else {
+    // Domanda: il lotto si vende con la tua quota delle vendite e la cassa torna entro l'orizzonte
+    if (d.vendutiAlGiorno === null) mancano.push('vendite')
+    limiti.push({
+      tipo: 'domanda',
+      run:
+        d.vendutiAlGiorno === null
+          ? Infinity
+          : fin((n) => (scenario(n).giorniCiclo ?? Infinity) <= d.orizzonteGiorni),
+      stimato: true,
+    })
+  }
+
+  const stretto = limiti.reduce((a, b) => (b.run < a.run ? b : a))
+  const massimo = Math.min(tetto, stretto.run)
+  const vincolo = Number.isFinite(stretto.run) ? stretto.tipo : null
+  const minimo = piuPiccolo((n) => accettabile(scenario(n)), massimo)
+
+  // Quantità candidate: dal minimo, raddoppiando, fino al massimo; ognuna ricalcolata per intero
+  const candidati: ScenarioLotto[] = []
+  if (minimo !== null) {
+    const quanti = new Set<number>()
+    for (let n = minimo; n < massimo; n *= 2) quanti.add(n)
+    quanti.add(massimo)
+    for (const n of [...quanti].sort((a, b) => a - b)) {
+      const s = scenario(n)
+      if (accettabile(s)) candidati.push(s)
+    }
+  }
+  // Il migliore per l'obiettivo; se a tutti manca il dato che serve (le vendite), il migliore per utile
+  const valori = candidati.map((s) => punteggio(s, obiettivo))
+  const ripiego = candidati.length > 0 && valori.every((v) => v === null)
+  let scelto: ScenarioLotto | null = null
+  let migliore = -Infinity
+  candidati.forEach((s, i) => {
+    const v = ripiego ? s.utile : valori[i]
+    if (v !== null && v > migliore) {
+      migliore = v
+      scelto = s
+    }
+  })
+  return { obiettivo, orizzonteGiorni: d.orizzonteGiorni, limiti, massimo, vincolo, minimo, candidati, scelto, ripiego, mancano }
+}
+
+// ---------- alternative dei materiali ----------
+
+export interface Produzione {
+  costo: number // materiali (comprati o prodotti a loro volta) e tasse dei lavori
+  run: number
+  avanzano: number // pezzi prodotti in più del necessario
+  oreLinea: number // anche dei componenti prodotti sotto
+  componenti: number // componenti prodotti a loro volta, sotto questo
+  incompleto: boolean // manca un prezzo o un dato di CCP: il confronto non si fa
+}
+
+export interface AlternativaMateriale {
+  id: number
+  quantita: number
+  subito: number | null // comprarli subito (null = non in vendita)
+  conOrdine: number | null // ordine d'acquisto un poco sopra il miglior compratore, broker incluso: costa meno ma non sai quando
+  scorte: number // pezzi che hai dove costruisci
+  produrre: Produzione | null // null = non si costruisce, o ciclo tra componenti
+  consiglio: 'scorte' | 'produci' | 'compra'
+}
+
+/** Le ricette dei componenti, fino a `profondita` livelli (per leggere i loro prezzi in una volta). */
+export function ricetteCollegate(r: Ricetta, perProdotto: Map<number, Ricetta>, profondita = MOTORE_INDUSTRIA.profonditaComponenti): Ricetta[] {
+  const viste = new Map<number, Ricetta>()
+  const visita = (x: Ricetta, livello: number) => {
+    if (livello <= 0) return
+    for (const m of x.materiali) {
+      const sub = perProdotto.get(m.id)
+      if (sub && !viste.has(sub.prodotto) && sub.prodotto !== r.prodotto) {
+        viste.set(sub.prodotto, sub)
+        visita(sub, livello - 1)
+      }
+    }
+  }
+  visita(r, profondita)
+  return [...viste.values()]
+}
+
+/**
+ * Costo per produrre tu `quantita` pezzi di un componente: un lavoro con i tuoi ME e TE (o quelli
+ * scelti), materiali comprati o prodotti a loro volta se costa abbastanza meno. I componenti già
+ * in lavorazione sopra (`visitati`) non si riprendono: un ciclo si ferma lì.
+ */
+export function produzione(
+  id: number,
+  quantita: number,
+  d: DatiLotto,
+  perProdotto: Map<number, Ricetta>,
+  profondita: number,
+  visitati: ReadonlySet<number> = new Set(),
+): Produzione | null {
+  const sub = perProdotto.get(id)
+  if (!sub || profondita <= 0 || visitati.has(id) || quantita <= 0) return null
+  const run = Math.ceil(quantita / sub.quantita)
+  const c = calcola(sub, { ...d.par, run, modoVendita: 'ordine', book: null, linee: 1 }, d.prezzi, d.adjusted)
+  const sotto = new Set(visitati).add(id)
+  let costo = c.costoLavoro + (c.invenzione?.costo ?? 0)
+  let oreLinea = c.secondi / 3600
+  let componenti = 0
+  // Il prezzo di vendita del componente non serve qui: contano i suoi materiali e i dati di CCP
+  let incompleto = c.qualita.mancanze.some((m) => m.tipo !== 'prezzo')
+  for (const m of c.materiali) {
+    const compra = m.prezzo > 0 ? m.totale : null
+    const p = produzione(m.id, m.quantita, d, perProdotto, profondita - 1, sotto)
+    if (p && !p.incompleto && (compra === null || p.costo < compra * (1 - MOTORE_INDUSTRIA.convieneProdurre))) {
+      costo += p.costo
+      oreLinea += p.oreLinea
+      componenti += 1 + p.componenti
+    } else if (compra !== null) costo += compra
+    else incompleto = true
+  }
+  return { costo, run, avanzano: c.pezzi - quantita, oreLinea, componenti, incompleto }
+}
+
+/** Per ogni materiale del lotto: comprarlo subito, con un ordine, usare le scorte o produrlo tu. */
+export function alternativeMateriali(d: DatiLotto, c: Calcolo, perProdotto: Map<number, Ricetta>): AlternativaMateriale[] {
+  return c.materiali.map((m) => {
+    const p = d.prezzi[m.id]
+    const migliore = Number(p?.buy.max ?? 0)
+    const scorte = Math.max(0, Math.floor(d.scorte?.get(m.id) ?? 0))
+    const produrre = produzione(m.id, m.quantita, d, perProdotto, MOTORE_INDUSTRIA.profonditaComponenti)
+    const subito = m.prezzo > 0 ? m.totale : null
+    const conviene =
+      produrre !== null && !produrre.incompleto && (subito === null || produrre.costo < subito * (1 - MOTORE_INDUSTRIA.convieneProdurre))
+    return {
+      id: m.id,
+      quantita: m.quantita,
+      subito,
+      conOrdine: migliore > 0 ? m.quantita * prezzoSopra(migliore) * (1 + d.par.tasse.broker) : null,
+      scorte,
+      produrre,
+      consiglio: scorte >= m.quantita ? 'scorte' : conviene ? 'produci' : 'compra',
+    }
+  })
+}
+
+// ---------- classifica ----------
+
+export interface Proposta {
+  lotto: RisultatoLotto
+  scelto: ScenarioLotto // il lotto consigliato
+  vendutiAlGiorno: number
+}
+
+export interface RisultatoRicerca {
+  proposte: Proposta[]
+  indici: Indici
+  nomi: Record<number, string>
+  incompleti: number // prodotti esclusi perché manca un dato di CCP (prezzo di riferimento o indice)
+  obiettivo: ObiettivoLotto
+  orizzonteGiorni: number
+}
+
+/**
+ * Classifica: per ogni prodotto il lotto migliore entro l'orizzonte, con lo stesso obiettivo del
+ * calcolatore. Il primo filtro usa un run solo (veloce); poi ogni candidato si ricalcola per lotti interi.
+ */
+export async function cercaDaCostruire(
+  hub: Hub,
+  sistemaProduzione: number,
+  cassa: number,
+  par: Omit<Parametri, 'run' | 'indici'>,
+  scelta: { soloConSkill: boolean; livelloTech: LivelloTech; soloMiei: boolean; obiettivo: ObiettivoLotto; orizzonteGiorni: number },
+  avanza: Avanzamento,
+): Promise<RisultatoRicerca> {
+  avanza('1/4 · ' + t('Carico le ricette dei blueprint…'))
+  const d = await caricaRicette()
+  const [adjusted, indici] = await Promise.all([prezziDiRiferimento(), indiciDiCosto(sistemaProduzione)])
+  const miei = par.miei
+  const ricette = d.ricette.filter(
+    (r) =>
+      (scelta.livelloTech === 'tutti' || (scelta.livelloTech === 'T2') === (r.tech === 2)) &&
+      // I tuoi: il blueprint, o per il T2 quello T1 da cui inventarlo.
+      (!scelta.soloMiei || !miei || miei.has(r.blueprint) || (!!r.invenzione && miei.has(r.invenzione.blueprintT1))),
+  )
+
+  avanza('2/4 · ' + t('Prezzi di materiali e prodotti…'))
+  const prezzi = await prezziPerRicette(hub, ricette, (s) => avanza('2/4 · ' + s))
+
+  // Primo filtro con un run: un calcolo con dati di CCP mancanti non entra (sarebbe ottimista), lo conto.
+  // Il margine minimo vale sul lotto intero (con più run gli arrotondamenti pesano meno): qui basta che renda.
+  const calcolati = ricette.map((r) => calcola(r, { ...par, run: 1, indici }, prezzi, adjusted))
+  const incompleti = calcolati.filter((c) => !c.prezziMancanti && !c.datiCompleti).length
+  const candidati = calcolati
+    .filter(
+      (c) =>
+        !c.prezziMancanti &&
+        c.datiCompleti &&
+        c.eseguibile &&
+        c.margine > 0 &&
+        c.margine <= INDUSTRIA.margineMassimo &&
+        Number(prezzi[c.ricetta.prodotto]?.sell.orderCount ?? 0) >= RICERCA.ordiniMinimiPerLato &&
+        (!scelta.soloConSkill || c.skillMancanti.length === 0),
+    )
+    .sort((a, b) => b.profittoOra - a.profittoOra)
+    .slice(0, INDUSTRIA.daVerificare)
+
+  avanza('3/4 · ' + t('Controllo quanto si vende ogni prodotto…'))
+  const proposte: Proposta[] = []
+  let fatti = 0
+  await inParallelo(candidati, 6, async (c) => {
+    try {
+      const v = await venditeDelProdotto(hub, c.ricetta.prodotto)
+      if (v.costante && v.vecchio && v.alGiorno >= INDUSTRIA.vendutiMinimi) {
+        const lotto = cercaLotto(
+          {
+            ricetta: c.ricetta,
+            par: { ...par, indici },
+            prezzi,
+            adjusted,
+            orizzonteGiorni: scelta.orizzonteGiorni,
+            cassa,
+            vendutiAlGiorno: v.alGiorno,
+            quotaMercato: INDUSTRIA.quotaMercato,
+            trasporto: sistemaProduzione !== hub.sistema,
+          },
+          scelta.obiettivo,
+        )
+        const s = lotto.scelto
+        if (s && s.margine <= INDUSTRIA.margineMassimo) proposte.push({ lotto, scelto: s, vendutiAlGiorno: v.alGiorno })
+      }
+    } catch {
+      /* prodotto senza storico: lo saltiamo */
+    }
+    if (++fatti % 10 === 0)
+      avanza('3/4 · ' + t('Vendite reali: {fatti}/{totale} oggetti controllati', { fatti, totale: candidati.length }))
+  })
+
+  avanza('4/4 · ' + t('Preparo la classifica…'))
+  const valore = (p: Proposta) => (p.lotto.ripiego ? p.scelto.utile : (punteggio(p.scelto, scelta.obiettivo) ?? -Infinity))
+  proposte.sort((a, b) => valore(b) - valore(a) || b.scelto.utile - a.scelto.utile)
+  return {
+    proposte: proposte.slice(0, INDUSTRIA.quanti),
+    indici,
+    nomi: d.nomi,
+    incompleti,
+    obiettivo: scelta.obiettivo,
+    orizzonteGiorni: scelta.orizzonteGiorni,
+  }
+}

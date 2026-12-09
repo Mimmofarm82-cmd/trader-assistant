@@ -1,37 +1,36 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRiempiUnaVolta } from './lib/riempiUnaVolta'
 import MappaEconomica from './MappaEconomica'
-import { HUB, INDUSTRIA } from './config'
+import { HUB, INDUSTRIA, SKILL } from './config'
 import { caricaMieiBlueprint, type MieiBlueprint, type MioBlueprint } from './lib/blueprint'
 import { formattaBreve, formattaIsk, formattaNumero, iconaOggetto } from './lib/esi'
 import { cambiaImpostazioni, useImpostazioni, type Impostazioni } from './lib/impostazioni'
 import {
   calcola,
   caricaRicette,
-  cercaDaCostruire,
   compratoriDelProdotto,
   datacoreNecessari,
   indiciDiCosto,
   listaMultibuy,
   prezziDiRiferimento,
   prezziPerRicette,
+  venditeDelProdotto,
   type Calcolo,
   type DatiIndustria,
   type Indici,
   type LivelloTech,
-  type Proposta,
-  type RisultatoRicerca,
 } from './lib/industria'
+import { cercaDaCostruire, ricetteCollegate, type Proposta, type RisultatoRicerca } from './lib/lotto'
+import { LottoConsigliato, PreventivoLavoro, SceltaLotto, type ContestoLotto } from './IndustriaLotto'
+import { LIMITI, OBIETTIVI, testoDurata, testoPezzi, useScorteDove } from './lib/testiLotto'
 import { leggiSessione } from './lib/eveAuth'
 import { locale, t, tx } from './lib/lingua'
 import { apriNelGioco, testoFinestraInviata } from './lib/mercato'
 import { testoPerIlGioco } from './lib/prezzi'
-import { caricaSkill, type Skill } from './lib/skill'
+import { caricaSkill, livello, type Skill } from './lib/skill'
 import { tasseDelPersonaggio, type Tasse } from './lib/tasse'
 import { registraUso } from './lib/traguardi'
-import { scorteConLuogo } from './lib/magazzino'
-import { luogo } from './lib/liquidazione'
-import { costoOpportunita, scortePerLuogo } from './lib/opportunita'
+import { costoOpportunita } from './lib/opportunita'
 import { AvvisiCalcolo, BlueprintUnoPerUno, TassaStruttura, TestoInvenzione } from './IndustriaDati'
 import { contabilitaDi, costoResiduoMedio } from './lib/contabilita'
 import { transazioniSalvate } from './lib/profitti'
@@ -76,6 +75,7 @@ function useBase(characterId: number) {
       .then(([t, s]) => {
         setTasse(t)
         setSkill(s)
+        setErrore(null) // un tentativo precedente fallito non resta a schermo
       })
       .catch((e: Error) => setErrore(e.message))
     const p = caricaMieiBlueprint(characterId)
@@ -90,7 +90,10 @@ function useBase(characterId: number) {
   const struttura = imp.struttureIndustria[String(sistema)] ?? null
   // Alpha: qualche skill allenata più in alto di quanto il gioco lascia usare.
   const alpha = skill ? [...skill.values()].some((s) => s.allenato > s.attivo) : false
-  return { characterId, imp, tasse, skill, errore, hub, sistema, nomeSistema, struttura, alpha, miei, erroreMiei }
+  // Lavori di produzione insieme: 1 più Mass Production e Advanced Mass Production; il giocatore può scriverne meno
+  const lineeDaSkill = skill ? 1 + livello(skill, SKILL.massProduction) + livello(skill, SKILL.advancedMassProduction) : 1
+  const linee = imp.lineeIndustria ?? lineeDaSkill
+  return { characterId, imp, tasse, skill, errore, hub, sistema, nomeSistema, struttura, alpha, miei, erroreMiei, lineeDaSkill, linee }
 }
 
 export default function Industria({ characterId, saldo }: { characterId: number; saldo: number | null }) {
@@ -102,7 +105,7 @@ export default function Industria({ characterId, saldo }: { characterId: number;
       ) : b.imp.schedaIndustria === 'lavori' ? null : b.imp.schedaIndustria === 'mappa' ? (
         <MappaEconomica b={b} characterId={characterId} />
       ) : (
-        <Calcolatore b={b} />
+        <Calcolatore b={b} saldo={saldo} />
       )}
     </section>
   )
@@ -167,6 +170,7 @@ function Parametri({ b }: { b: Base }) {
           <p className="tenue piccolo">{VENDITA[imp.venditaIndustria].descrizione()}</p>
         </div>
       </div>
+      <SceltaLotto b={b} />
     </>
   )
 }
@@ -248,31 +252,59 @@ function DoveCostruisci({ b, indici }: { b: Base; indici: Indici | null }) {
 
 // ---------- classifica ----------
 
+/** Cassa per un lotto, in milioni: proposta la metà del portafoglio. */
+function useCassa(saldo: number | null) {
+  const [testo, setTesto] = useState('')
+  const [errore, setErrore] = useState(false)
+  useRiempiUnaVolta(saldo !== null, () =>
+    setTesto((v) => (v === '' ? String(Math.max(1, Math.floor(saldo! / 2 / 1_000_000))) : v)),
+  )
+  return { testo, setTesto, errore, setErrore }
+}
+
+/** Il valore in ISK: null se il campo è vuoto (non indicata), NaN se è scritto male. */
+const leggiCassa = (testo: string) => (testo.trim() === '' ? null : Number(testo.replace(',', '.')) * 1_000_000)
+
+function CampoCassa({ id, c }: { id: string; c: ReturnType<typeof useCassa> }) {
+  return (
+    <label>
+      <span className={`etichetta ${c.errore ? 'da-correggere' : ''}`}>
+        {t('Cassa per un lotto (milioni ISK)')} {c.errore && <em>{t('da correggere')}</em>}
+      </span>
+      <input
+        id={id}
+        inputMode="decimal"
+        value={c.testo}
+        aria-invalid={c.errore || undefined}
+        onChange={(e) => {
+          c.setTesto(e.target.value)
+          c.setErrore(false)
+        }}
+      />
+    </label>
+  )
+}
+
 function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
   const { imp } = b
-  const [budgetMilioni, setBudgetMilioni] = useState('')
-  const [erroreBudget, setErroreBudget] = useState(false)
+  const cassaCampo = useCassa(saldo)
   const [risultato, setRisultato] = useState<RisultatoRicerca | null>(null)
   // Ogni ricerca ha il suo numero: il risultato di una ricerca superata (o di un altro personaggio) non si mostra
   const ultima = useRef(0)
   const [avanzamento, setAvanzamento] = useState<string | null>(null)
   const [errore, setErrore] = useState<string | null>(null)
 
-  useRiempiUnaVolta(saldo !== null, () =>
-    setBudgetMilioni((v) => (v === '' ? String(Math.max(1, Math.floor(saldo! / 2 / 1_000_000))) : v)),
-  )
-
   const cerca = async () => {
     if (!b.tasse) return
-    const budget = Number(budgetMilioni.replace(',', '.')) * 1_000_000
-    if (!(budget > 0)) {
-      setErrore(t('Inserisci un budget maggiore di zero.'))
-      setErroreBudget(true)
+    const cassa = leggiCassa(cassaCampo.testo)
+    if (cassa === null || !(cassa > 0)) {
+      setErrore(t('Scrivi quanta cassa puoi usare per un lotto, maggiore di zero.'))
+      cassaCampo.setErrore(true)
       document.getElementById('industria-budget')?.focus()
       return
     }
     setErrore(null)
-    setErroreBudget(false)
+    cassaCampo.setErrore(false)
     setRisultato(null)
     setAvanzamento(t('Avvio la ricerca…'))
     const numero = ++ultima.current
@@ -283,7 +315,7 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
         await cercaDaCostruire(
           b.hub,
           b.sistema,
-          budget,
+          cassa,
           {
             me: imp.me,
             te: imp.te,
@@ -294,10 +326,15 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
             skill: b.skill,
             miei: b.miei,
             struttura: b.struttura,
+            linee: b.linee,
           },
-          imp.soloConSkill,
-          imp.livelloIndustria,
-          imp.soloMiei && !!b.miei,
+          {
+            soloConSkill: imp.soloConSkill,
+            livelloTech: imp.livelloIndustria,
+            soloMiei: imp.soloMiei && !!b.miei,
+            obiettivo: imp.obiettivoIndustria,
+            orizzonteGiorni: imp.orizzonteIndustria,
+          },
           (s) => attuale() && setAvanzamento(s),
         )
       if (!attuale()) return
@@ -315,7 +352,7 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
       <h2>{t('Cosa conviene costruire')}</h2>
       <p className="tenue">
         {t(
-          'Per ogni oggetto T1 calcolo quanto costano i materiali comprati nell’hub, le tasse del lavoro di produzione e quanto incassi rivendendolo. La classifica è per profitto al giorno con una linea di produzione, senza produrre più di quanto il mercato compra.',
+          'Per ogni oggetto cerco il lotto migliore entro i giorni scelti: materiali comprati nell’hub, tasse dei lavori, linee di produzione, cassa e quanto compra il mercato. Ogni lotto è ricalcolato per intero, e la classifica segue l’obiettivo scelto: lo stesso del calcolatore.',
         )}
       </p>
       <div className="scelta">
@@ -345,21 +382,7 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
       </div>
       <Parametri b={b} />
       <div className="filtri">
-        <label>
-          <span className={`etichetta ${erroreBudget ? 'da-correggere' : ''}`}>
-            {t('Budget al giorno (milioni ISK)')} {erroreBudget && <em>{t('da correggere')}</em>}
-          </span>
-          <input
-            id="industria-budget"
-            inputMode="decimal"
-            value={budgetMilioni}
-            aria-invalid={erroreBudget || undefined}
-            onChange={(e) => {
-              setBudgetMilioni(e.target.value)
-              setErroreBudget(false)
-            }}
-          />
-        </label>
+        <CampoCassa id="industria-budget" c={cassaCampo} />
         <button className="primario" onClick={cerca} disabled={!b.tasse || avanzamento !== null}>
           {avanzamento ? t('Cerco…') : risultato ? t('Cerca di nuovo') : t('Trova cosa costruire')}
         </button>
@@ -397,11 +420,11 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
         <>
           <DoveCostruisci b={b} indici={risultato.indici} />
           {risultato.proposte.length === 0 ? (
-            <p className="tenue">{t('Niente di conveniente con questi valori. Prova un altro hub, ME più alto o un budget più grande.')}</p>
+            <p className="tenue">{t('Niente di conveniente con questi valori. Prova un altro hub, ME più alto, più giorni o più cassa.')}</p>
           ) : (
             <ol className="elenco">
               {risultato.proposte.map((p, i) => (
-                <SchedaProposta key={p.calcolo.ricetta.prodotto} p={p} posizione={i + 1} nomi={risultato.nomi} />
+                <SchedaProposta key={p.scelto.calcolo.ricetta.prodotto} p={p} posizione={i + 1} r={risultato} />
               ))}
             </ol>
           )}
@@ -421,7 +444,10 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
           <p className="tenue piccolo">
             {t(
               'Non è contato il prezzo del blueprint, che compri una volta sola. Le tasse sono calcolate dalle tue skill; le standing non sono ancora considerate. Controlla sempre il mercato nel gioco prima di comprare.',
-            )}
+            )}{' '}
+            {t('Le vendite sono quelle della regione dell’hub (storico di CCP), con una quota PROVVISORIA del {pct}: non sono vendite osservate nell’hub.', {
+              pct: percentuale(INDUSTRIA.quotaMercato),
+            })}
           </p>
         </>
       )}
@@ -443,9 +469,11 @@ function SkillMancanti({ c, nomi }: { c: Calcolo; nomi: Record<number, string> }
   )
 }
 
-function SchedaProposta({ p, posizione, nomi }: { p: Proposta; posizione: number; nomi: Record<number, string> }) {
-  const c = p.calcolo
+function SchedaProposta({ p, posizione, r }: { p: Proposta; posizione: number; r: RisultatoRicerca }) {
+  const s = p.scelto
+  const c = s.calcolo
   const id = c.ricetta.prodotto
+  const nomi = r.nomi
   return (
     <li className={`occasione ${posizione === 1 ? 'la-migliore' : ''}`}>
       <div className="posizione" aria-hidden="true">
@@ -457,35 +485,50 @@ function SchedaProposta({ p, posizione, nomi }: { p: Proposta; posizione: number
           {c.ricetta.tech === 2 && <span className="tipo">T2</span>} {nomi[id]}
         </strong>
         <div className="profitto">
-          {formattaIsk(p.profittoGiorno)} <span className="tenue piccolo">{t('al giorno con una linea di produzione')}</span>
+          {formattaIsk(s.utile)}{' '}
+          <span className="tenue piccolo">
+            {t('di utile con un lotto di {n} run ({pezzi})', { n: formattaNumero(s.run), pezzi: testoPezzi(c.pezzi) })}
+          </span>
         </div>
         <div className="ordine-riga dati">
-          <span>{tx('{n} run al giorno', { n: <b>{formattaNumero(p.runAlGiorno)}</b> })}</span>
-          <span>{tx('un run costa {isk}', { isk: <b>{milioni(c.costo)}</b> })}</span>
-          <span>{tx('e rende {isk}', { isk: <b>{milioni(c.profitto)}</b> })}</span>
+          <span>{tx('cassa {isk}', { isk: <b>{milioni(s.cassa)}</b> })}</span>
+          <span>{tx('ciclo {giorni}', { giorni: <b>{s.giorniCiclo === null ? t('non noto') : testoDurata(s.giorniCiclo)}</b> })}</span>
+          {s.perGiornoCiclo !== null && <span>{tx('{isk} per giorno del ciclo', { isk: <b>{milioni(s.perGiornoCiclo)}</b> })}</span>}
         </div>
         <div className="ordine-riga dati tenue">
-          <span>{t('Margine netto {pct}', { pct: percentuale(c.margine) })}</span>
-          <span>{t('Un run dura {tempo}', { tempo: durata(c.secondi) })}</span>
-          <span>{t('Pezzi per run: {n}', { n: formattaNumero(c.pezzi) })}</span>
-          <span>{t('Vendite nell’hub: {n} al giorno', { n: formattaNumero(Math.round(p.vendutiAlGiorno)) })}</span>
+          <span>{t('Margine netto {pct}', { pct: percentuale(s.margine) })}</span>
+          <span>{t('{isk} per ora di linea', { isk: milioni(s.perOraLinea) })}</span>
+          <span>{t('{isk} per ora tua', { isk: milioni(s.perOraAttiva) })}</span>
+          {s.rendimentoGiorno !== null && <span>{t('Rendimento {pct} al giorno', { pct: percentuale(s.rendimentoGiorno) })}</span>}
+          <span>{t('Produzione {giorni}', { giorni: testoDurata(s.giorniProduzione) })}</span>
+          <span>{t('Vendite nella regione: {n} al giorno', { n: formattaNumero(Math.round(p.vendutiAlGiorno)) })}</span>
           {c.mio && <span>{descriviMio(c.mio)}</span>}
           {c.invenzione && (
             <span>
               {t('Invenzione: riesce il {pct}, costa {isk} per run', {
                 pct: percentuale(c.invenzione.probabilita),
-                isk: milioni(c.invenzione.costo),
+                isk: milioni(c.invenzione.costo / Math.max(1, c.invenzione.runDaInventare)),
               })}
               {' · '}
               {c.invenzione.decryptor ? nomi[c.invenzione.decryptor.id] : t('senza decryptor')}
             </span>
           )}
         </div>
+        <p className="piccolo">
+          {t('In classifica per «{obiettivo}».', { obiettivo: OBIETTIVI[r.obiettivo].etichetta() })}{' '}
+          {p.lotto.vincolo && t('Il lotto è limitato da «{limite}».', { limite: LIMITI[p.lotto.vincolo]() })}
+        </p>
+        {s.stress.tutti < 0 && (
+          <p className="segnale attenzione" role="status">
+            <span aria-hidden="true">⚠️</span> <span className="visivamente-nascosto">{t('Attenzione:')} </span>
+            {t('Margine stretto: con il prodotto più basso e i materiali più cari del 10% andrebbe in perdita.')}
+          </p>
+        )}
         <SkillMancanti c={c} nomi={nomi} />
         <div className="azioni">
           <button
             className="primario"
-            onClick={() => cambiaImpostazioni({ schedaIndustria: 'calcolatore', prodottoCalcolatore: id })}
+            onClick={() => cambiaImpostazioni({ schedaIndustria: 'calcolatore', prodottoCalcolatore: id, runCalcolatore: s.run })}
           >
             {t('Apri nel calcolatore')}
           </button>
@@ -596,24 +639,8 @@ function Invenzione({ c, nomi }: { c: Calcolo; nomi: Record<number, string> }) {
  */
 function CostoOpportunita({ c, b, prezzi, nomi }: { c: Calcolo; b: Base; prezzi: RispostaFuzzwork; nomi: Record<number, string> }) {
   // Le scorte valgono solo dove costruisci: quelle in altri sistemi richiedono un trasporto
-  const [scorte, setScorte] = useState<{ qui: Map<number, number>; altrove: Map<number, number> } | null | undefined>(undefined)
-  const servono = useMemo(() => c.materiali.map((m) => m.id).join(','), [c.materiali])
-  useEffect(() => {
-    const p = scorteConLuogo(b.characterId)
-    if (!p) return setScorte(null)
-    let vivo = true
-    const ids = new Set(servono.split(',').map(Number))
-    p.then(async ({ scorte }) => {
-      const utili = scorte.filter((s) => ids.has(s.typeId))
-      const luoghi = [...new Set(utili.map((s) => s.luogo))]
-      const sistemi = await Promise.all(luoghi.map((l) => luogo(l).then((x) => x.sistema, () => null)))
-      const qui = new Set(luoghi.filter((_, i) => sistemi[i] === b.sistema))
-      if (vivo) setScorte(scortePerLuogo(utili, qui))
-    }).catch(() => vivo && setScorte(null))
-    return () => {
-      vivo = false
-    }
-  }, [b.characterId, b.sistema, servono])
+  const ids = useMemo(() => c.materiali.map((m) => m.id), [c.materiali])
+  const scorte = useScorteDove(b.characterId, b.sistema, ids)
   if (!b.tasse) return null
   if (scorte === undefined) return <p className="tenue piccolo">{t('Controllo quali materiali hai già…')}</p>
   if (scorte === null)
@@ -690,16 +717,19 @@ function CostoOpportunita({ c, b, prezzi, nomi }: { c: Calcolo; b: Base; prezzi:
   )
 }
 
-function Calcolatore({ b }: { b: Base }) {
+function Calcolatore({ b, saldo }: { b: Base; saldo: number | null }) {
   const { imp } = b
   const [dati, setDati] = useState<DatiIndustria | null>(null)
   const [testo, setTesto] = useState('')
-  const [runTesto, setRunTesto] = useState('1')
+  // Dalla classifica arriva anche il lotto consigliato
+  const [runTesto, setRunTesto] = useState(String(imp.runCalcolatore ?? 1))
+  const cassaCampo = useCassa(saldo)
+  const [contesto, setContesto] = useState<ContestoLotto | null>(null)
   const [calcolo, setCalcolo] = useState<Calcolo | null>(null)
   const [prezziCalcolo, setPrezziCalcolo] = useState<RispostaFuzzwork | null>(null)
   const [indici, setIndici] = useState<Indici | null>(null)
   const [errore, setErrore] = useState<string | null>(null)
-  const [daCorreggere, setDaCorreggere] = useState<'oggetto' | 'run' | null>(null)
+  const [daCorreggere, setDaCorreggere] = useState<'oggetto' | 'run' | 'budget' | null>(null)
   const [inCorso, setInCorso] = useState(false)
   const [messaggio, setMessaggio] = useState<string | null>(null)
   const [senzaBook, setSenzaBook] = useState(false) // i compratori veri non si sono letti: resta la stima
@@ -723,21 +753,29 @@ function Calcolatore({ b }: { b: Base }) {
     return m
   }, [dati])
 
-  const sbaglia = (campo: 'oggetto' | 'run', testoErrore: string) => {
+  const sbaglia = (campo: 'oggetto' | 'run' | 'budget', testoErrore: string) => {
     setErrore(testoErrore)
     setDaCorreggere(campo)
+    if (campo === 'budget') cassaCampo.setErrore(true)
     document.getElementById(`calcolatore-${campo}`)?.focus()
   }
 
-  const calcolaOra = async () => {
+  // Cassa: vuota = non indicata (il lotto non ne tiene conto, e lo dice); scritta male = da correggere
+  const cassa = leggiCassa(cassaCampo.testo)
+  const cassaValida = cassa === null || cassa > 0
+
+  const calcolaOra = async (runScelti?: number) => {
     if (!dati || !b.tasse) return
     const id = perNome.get(testo.trim().toLowerCase())
-    const run = Math.round(Number(runTesto.replace(',', '.')))
+    const run = runScelti ?? Math.round(Number(runTesto.replace(',', '.')))
     if (!id) return sbaglia('oggetto', t('Non trovo «{nome}» tra gli oggetti che si costruiscono. Scegli un nome dall’elenco.', { nome: testo }))
     if (!(run >= 1)) return sbaglia('run', t('Il numero di run deve essere almeno 1.'))
+    if (!cassaValida) return sbaglia('budget', t('Scrivi la cassa in milioni di ISK, maggiore di zero, oppure lascia vuoto.'))
+    if (runScelti !== undefined) setRunTesto(String(runScelti))
     setErrore(null)
     setDaCorreggere(null)
-    cambiaImpostazioni({ prodottoCalcolatore: id })
+    cassaCampo.setErrore(false)
+    cambiaImpostazioni({ prodottoCalcolatore: id, runCalcolatore: null })
     setInCorso(true)
     const numero = ++ultimo.current
     const personaggio = b.characterId
@@ -745,38 +783,35 @@ function Calcolatore({ b }: { b: Base }) {
     try {
       const r = dati.perProdotto.get(id)!
       const subito = imp.venditaIndustria === 'subito'
-      const [prezzi, adjusted, ind, book] = await Promise.all([
-        prezziPerRicette(b.hub, [r]),
+      const [prezzi, adjusted, ind, book, vendite] = await Promise.all([
+        // Anche i prezzi dei componenti, per confrontare comprarli con produrli
+        prezziPerRicette(b.hub, [r, ...ricetteCollegate(r, dati.perProdotto)]),
         prezziDiRiferimento(),
         indiciDiCosto(b.sistema),
         // Vendita subito: i compratori veri della regione; se CCP non risponde resta la stima aggregata
         subito ? compratoriDelProdotto(b.hub, r.prodotto).catch(() => null) : Promise.resolve(null),
+        // Con un ordine: quanto si vende nella regione, per sapere in quanti giorni torna la cassa
+        subito ? Promise.resolve(null) : venditeDelProdotto(b.hub, r.prodotto).catch(() => null),
       ])
       if (!attuale()) return
+      const par = {
+        me: imp.me,
+        te: imp.te,
+        decryptor: imp.decryptor,
+        alpha: b.alpha,
+        indici: ind,
+        modoVendita: imp.venditaIndustria,
+        tasse: b.tasse,
+        skill: b.skill,
+        miei: b.miei,
+        struttura: b.struttura,
+        book,
+      }
       setIndici(ind)
       setPrezziCalcolo(prezzi)
       setSenzaBook(subito && !book)
-      setCalcolo(
-        calcola(
-          r,
-          {
-            run,
-            me: imp.me,
-            te: imp.te,
-            decryptor: imp.decryptor,
-            alpha: b.alpha,
-            indici: ind,
-            modoVendita: imp.venditaIndustria,
-            tasse: b.tasse,
-            skill: b.skill,
-            miei: b.miei,
-            struttura: b.struttura,
-            book,
-          },
-          prezzi,
-          adjusted,
-        ),
-      )
+      setContesto({ ricetta: r, par, prezzi, adjusted, vendite, perProdotto: dati.perProdotto })
+      setCalcolo(calcola(r, { ...par, run, linee: b.linee }, prezzi, adjusted))
       registraUso('industria')
     } catch (e) {
       if (attuale()) setErrore((e as Error).message)
@@ -857,7 +892,8 @@ function Calcolatore({ b }: { b: Base }) {
       </div>
       <Parametri b={b} />
       <div className="filtri">
-        <button className="primario" onClick={calcolaOra} disabled={!dati || !b.tasse || inCorso}>
+        <CampoCassa id="calcolatore-budget" c={cassaCampo} />
+        <button className="primario" onClick={() => calcolaOra()} disabled={!dati || !b.tasse || inCorso}>
           {inCorso ? t('Calcolo…') : t('Calcola')}
         </button>
       </div>
@@ -908,6 +944,7 @@ function Calcolatore({ b }: { b: Base }) {
               </tbody>
             </table>
           </div>
+          <PreventivoLavoro c={c} />
           {prezziCalcolo && <CostoOpportunita c={c} b={b} prezzi={prezziCalcolo} nomi={dati.nomi} />}
           {c.invenzione && c.ricetta.invenzione && (
             <Invenzione c={c} nomi={dati.nomi} />
@@ -938,8 +975,16 @@ function Calcolatore({ b }: { b: Base }) {
           </div>
           <div className="ordine-riga dati tenue">
             <span>{t('Margine netto {pct}', { pct: percentuale(c.margine) })}</span>
-            <span>{t('Tempo {tempo}', { tempo: durata(c.secondi) })}</span>
-            <span>{t('{isk} all’ora', { isk: milioni(c.profittoOra) })}</span>
+            <span>
+              {c.lavori.length > 1 && b.linee > 1
+                ? t('Tempo {tempo} su {n} linee ({ore} ore-linea)', {
+                    tempo: durata(c.durata),
+                    n: formattaNumero(Math.min(b.linee, c.lavori.length)),
+                    ore: formattaNumero(Math.round(c.secondi / 3600)),
+                  })
+                : t('Tempo {tempo}', { tempo: durata(c.durata) })}
+            </span>
+            <span>{t('{isk} per ora di linea', { isk: milioni(c.profittoOra) })}</span>
             <span>
               {t('Vendi a {prezzo}', {
                 prezzo: c.prezzoVendita > 0 ? formattaIsk(c.prezzoVendita) : t('nessun prezzo'),
@@ -974,6 +1019,9 @@ function Calcolatore({ b }: { b: Base }) {
             <div className="messaggio" role="status">
               {messaggio}
             </div>
+          )}
+          {contesto && contesto.ricetta === c.ricetta && cassaValida && (
+            <LottoConsigliato b={b} x={contesto} nomi={dati.nomi} cassa={cassa} onUsa={(n) => calcolaOra(n)} />
           )}
           <p className="tenue piccolo">
             {tx('Materiali comprati subito ai prezzi di {hub}. Dati dei blueprint di CCP, versione {versione}.', {
