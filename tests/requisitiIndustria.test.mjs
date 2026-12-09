@@ -28,6 +28,8 @@ const lotto = await server.ssrLoadModule('/src/lib/lotto.ts')
 const piano = await server.ssrLoadModule('/src/lib/piano.ts')
 const struttura = await server.ssrLoadModule('/src/lib/strutturaIndustria.ts')
 const oggi = await server.ssrLoadModule('/src/lib/oggi.ts')
+const lotti = await server.ssrLoadModule('/src/lib/lotti.ts')
+const consuntivo = await server.ssrLoadModule('/src/lib/consuntivoIndustria.ts')
 const { MOTORE_INDUSTRIA } = await server.ssrLoadModule('/src/config.ts')
 
 const ORA = 3_600_000
@@ -196,4 +198,133 @@ test('Invenzione: i dati per verificarla si salvano con il piano e si controllan
   assert.deepEqual(piano.leggiPianoSalvato(testo).lotti[0].invenzione, { successiNecessari: 1, runPerCopia: 10, runDaInventare: 10 })
   const rotto = pianoT2({ successiNecessari: 'uno', runPerCopia: 10, runDaInventare: 10 })
   assert.equal(piano.leggiPianoSalvato(JSON.stringify(rotto)), null)
+})
+
+// ---------- requisito 3: consuntivo dei lotti industriali ----------
+
+const giorno = (n, h = 12) => new Date(Date.UTC(2026, 10, n, h)).toISOString()
+const compra = (id, n, typeId, quantity, unit_price) => ({ transaction_id: id, date: giorno(n), type_id: typeId, quantity, unit_price, is_buy: true })
+const vende = (id, n, typeId, quantity, unit_price) => ({ transaction_id: id, date: giorno(n), type_id: typeId, quantity, unit_price, is_buy: false })
+const tassa = (id, n, transazione, isk) => ({ id, date: giorno(n), ref_type: 'transaction_tax', amount: -isk, context_id: transazione, context_id_type: 'market_transaction_id' })
+const produzione = (extra = {}) => ({
+  lavoro: 900, tipo: 'produzione', inizio: giorno(2), fine: giorno(3), prodotto: 22, run: 10, pezzi: 10,
+  materiali: [{ id: 34, q: 60 }], costoLavoro: 100, costoScienza: 0, stima: [], ...extra,
+})
+
+test('Consuntivo: materiali all’avvio, prodotti alla consegna, vendite dei prodotti con il loro costo', () => {
+  const c = lotti.costruisciLotti([compra(1, 1, 34, 100, 5), vende(2, 4, 22, 4, 100)], [tassa(10, 4, 2, 10)], {}, undefined, [produzione()])
+  const p = c.lotti.find((l) => l.id === 'P900')
+  assert.equal(p.origine, 'prodotto')
+  assert.equal(p.costo, 400) // 60 × 5 + 100
+  assert.equal(p.industria.materiali, 300)
+  assert.deepEqual(p.industria.mancano, [])
+  assert.equal(p.vendite[0].costo, 160)
+  assert.equal(p.risultato, 230) // 400 − 160 − 10
+  assert.equal(c.utileIndustriale, 230)
+  assert.equal(c.capitaleProdotti, 240)
+  assert.equal(c.utileIndustrialeCompleto, true)
+  // Il materiale usato non è più capitale del trading, e non è una vendita
+  const m = c.lotti.find((l) => l.id === 'A1')
+  assert.equal(m.quantitaResidua, 40)
+  assert.equal(m.costoResiduo, 200)
+  assert.deepEqual(m.consumi, [{ lavoro: 900, data: giorno(2), quantita: 60, costo: 300 }])
+  assert.equal(m.vendite.length, 0)
+  assert.equal(c.utileRealizzato, 0)
+  assert.equal(c.capitaleImpegnato, 200)
+})
+
+test('Consuntivo: senza lavori la contabilità resta identica', () => {
+  const tx = [compra(1, 1, 34, 100, 5), vende(2, 4, 34, 30, 7), compra(3, 5, 34, 10, 6), vende(4, 6, 34, 50, 8)]
+  const reg = [tassa(10, 4, 2, 3)]
+  assert.deepEqual(lotti.costruisciLotti(tx, reg, {}, undefined, []), lotti.costruisciLotti(tx, reg))
+})
+
+test('Consuntivo: un costo non noto per intero resta non noto, con la parte nota e il perché', () => {
+  // Solo 50 pezzi di materiale comprati: 10 senza acquisto documentato
+  const c = lotti.costruisciLotti([compra(1, 1, 34, 50, 5), vende(2, 4, 22, 4, 100)], [tassa(10, 4, 2, 10)], {}, undefined, [produzione()])
+  const p = c.lotti.find((l) => l.id === 'P900')
+  assert.equal(p.costo, null)
+  assert.deepEqual(p.industria.mancano, ['materiali'])
+  assert.equal(p.industria.pezziSenzaCosto, 10)
+  assert.equal(p.industria.parziale, 350) // 250 di materiali + 100 di tassa
+  assert.equal(c.lavoriSenzaCosto, 1)
+  assert.equal(c.utileIndustriale, 0)
+  assert.equal(c.utileIndustrialeCompleto, false)
+  assert.equal(c.ricavoSenzaCosto.prodotto, 390) // incasso − tassa, senza costo
+  // Ricetta o ME non noti, tassa non letta
+  const d = lotti.costruisciLotti([compra(1, 1, 34, 100, 5)], [], {}, undefined, [produzione({ materiali: null, costoLavoro: null })])
+  assert.deepEqual(d.lotti.find((l) => l.id === 'P900').industria.mancano, ['ricetta', 'tassa-lavoro'])
+})
+
+test('Consuntivo: un lavoro non consegnato è capitale in produzione, e una vendita prima della consegna non usa i suoi prodotti', () => {
+  const c = lotti.costruisciLotti([compra(1, 1, 34, 100, 5)], [], {}, undefined, [produzione({ fine: null })])
+  assert.equal(c.capitaleInProduzione, 400)
+  assert.equal(c.lotti.some((l) => l.id === 'P900'), false)
+  // Vendita del giorno 2 (prima della consegna del giorno 3): non consuma il lotto prodotto
+  const d = lotti.costruisciLotti([compra(1, 1, 34, 100, 5), vende(2, 2, 22, 1, 100)], [], {}, undefined, [produzione({ inizio: giorno(1, 13) })])
+  assert.equal(d.lotti.find((l) => l.id === 'P900').quantitaResidua, 10)
+  assert.equal(d.lotti.find((l) => l.id === 'V2').origine, 'sconosciuto')
+})
+
+test('Consuntivo: l’invenzione va in un fondo e ogni run prodotto con quelle copie ne prende la sua parte', () => {
+  const inv = { lavoro: 800, tipo: 'invenzione', inizio: giorno(1, 14), fine: giorno(2), prodotto: 444, run: 3, pezzi: 0,
+    materiali: [{ id: 55, q: 6 }], costoLavoro: 50, costoScienza: 0, runOttenuti: 10, stima: [] }
+  const t2 = produzione({ lavoro: 901, prodotto: 33, run: 5, pezzi: 5, materiali: [{ id: 34, q: 10 }], costoScienza: null, daFondo: 444 })
+  const c = lotti.costruisciLotti([compra(1, 1, 34, 100, 5), compra(2, 1, 55, 6, 25)], [], {}, undefined, [inv, t2])
+  const p = c.lotti.find((l) => l.id === 'P901')
+  // Fondo: 6 × 25 + 50 = 200 ISK per 10 run; 5 run prendono 100
+  assert.equal(p.industria.scienza, 100)
+  assert.equal(p.costo, 50 + 100 + 100)
+  assert.equal(c.invenzioneDaAttribuire, 100)
+  // Con l'esito dell'invenzione non noto, il costo dell'invenzione non è noto
+  const d = lotti.costruisciLotti([compra(1, 1, 34, 100, 5), compra(2, 1, 55, 6, 25)], [], {}, undefined, [{ ...inv, runOttenuti: null }, t2])
+  assert.deepEqual(d.lotti.find((l) => l.id === 'P901').industria.mancano, ['scienza'])
+})
+
+test('Consuntivo: i lavori si salvano una volta, con l’ME letto mentre erano in corso', () => {
+  const esi = (extra = {}) => ({ job_id: 7, activity_id: 1, blueprint_type_id: 222, blueprint_id: 5001, product_type_id: 22, runs: 10,
+    cost: 100, start_date: giorno(2), end_date: giorno(3), status: 'active', facility_id: STRUTTURA, ...extra })
+  const primo = consuntivo.unisciLavori([], [esi(), esi({ job_id: 8, activity_id: 4 })], new Map([[5001, 10]]), giorno(2, 13))
+  assert.equal(primo.length, 1) // la ricerca ME non entra
+  assert.equal(primo[0].me, 10)
+  assert.equal(primo[0].meDopo, false)
+  // Consegnato: si aggiornano stato e consegna; l'ME resta quello di allora anche se il blueprint è cambiato
+  const dopo = consuntivo.unisciLavori(primo, [esi({ status: 'delivered', completed_date: giorno(3, 14), successful_runs: 10 })], new Map([[5001, 8]]), giorno(4))
+  assert.equal(dopo[0].stato, 'delivered')
+  assert.equal(dopo[0].consegna, giorno(3, 14))
+  assert.equal(dopo[0].me, 10)
+  assert.equal(dopo[0].visto, giorno(2, 13))
+  // Visto per la prima volta già consegnato: l'ME è segnato come letto dopo
+  const tardi = consuntivo.unisciLavori([], [esi({ status: 'delivered' })], new Map([[5001, 10]]), giorno(4))
+  assert.equal(tardi[0].meDopo, true)
+  assert.equal(consuntivo.lavoriValidi(dopo), true)
+  assert.equal(consuntivo.lavoriValidi([{ ...dopo[0], me: 'dieci' }]), false)
+})
+
+test('Consuntivo: dai lavori salvati ai lavori per la contabilità', () => {
+  const r1 = { blueprint: 222, prodotto: 22, quantita: 2, tempo: 60, materiali: [{ id: 34, q: 100 }], skill: [], tech: 1, invenzione: null }
+  const r2 = { blueprint: 444, prodotto: 33, quantita: 1, tempo: 60, materiali: [{ id: 34, q: 10 }], skill: [], tech: 2,
+    invenzione: { blueprintT1: 222, probabilita: 0.3, run: 10, tempo: 60, materiali: [{ id: 55, q: 2 }], skill: [], codifica: 0, materialiT1: [] } }
+  const base = { blueprintId: 1, riusciti: null, costo: 100, inizio: giorno(2), fine: giorno(3), consegna: giorno(3, 14), stato: 'delivered',
+    luogo: ALTRA_STAZIONE, me: 10, meDopo: false, visto: giorno(2) }
+  const lavori = [
+    { ...base, id: 1, attivita: 1, blueprintTipo: 222, prodotto: 22, run: 10 },
+    { ...base, id: 2, attivita: 8, blueprintTipo: 222, prodotto: 444, run: 3, riusciti: 1, luogo: STRUTTURA },
+    { ...base, id: 3, attivita: 1, blueprintTipo: 444, prodotto: 33, run: 5, stato: 'active' },
+    { ...base, id: 4, attivita: 1, blueprintTipo: 222, prodotto: 22, run: 1, stato: 'cancelled' },
+    { ...base, id: 5, attivita: 1, blueprintTipo: 222, prodotto: 22, run: 1, me: null },
+  ]
+  const p = consuntivo.produzioniContabili(lavori, [r1, r2])
+  assert.deepEqual(p.map((x) => x.lavoro), [1, 2, 3, 5])
+  assert.deepEqual(p[0].materiali, [{ id: 34, q: 900 }]) // 100 × 10 run con ME 10
+  assert.equal(p[0].pezzi, 20)
+  assert.equal(p[0].fine, giorno(3, 14))
+  assert.equal(p[0].costoScienza, 0)
+  assert.equal(p[1].tipo, 'invenzione')
+  assert.deepEqual(p[1].materiali, [{ id: 55, q: 6 }])
+  assert.equal(p[1].runOttenuti, 10)
+  assert.ok(p[1].stima.length >= 2) // struttura dei giocatori e decryptor
+  assert.equal(p[2].daFondo, 444)
+  assert.equal(p[2].fine, null) // non consegnato
+  assert.equal(p[3].materiali, null) // ME non noto
 })

@@ -2,6 +2,7 @@
 // (chiave ta.piano-industria, compresa nella copia di sicurezza), e i lavori letti da CCP per confrontarlo.
 // Leggere il piano non spende né avvia niente.
 import { caricaBlueprintUnoPerUno } from './blueprint'
+import { registraLavori, type LavoroEsiConsuntivo } from './consuntivoIndustria'
 import { esiGet } from './esi'
 import { haPermesso } from './eveAuth'
 import { PERMESSO_LAVORI } from './lavori'
@@ -74,7 +75,9 @@ export async function copieLibere(characterId: number): Promise<Map<number, numb
 /** I lavori del personaggio, anche quelli consegnati (per il confronto con il piano); null senza permesso. */
 export async function lavoriDelGioco(characterId: number): Promise<LavoroGioco[] | null> {
   if (!haPermesso(PERMESSO_LAVORI)) return null
-  const j = await esiGet<LavoroEsiCompleto[]>(`/characters/${characterId}/industry/jobs?include_completed=true`, true)
+  const j = await esiGet<(LavoroEsiCompleto & LavoroEsiConsuntivo)[]>(`/characters/${characterId}/industry/jobs?include_completed=true`, true)
+  // Gli stessi lavori vanno nel consuntivo industriale (con l'ME dei blueprint letto adesso)
+  void registraLavori(characterId, j).catch(() => {})
   return j.map((x) => ({
     id: x.job_id,
     attivita: x.activity_id,

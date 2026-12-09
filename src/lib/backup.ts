@@ -15,6 +15,7 @@ import { aggiungiIntervallo, coperturaValida } from './letturaStorico.ts'
 export const PERSONALI = [
   'ta.transazioni', 'ta.registro', 'ta.patrimonio', 'ta.traguardi', 'ta.usi', 'ta.previsioni', 'ta.modifiche', 'ta.visita',
   'ta.origini', 'ta.osservazioni', 'ta.riempimenti', 'ta.copertura',
+  'ta.lavori-industria', // lavori di industria salvati per il consuntivo (CCP li tiene solo ~90 giorni)
 ] as const
 
 export const FORMATO = 'trader-assistant-backup'
@@ -185,6 +186,11 @@ const CONTROLLI: Record<string, (v: unknown) => boolean> = {
   'ta.strategie': archivioValido, // regole come dati, controllate una per una: niente codice
   'ta.spazio-lavoro': (v) => archivioSpazioValido(v) !== null, // solo l'aspetto di Inizio, nessun dato economico
   'ta.piano-industria': pianiValidi,
+  'ta.lavori-industria': elenco(
+    (x) =>
+      intero(x.id) && intero(x.attivita) && intero(x.blueprintTipo) && intero(x.run) && testo(x.inizio) && testo(x.stato) &&
+      (x.me === null || intero(x.me)) && (x.costo === null || numero(x.costo)),
+  ),
 }
 
 /** Aggiorna un file di una versione vecchia al formato attuale (oggi c'è solo la versione 1). */
@@ -265,6 +271,7 @@ const ID: Record<string, { id: Id; ordina: (a: Record<string, unknown>, b: Recor
   'ta.previsioni': { id: (x) => `${x.quando}-${x.typeId}`, ordina: (a, b) => (b.quando as number) - (a.quando as number) },
   'ta.patrimonio': { id: (x) => String(x.t), ordina: (a, b) => (a.t as number) - (b.t as number) },
   'ta.riempimenti': { id: (x) => `${x.ordineId}:${x.quando}:${x.pezzi}`, ordina: (a, b) => (a.quando as number) - (b.quando as number) },
+  'ta.lavori-industria': { id: (x) => String(x.id), ordina: (a, b) => String(b.inizio).localeCompare(String(a.inizio)) },
 }
 
 function unisciChiave(

@@ -13,6 +13,7 @@ export const PERSONALI = [
   'ta.acquisti-aperti', 'ta.da-rivendere', 'ta.riempimenti', 'ta.riempimenti-visti', 'ta.popup-ordini', 'ta.vendite-aperte', 'ta.movimenti',
   'ta.da-fare-nascoste',
   'ta.eventi-ordini', // riempimenti già notificati: un evento produce un solo effetto
+  'ta.lavori-industria', // lavori di industria salvati per il consuntivo
 ]
 const PREFISSO = 'ta.pg.'
 

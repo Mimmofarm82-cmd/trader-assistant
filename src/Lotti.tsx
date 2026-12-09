@@ -5,7 +5,18 @@ import { formattaData, formattaIsk, formattaNumero, iconaOggetto } from './lib/e
 import { dataOra, nomiOggetti, scaricaCsv } from './lib/esporta'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { locale, t } from './lib/lingua'
-import { costruisciLotti, type Contabilita, type Lotto, type OrigineDichiarata, type OrigineLotto, type StatoTassa } from './lib/lotti'
+import {
+  costruisciLotti,
+  type Contabilita,
+  type Lotto,
+  type MancaCosto,
+  type OrigineDichiarata,
+  type OrigineLotto,
+  type ProduzioneContabile,
+  type StatoTassa,
+} from './lib/lotti'
+import { aggiornaLavoriRegistrati, leggiLavoriRegistrati, produzioniContabili } from './lib/consuntivoIndustria'
+import { caricaRicette } from './lib/industria'
 import { leggiFisico, nomeLuogo, prezziFuzzwork } from './lib/magazzino'
 import { riconciliaPosizioni, type Riconciliazione, type StatoPosizione } from './lib/posizioni'
 import { sequenzaManuale, type Tranche } from './lib/capitale'
@@ -72,7 +83,14 @@ export const nomeOrigine = (o: OrigineLotto) =>
 
 const PAGINA = 50
 
-type Filtro = 'aperti' | 'tutti' | 'senza-costo'
+type Filtro = 'aperti' | 'tutti' | 'senza-costo' | 'industria'
+
+const MANCA: Record<MancaCosto, () => string> = {
+  materiali: () => t('materiali senza acquisto documentato'),
+  ricetta: () => t('ricetta o ME del blueprint non noti'),
+  'tassa-lavoro': () => t('tassa del lavoro non letta'),
+  scienza: () => t('costo dell’invenzione non noto'),
+}
 
 export default function Lotti({ characterId, attiva }: { characterId: number; attiva: boolean }) {
   const imp = useImpostazioni()
@@ -81,6 +99,8 @@ export default function Lotti({ characterId, attiva }: { characterId: number; at
   const [nomi, setNomi] = useState<Map<number, string>>(new Map())
   const [offerte, setOfferte] = useState<Map<number, number> | null>(null)
   const [origini, setOrigini] = useState(leggiOrigini)
+  // Lavori di industria per il consuntivo: letti da CCP (se c'è il permesso) e salvati nel browser
+  const [produzioni, setProduzioni] = useState<ProduzioneContabile[]>([])
   const [errore, setErrore] = useState<string | null>(null)
   const [erroreOfferte, setErroreOfferte] = useState(false)
   const [caricamento, setCaricamento] = useState(false)
@@ -90,10 +110,16 @@ export default function Lotti({ characterId, attiva }: { characterId: number; at
   const carica = useCallback(async () => {
     setCaricamento(true)
     try {
-      const s = await aggiornaStorico(characterId)
+      const [s, lavori, ricette] = await Promise.all([
+        aggiornaStorico(characterId),
+        aggiornaLavoriRegistrati(characterId).catch(() => null),
+        caricaRicette().catch(() => null),
+      ])
+      const prod = ricette ? produzioniContabili(lavori ?? leggiLavoriRegistrati(), ricette.ricette) : []
       setStorico(s)
+      setProduzioni(prod)
       setErrore(null)
-      const ids = [...new Set(s.transazioni.map((x) => x.type_id))]
+      const ids = [...new Set([...s.transazioni.map((x) => x.type_id), ...prod.map((p) => p.prodotto)])]
       if (ids.length) setNomi(await nomiOggetti(ids))
     } catch (e) {
       setErrore((e as Error).message)
@@ -107,8 +133,8 @@ export default function Lotti({ characterId, attiva }: { characterId: number; at
   }, [attiva, carica])
 
   const conti: Contabilita | null = useMemo(
-    () => (storico ? costruisciLotti(storico.transazioni, storico.registro, origini, storico.copertura.registro) : null),
-    [storico, origini],
+    () => (storico ? costruisciLotti(storico.transazioni, storico.registro, origini, storico.copertura.registro, produzioni) : null),
+    [storico, origini, produzioni],
   )
 
   // Quanto offrono adesso i compratori nell'hub per la merce rimasta: una stima, non un incasso
@@ -152,8 +178,15 @@ export default function Lotti({ characterId, attiva }: { characterId: number; at
   const nome = (id: number) => nomi.get(id) ?? t('Oggetto {id}', { id })
 
   const visibili = (conti?.lotti ?? []).filter((l) =>
-    filtro === 'aperti' ? l.quantitaResidua > 0 : filtro === 'senza-costo' ? l.costo === null : true,
+    filtro === 'aperti'
+      ? l.quantitaResidua > 0
+      : filtro === 'senza-costo'
+        ? l.costo === null
+        : filtro === 'industria'
+          ? l.industria !== undefined
+          : true,
   )
+  const lottiIndustriali = (conti?.lotti ?? []).filter((l) => l.industria !== undefined).length
 
   const esporta = () => {
     if (!conti) return
@@ -277,6 +310,56 @@ export default function Lotti({ characterId, attiva }: { characterId: number; at
             )}
           </ul>
 
+          {produzioni.length > 0 && (
+            <div className="pannello blocco">
+              <h3>{t('Industria: consuntivo dei lotti prodotti')}</h3>
+              <div className="riepilogo">
+                <div className="riquadro">
+                  <div className={`etichetta ${conti.utileIndustrialeCompleto ? '' : 'da-correggere'}`}>
+                    {t('Utile industriale')} {!conti.utileIndustrialeCompleto && <em>{t('incompleto')}</em>}
+                  </div>
+                  <div className={`valore isk-piccolo ${segno(conti.utileIndustriale)}`}>{formattaIsk(conti.utileIndustriale)}</div>
+                </div>
+                <div className="riquadro">
+                  <div className="etichetta">{t('In produzione')}</div>
+                  <div className="valore isk-piccolo">{formattaIsk(conti.capitaleInProduzione)}</div>
+                </div>
+                <div className="riquadro">
+                  <div className="etichetta">{t('Prodotti non venduti, al costo')}</div>
+                  <div className="valore isk-piccolo">{formattaIsk(conti.capitaleProdotti)}</div>
+                </div>
+              </div>
+              <ul className="piccolo voci-conto">
+                <li>
+                  {t('Ogni lavoro di produzione consegnato è un lotto: i materiali escono dai tuoi lotti FIFO quando il lavoro parte, i prodotti entrano quando lo consegni. Il costo è materiali + tassa del lavoro + invenzione; le vendite dei prodotti consumano questi lotti come quelli comprati.')}
+                </li>
+                <li>
+                  {t('Utile industriale: incassi − costo − tasse delle vendite dei prodotti con costo noto. È separato dall’utile del trading.')}
+                </li>
+                <li>
+                  {t('In produzione: materiali, tasse e invenzione dei lavori non ancora consegnati (solo le parti con costo noto).')}
+                </li>
+                {conti.invenzioneDaAttribuire > 0 && (
+                  <li>
+                    {t('Invenzione non ancora attribuita: {isk}, per copie T2 non ancora usate o tentativi senza successi. Passa ai prodotti quando produci con quelle copie.', {
+                      isk: formattaIsk(conti.invenzioneDaAttribuire),
+                    })}
+                  </li>
+                )}
+                {conti.lavoriSenzaCosto > 0 && (
+                  <li>
+                    {t('{n} lotti prodotti hanno un costo non noto per intero: il loro risultato non entra nell’utile industriale e va tra i ricavi senza costo. Il perché è scritto in ogni lotto.', {
+                      n: formattaNumero(conti.lavoriSenzaCosto),
+                    })}
+                  </li>
+                )}
+                <li>
+                  {t('Stime: CCP non dice i bonus ai materiali di una struttura dei giocatori né il decryptor usato; le tasse dei lavori di copia non entrano. CCP tiene i lavori finiti circa 90 giorni: quelli che il programma ha visto restano salvati nel tuo browser.')}
+                </li>
+              </ul>
+            </div>
+          )}
+
           <p className="piccolo">
             {t('Quanto incasseresti vendendo subito la merce rimasta e come liberare gli ISK fermi:')}{' '}
             <button className="collegamento" onClick={() => cambiaImpostazioni({ gruppo: 'patrimonio', schedaPatrimonio: 'liquidazione' })}>
@@ -290,6 +373,7 @@ export default function Lotti({ characterId, attiva }: { characterId: number; at
                 [
                   ['aperti', t('Con pezzi rimasti')],
                   ['senza-costo', t('Senza acquisto')],
+                  ...(lottiIndustriali > 0 ? [['industria', t('Prodotti')]] : []),
                   ['tutti', t('Tutti')],
                 ] as [Filtro, string][]
               ).map(([id, testo]) => (
@@ -360,7 +444,7 @@ function SchedaLotto({
                 {nomeOrigine(l.origine)} · {formattaData(l.data)}
               </span>
               <span>
-                {l.costo === null
+                {l.costo === null && !l.industria
                   ? t('{n} pz venduti', { n: formattaNumero(l.quantitaIniziale) })
                   : t('{rimasti} di {iniziali} pz rimasti', {
                       rimasti: formattaNumero(l.quantitaResidua),
@@ -375,7 +459,39 @@ function SchedaLotto({
             </div>
           </summary>
 
-          {l.costo !== null ? (
+          {l.industria ? (
+            <div className="piccolo">
+              <p>
+                {t('Prodotto dal lavoro {id}: {pezzi} pz, partito il {inizio}, consegnato il {fine}.', {
+                  id: String(l.industria.lavoro),
+                  pezzi: formattaNumero(l.quantitaIniziale),
+                  inizio: formattaData(l.industria.inizio),
+                  fine: formattaData(l.data),
+                })}
+              </p>
+              <p>
+                {t('Costo: materiali {materiali} + tassa del lavoro {tassa} + invenzione {scienza} = {costo}.', {
+                  materiali:
+                    l.industria.materiali !== null
+                      ? formattaIsk(l.industria.materiali)
+                      : t('non noto (noto {isk})', { isk: formattaIsk(l.industria.materialiNoti) }),
+                  tassa: l.industria.tassaLavoro !== null ? formattaIsk(l.industria.tassaLavoro) : t('non nota'),
+                  scienza: l.industria.scienza !== null ? formattaIsk(l.industria.scienza) : t('non nota'),
+                  costo: l.costo !== null ? formattaIsk(l.costo) : t('non noto (parte nota {isk})', { isk: formattaIsk(l.industria.parziale) }),
+                })}
+              </p>
+              {l.industria.mancano.length > 0 && (
+                <p className="da-correggere">
+                  {t('Costo non noto per intero: {perche}. Le vendite di questo lotto vanno tra i ricavi senza costo.', {
+                    perche: l.industria.mancano.map((m) => MANCA[m]()).join(', '),
+                  })}
+                  {l.industria.pezziSenzaCosto > 0 &&
+                    ' ' + t('{n} pezzi di materiale senza acquisto documentato.', { n: formattaNumero(l.industria.pezziSenzaCosto) })}
+                </p>
+              )}
+              {l.industria.stima.length > 0 && <p className="tenue">{t('Stima: {perche}.', { perche: l.industria.stima.join('; ') })}</p>}
+            </div>
+          ) : l.costo !== null ? (
             <p className="piccolo">
               {t('Acquisto: {pezzi} pz a {prezzo} = {costo} (transazione {id}).', {
                 pezzi: formattaNumero(l.quantitaIniziale),
@@ -435,6 +551,16 @@ function SchedaLotto({
                 </tbody>
               </table>
             </div>
+          )}
+
+          {l.consumi && l.consumi.length > 0 && (
+            <p className="tenue piccolo">
+              {t('Usati come materiale nei lavori di produzione: {pezzi} pz ({lavori} lavori), costati {costo}. Non sono vendite: il loro costo passa ai prodotti.', {
+                pezzi: formattaNumero(l.consumi.reduce((s, c) => s + c.quantita, 0)),
+                lavori: formattaNumero(new Set(l.consumi.map((c) => c.lavoro)).size),
+                costo: l.consumi.some((c) => c.costo === null) ? t('non noto') : formattaIsk(l.consumi.reduce((s, c) => s + (c.costo ?? 0), 0)),
+              })}
+            </p>
           )}
 
           {l.costo !== null && l.risultato !== null && l.vendite.length > 0 && (
