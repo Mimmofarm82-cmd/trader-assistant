@@ -8,6 +8,7 @@ import SpazioDati from './SpazioDati'
 import { attivaNotifiche, percheNoNotifiche, suonaAcquisto, suonaAvviso, suonaVendita } from './lib/avvisi'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { t } from './lib/lingua'
+import { modalitaDa, posizioneDa, versoModalita } from './lib/navigazione'
 
 export default function Impostazioni() {
   const imp = useImpostazioni()
@@ -30,9 +31,29 @@ export default function Impostazioni() {
     cambiaImpostazioni({ promemoriaOrari: acceso })
   }
 
+  const modalita = modalitaDa(imp as unknown as Record<string, unknown>)
+  const qui = posizioneDa(imp as unknown as Record<string, unknown>)
+
   return (
     <section className="impostazioni">
       <h2>⚙️ {t('Impostazioni')}</h2>
+
+      <div className="pannello blocco" id="menu">
+        <h3>{t('Menù')}</h3>
+        <p className="tenue piccolo">
+          {t('Le pagine sono le stesse: cambia solo come sono raggruppate nel menù. Gli indirizzi salvati nei preferiti del browser continuano a funzionare.')}
+        </p>
+        <div role="radiogroup" aria-label={t('Come ordinare i menù')}>
+          <label className="interruttore">
+            <input type="radio" name="modalita" checked={modalita === 'trading'} onChange={() => cambiaImpostazioni(versoModalita('trading', qui))} />
+            {t('Trading: un menù per attività (Trading, I miei ordini, Patrimonio, Mining, Industria, Risultati)')}
+          </label>
+          <label className="interruttore">
+            <input type="radio" name="modalita" checked={modalita === 'industria'} onChange={() => cambiaImpostazioni(versoModalita('industria', qui))} />
+            {t('Industria: i menù nell’ordine del lavoro (Oggi, Pianifica, Scorte e logistica, Produzione, Vendite, Mining, Risultati)')}
+          </label>
+        </div>
+      </div>
 
       <div className="pannello blocco" id="avvisi">
         <h3>{t('Avvisi e notifiche')}</h3>

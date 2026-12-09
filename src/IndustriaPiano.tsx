@@ -4,10 +4,10 @@
 // nel gioco. Il piano che sceglie di seguire resta nel suo browser e si confronta con i lavori letti da CCP.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { caricaBlueprintUnoPerUno, riepilogoBlueprint, type BlueprintIndividuale } from './lib/blueprint'
-import { esiGet, formattaBreve, formattaNumero } from './lib/esi'
-import { haPermesso, leggiSessione } from './lib/eveAuth'
+import { formattaBreve, formattaNumero } from './lib/esi'
+import { leggiSessione } from './lib/eveAuth'
 import { caricaRicette } from './lib/industria'
-import { caricaLavori, PERMESSO_LAVORI, type Lavori } from './lib/lavori'
+import { caricaLavori, type Lavori } from './lib/lavori'
 import { locale, t } from './lib/lingua'
 import { luogo } from './lib/liquidazione'
 import { cercaDaCostruire } from './lib/lotto'
@@ -15,12 +15,10 @@ import { scorteConLuogo } from './lib/magazzino'
 import { scortePerLuogo } from './lib/opportunita'
 import {
   acquistiPiano,
-  leggiPianoSalvato,
   pianifica,
   riconcilia,
   salvabile,
   type FaseLavoro,
-  type LavoroGioco,
   type LottoRiconciliato,
   type MotivoEscluso,
   type Piano,
@@ -28,6 +26,7 @@ import {
   type RisorsePiano,
   type StatoLottoPiano,
 } from './lib/piano'
+import { lavoriDelGioco, leggiPiano, scriviPiano } from './lib/pianoSeguito'
 import { useRiempiUnaVolta } from './lib/riempiUnaVolta'
 import { OBIETTIVI, testoGiorni, testoPezzi } from './lib/testiLotto'
 import { registraUso } from './lib/traguardi'
@@ -40,58 +39,7 @@ const quando = (ms: number) =>
     : t('non noto')
 const percentuale = (x: number) => new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(x)
 
-// ---------- piano seguito: nel browser del giocatore, uno per personaggio ----------
-
-const CHIAVE = 'ta.piano-industria'
-
-function tuttiIPiani(): Record<string, unknown> {
-  try {
-    const v = JSON.parse(localStorage.getItem(CHIAVE) ?? '{}') as unknown
-    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
-  } catch {
-    return {}
-  }
-}
-
-function leggiPiano(characterId: number): PianoSalvato | null {
-  const v = tuttiIPiani()[String(characterId)]
-  const p = leggiPianoSalvato(v === undefined ? null : JSON.stringify(v))
-  return p && p.characterId === characterId ? p : null
-}
-
-function scriviPiano(characterId: number, p: PianoSalvato | null): void {
-  const tutti = tuttiIPiani()
-  if (p) tutti[String(characterId)] = p
-  else delete tutti[String(characterId)]
-  localStorage.setItem(CHIAVE, JSON.stringify(tutti))
-}
-
 // ---------- dati letti da CCP ----------
-
-interface LavoroEsiCompleto {
-  job_id: number
-  activity_id: number
-  blueprint_type_id: number
-  runs: number
-  start_date: string
-  end_date: string
-  status: string
-}
-
-/** I lavori del personaggio, anche quelli consegnati (per il confronto con il piano); null senza permesso. */
-async function lavoriDelGioco(characterId: number): Promise<LavoroGioco[] | null> {
-  if (!haPermesso(PERMESSO_LAVORI)) return null
-  const j = await esiGet<LavoroEsiCompleto[]>(`/characters/${characterId}/industry/jobs?include_completed=true`, true)
-  return j.map((x) => ({
-    id: x.job_id,
-    attivita: x.activity_id,
-    blueprintTipo: x.blueprint_type_id,
-    run: x.runs,
-    inizio: Date.parse(x.start_date),
-    fine: Date.parse(x.end_date),
-    stato: x.status,
-  }))
-}
 
 /** Le scorte nel sistema dove costruisci; null se il login non ha il permesso degli asset. */
 async function scorteNelSistema(characterId: number, sistema: number): Promise<Map<number, number> | null> {
@@ -622,7 +570,7 @@ export function PianoProduzione({ b, saldo, parametri }: { b: Base; saldo: numbe
 
   const segui = () => {
     if (!risultato) return
-    const s = salvabile(risultato.piano, b.characterId, b.sistema)
+    const s = salvabile(risultato.piano, b.characterId, b.sistema, risultato.nomi)
     scriviPiano(b.characterId, s)
     setSeguito(s)
   }

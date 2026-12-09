@@ -26,6 +26,7 @@ import type { PianoCrescita } from './crescita'
 import {
   migraMenu,
   type Gruppo,
+  type Modalita,
   type PaginaIndustria,
   type PaginaMining,
   type PaginaOrdini,
@@ -56,6 +57,7 @@ export interface Impostazioni {
   stiva: number // m³
   modoVendita: ModoVendita
   // Schede: il programma riapre dove eri rimasto
+  modalita: Modalita // come sono ordinati i menù: trading (un menù per attività) o industria (il flusso della produzione)
   gruppo: Gruppo
   schedaTrading: PaginaTrading
   schedaOrdini: PaginaOrdini
@@ -114,6 +116,7 @@ const PREDEFINITE: Impostazioni = {
   trasportoA: 2, // Dodixie
   stiva: TRASPORTO.stivaPredefinita,
   modoVendita: 'subito',
+  modalita: 'trading',
   gruppo: 'inizio', // chi arriva per la prima volta parte dalla pagina Inizio
   schedaTrading: 'stazione',
   schedaOrdini: 'ordini',

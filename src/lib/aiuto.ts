@@ -3,6 +3,11 @@ import { t } from './lingua'
 // Le spiegazioni del pulsante «?»: cosa mostra la scheda, come leggerla, cosa fare dopo.
 // La chiave è «menù/scheda» (per Inizio solo «inizio»).
 export const AIUTO: Record<string, () => string[]> = {
+  oggi: () => [
+    t('Cosa mostra: la cassa (saldo, fondo per la nave, quanto serve ancora al piano), cosa fare oggi per il piano che segui, i lavori pronti, cosa blocca la produzione e tutte le cose da fare.'),
+    t('Come leggerla: confronto il piano con i lavori letti da CCP. «Adesso» vuol dire che il calendario prevede il passo ora; «In ritardo» che doveva già essere finito: allora conviene preparare un piano nuovo.'),
+    t('Cosa fare: consegna i lavori pronti, avvia quelli previsti e metti in vendita quello che è consegnato. Il programma non tocca il gioco: ogni clic lo fai tu.'),
+  ],
   inizio: () => [
     t('In cima c’è «Cosa fare adesso»: tutto quello che aspetta un tuo clic nel gioco, già pronto con prezzo e quantità. Il numero rosso sul menù Inizio dice quante cose sono urgenti.'),
     t('Questa pagina ti mostra tutti i menù: premi un riquadro per aprirlo.'),
@@ -57,8 +62,8 @@ export const AIUTO: Record<string, () => string[]> = {
     t('Cosa fare: accettare, annullare o ritirare un contratto lo fai tu nel gioco; prima di accettarne uno, controlla sempre cosa contiene.'),
   ],
   'industria/classifica': () => [
-    t('Cosa mostra: gli oggetti che conviene costruire con le tue blueprint e le tue skill, ordinati per guadagno.'),
-    t('Come leggerla: il guadagno tiene conto di materiali, tasse e di quanto si vende davvero; per il T2 c’è anche il costo dell’invenzione.'),
+    t('Cosa mostra: gli oggetti che conviene costruire con le tue blueprint, le tue skill e la tua cassa, con il lotto (quanti run), la cassa che serve, l’utile e cosa limita il lotto; in ordine secondo l’obiettivo che scegli.'),
+    t('Come leggerla: l’utile tiene conto di materiali, tasse e di quanto si vende davvero; per il T2 c’è anche il costo dell’invenzione, tentativi falliti compresi. Un dato che manca lo segnalo, non lo conto come zero.'),
     t('Cosa fare: premi un oggetto per aprirlo nel calcolatore di produzione e vedere la lista dei materiali.'),
   ],
   'industria/piano': () => [
@@ -67,7 +72,7 @@ export const AIUTO: Record<string, () => string[]> = {
     t('Cosa fare: compra con la lista per Multibuy e avvia i lavori nel gioco come nel calendario. Se lo segui, qui vedi quali lavori hai già avviato.'),
   ],
   'industria/calcolatore': () => [
-    t('Cosa mostra: la lista dei materiali, il costo e il guadagno di una produzione, con le run che scegli tu.'),
+    t('Cosa mostra: i conti di un lotto con le run che scegli: materiali da comprare o da usare, alternative, tasse, cassa, tempi e utile; per il T2 anche copie, tentativi d’invenzione e rischio di restare senza.'),
     t('Come leggerla: «Da comprare» è la spesa che devi fare; il guadagno è già senza tasse e commissioni.'),
     t('Cosa fare: compra i materiali, avvia il lavoro nel gioco e seguilo in «Lavori in corso».'),
   ],

@@ -36,8 +36,8 @@ import { AIUTO } from './lib/aiuto'
 import Inizio from './Inizio'
 import OrariMigliori, { PromemoriaOrari } from './OrariMigliori'
 import { BarraInBasso, MenuLaterale, SottoMenu, useIndirizzo, type Contatori } from './Navigazione'
-import { MENU, nomePagina } from './lib/menu'
-import { percorso, posizioneDa, type Gruppo } from './lib/navigazione'
+import { nomePagina, titoloDi } from './lib/menu'
+import { modalitaDa, percorso, posizioneDa, type Gruppo } from './lib/navigazione'
 import { HUB } from './config'
 import { caricaSkill, type Skill } from './lib/skill'
 import { useImpostazioni } from './lib/impostazioni'
@@ -63,6 +63,7 @@ const PianoSkill = lazy(() => import('./PianoSkill'))
 const Impostazioni = lazy(() => import('./Impostazioni'))
 const Industria = lazy(() => import('./Industria'))
 const PianoDiCrescita = lazy(() => import('./PianoDiCrescita'))
+const Oggi = lazy(() => import('./Oggi'))
 
 function Pagina({ children }: { children: ReactNode }) {
   return <Suspense fallback={<p className="tenue" role="status">{t('Carico la pagina…')}</p>}>{children}</Suspense>
@@ -284,22 +285,25 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
   const { saldo, errore, aggiornato, variazione, aggiorna: aggiornaSaldo } = usePortafoglio(sessione.characterId)
   const imp = useImpostazioni()
   const { gruppo, pagina } = posizioneDa(imp as unknown as Record<string, unknown>)
+  const modalita = modalitaDa(imp as unknown as Record<string, unknown>)
+  const titolo = titoloDi(modalita, { gruppo, pagina })
   const urgenti = useCoseDaFare().filter((c) => c.priorita === 1).length
   const nuoviAcquisti = useAcquisti().nuovi // ordini di acquisto riempiti che non hai ancora visto
   const [aiutoAperto, setAiutoAperto] = useState(false)
   const chiaveAiuto = pagina ? `${gruppo}/${pagina}` : gruppo
   const [daFare, setDaFare] = useState(0)
   const [avvisoIndirizzo, chiudiAvvisoIndirizzo] = useIndirizzo()
-  const contatori: Contatori = { inizio: urgenti, ordini: daFare, 'ordini/ordini': daFare, 'ordini/rivendere': nuoviAcquisti }
+  const contatori: Contatori = { inizio: urgenti, oggi: urgenti, ordini: daFare, 'ordini/ordini': daFare, 'ordini/rivendere': nuoviAcquisti }
   const id = sessione.characterId
   // Industria: montata dalla prima visita in poi (stato derivato, niente effetto)
   const [industriaVista, setIndustriaVista] = useState(gruppo === 'industria')
   if (gruppo === 'industria' && !industriaVista) setIndustriaVista(true)
   const qui = (g: Gruppo, p?: string) => gruppo === g && (p === undefined || pagina === p)
   // Il titolo della finestra dice dove sei (utile anche con più schede del browser)
+  const nomeQui = nomePagina(modalita, { gruppo, pagina })
   useEffect(() => {
-    document.title = `${nomePagina(gruppo, pagina)} · Trader Assistant`
-  }, [gruppo, pagina])
+    document.title = `${nomeQui} · Trader Assistant`
+  }, [nomeQui])
   // Cambiando pagina si riparte dall'alto
   useEffect(() => {
     window.scrollTo({ top: 0 })
@@ -363,15 +367,16 @@ function Personaggio({ sessione }: { sessione: Sessione }) {
         {gruppo === 'inizio' && <Bentornato characterId={id} daFare={daFare} />}
 
         <div className="titolo-pagina">
-          <span aria-hidden="true">{MENU[gruppo].icona}</span> {MENU[gruppo].etichetta()}
+          <span aria-hidden="true">{titolo.icona}</span> {titolo.etichetta()}
         </div>
-        <Aiuto descrizione={MENU[gruppo].descrizione()} chiave={chiaveAiuto} aperto={aiutoAperto} cambia={setAiutoAperto} />
+        <Aiuto descrizione={titolo.descrizione()} chiave={chiaveAiuto} aperto={aiutoAperto} cambia={setAiutoAperto} />
         <SottoMenu contatori={contatori} />
         <NaturaPagina gruppo={gruppo} />
 
         {aiutoAperto && <AiutoPannello chiave={chiaveAiuto} />}
 
         {gruppo === 'inizio' && <Inizio daFare={daFare} characterId={id} saldo={saldo} aggiornato={aggiornato} />}
+        {gruppo === 'oggi' && <Pagina><Oggi characterId={id} saldo={saldo} /></Pagina>}
 
         {/* Trading. Alcune pagine restano montate: continuano i loro controlli anche da un'altra pagina */}
         <div hidden={!qui('trading', 'stazione')}>

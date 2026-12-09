@@ -1,9 +1,9 @@
 // Etichette, icone e descrizioni dei menù e delle loro pagine. L'ordine e gli indirizzi stanno in navigazione.ts.
 import { t } from './lingua'
-import { PAGINE, type Gruppo } from './navigazione'
+import { PAGINE, vociDi, voceDi, type Gruppo, type IdVoce, type Modalita, type Posizione, type Voce } from './navigazione'
 
 export interface VoceMenu {
-  id: Gruppo
+  id: IdVoce
   icona: string
   etichetta: () => string
   descrizione: () => string
@@ -15,12 +15,42 @@ export interface VocePagina {
   etichetta: () => string
 }
 
-export const MENU: Record<Gruppo, VoceMenu> = {
+export const MENU: Record<IdVoce, VoceMenu> = {
   inizio: {
     id: 'inizio',
     icona: '🏠',
     etichetta: () => t('Inizio'),
     descrizione: () => t('Cosa fare adesso, il tuo spazio di lavoro, le guide e il glossario.'),
+  },
+  oggi: {
+    id: 'oggi',
+    icona: '📅',
+    etichetta: () => t('Oggi'),
+    descrizione: () => t('Il piano che segui, le cose da fare nel gioco, i lavori pronti, cosa blocca la produzione e la cassa.'),
+  },
+  pianifica: {
+    id: 'pianifica',
+    icona: '🧭',
+    etichetta: () => t('Pianifica'),
+    descrizione: () => t('Cosa conviene costruire, i conti di un lotto con le alternative, il piano di più lotti e la mappa dei materiali.'),
+  },
+  scorte: {
+    id: 'scorte',
+    icona: '📦',
+    etichetta: () => t('Scorte e logistica'),
+    descrizione: () => t('Cosa hai nei magazzini e dove, quanti ISK puoi usare davvero e i contratti.'),
+  },
+  produzione: {
+    id: 'produzione',
+    icona: '🏭',
+    etichetta: () => t('Produzione'),
+    descrizione: () => t('I lavori di produzione, copia, ricerca e invenzione: quanto manca e quali sono pronti da consegnare.'),
+  },
+  vendite: {
+    id: 'vendite',
+    icona: '🛒',
+    etichetta: () => t('Vendite'),
+    descrizione: () => t('I tuoi ordini, la merce da rivendere, come liberare ISK vendendo le scorte e l’analisi del mercato.'),
   },
   trading: {
     id: 'trading',
@@ -76,6 +106,7 @@ const P = (id: string, icona: string, etichetta: () => string): VocePagina => ({
 
 export const PAGINE_MENU: Record<Gruppo, VocePagina[]> = {
   inizio: [],
+  oggi: [],
   trading: [
     P('stazione', '🏪', () => t('Occasioni in stazione')),
     P('mercato', '📊', () => t('Analisi del mercato')),
@@ -124,16 +155,28 @@ export const PAGINE_MENU: Record<Gruppo, VocePagina[]> = {
 for (const g of Object.keys(PAGINE) as Gruppo[])
   if (PAGINE_MENU[g].map((p) => p.id).join() !== PAGINE[g].join()) throw new Error(`Menù ${g}: pagine diverse da navigazione.ts`)
 
+/** Icona e nome di una pagina (null per i menù di una pagina sola). */
+export const voceDiPagina = (p: Posizione): VocePagina | null => PAGINE_MENU[p.gruppo].find((x) => x.id === p.pagina) ?? null
+
 /** «Dentro: A, B e C.» per il giro dei menù. */
-export function testoDentro(g: Gruppo): string {
-  const nomi = PAGINE_MENU[g].map((p) => p.etichetta())
-  if (nomi.length === 0) return ''
+export function testoDentro(v: Voce): string {
+  const nomi = v.pagine.flatMap((p) => voceDiPagina(p)?.etichetta() ?? [])
+  if (nomi.length < 2) return ''
   const elenco = nomi.length === 1 ? nomi[0] : `${nomi.slice(0, -1).join(', ')} ${t('e')} ${nomi[nomi.length - 1]}`
   return t('Dentro: {elenco}.', { elenco })
 }
 
-/** Nome di una pagina, per esempio «Trading → Radar del mercato». */
-export function nomePagina(g: Gruppo, pagina: string | null): string {
-  const p = PAGINE_MENU[g].find((x) => x.id === pagina)
-  return p ? `${MENU[g].etichetta()} → ${p.etichetta()}` : MENU[g].etichetta()
+/** La voce che fa da titolo alla pagina: quella del menù che la contiene, se no il suo menù. */
+export const titoloDi = (m: Modalita, p: Posizione): VoceMenu => MENU[voceDi(m, p)?.id ?? p.gruppo]
+
+/** Nome di una pagina, per esempio «Trading → Radar del mercato» (in modalità Industria «Vendite → Analisi del mercato»). */
+export function nomePagina(m: Modalita, p: Posizione): string {
+  const titolo = titoloDi(m, p)
+  const v = voceDi(m, p)
+  const pagina = voceDiPagina(p)
+  // Una voce di una pagina sola (Produzione → Lavori in corso) dice anche la pagina
+  return pagina && (!v || v.pagine.length > 1 || v.id !== p.gruppo) ? `${titolo.etichetta()} → ${pagina.etichetta()}` : titolo.etichetta()
 }
+
+/** Le voci del menù principale di una modalità, con etichetta e icona. */
+export const vociMenu = (m: Modalita): { voce: Voce; menu: VoceMenu }[] => vociDi(m).map((voce) => ({ voce, menu: MENU[voce.id] }))

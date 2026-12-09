@@ -360,9 +360,11 @@ export interface PianoSalvato {
     fineProduzione: number
     lavori: LavoroPiano[]
   }[]
+  nomi?: Record<string, string> // nomi dei prodotti e dei blueprint, per mostrarlo senza chiederli a CCP
 }
 
-export function salvabile(p: Piano, characterId: number, sistema: number): PianoSalvato {
+export function salvabile(p: Piano, characterId: number, sistema: number, nomi: Record<number, string> = {}): PianoSalvato {
+  const servono = new Set(p.lotti.flatMap((l) => [l.scenario.calcolo.ricetta.prodotto, ...l.lavori.map((x) => x.blueprint)]))
   return {
     versione: 1,
     characterId,
@@ -382,6 +384,7 @@ export function salvabile(p: Piano, characterId: number, sistema: number): Piano
       fineProduzione: l.fineProduzione,
       lavori: l.lavori,
     })),
+    nomi: Object.fromEntries([...servono].filter((id) => nomi[id] !== undefined).map((id) => [String(id), nomi[id]])),
   }
 }
 
@@ -400,7 +403,8 @@ export function leggiPianoSalvato(testo: string | null): PianoSalvato | null {
         Array.isArray(l.lavori) &&
         l.lavori.every((x) => numero(x.run) && numero(x.inizio) && numero(x.fine)),
     )
-    return buono ? p : null
+    const nomiBuoni = p.nomi === undefined || (typeof p.nomi === 'object' && p.nomi !== null && Object.values(p.nomi).every((n) => typeof n === 'string'))
+    return buono && nomiBuoni ? p : null
   } catch {
     return null
   }

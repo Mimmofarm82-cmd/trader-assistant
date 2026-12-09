@@ -3312,6 +3312,28 @@ button.pericolo {
   flex: 1;
 }
 
+/* Pagina Oggi: i passi del piano, uno per riga */
+.passi-oggi {
+  margin: 8px 0 12px;
+  padding-left: 1.4em;
+}
+
+.passi-oggi li {
+  margin: 6px 0;
+}
+
+/* Passa ai menù dell'altra modalità (trading o industria) */
+.cambia-modalita {
+  min-height: 44px;
+  margin-top: 12px;
+  text-align: left;
+}
+
+.menu-laterale .cambia-modalita,
+.finestra-altro .cambia-modalita {
+  width: 100%;
+}
+
 .sottomenu ul {
   display: flex;
   flex-wrap: wrap;

@@ -4,15 +4,23 @@
 import { useEffect, useRef, useState } from 'react'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { t } from './lib/lingua'
-import { MENU, PAGINE_MENU } from './lib/menu'
+import { MENU, voceDiPagina, vociMenu } from './lib/menu'
 import {
-  IN_BASSO,
+  aperturaVoce,
+  casaDi,
+  contaVoce,
+  inBassoDi,
   leggiPercorso,
+  modalitaDa,
+  pagineVicine,
   percorso,
   posizioneDa,
-  PRINCIPALI,
+  versoModalita,
   versoPosizione,
+  voceDi,
   type Gruppo,
+  type IdVoce,
+  type Modalita,
   type Posizione,
 } from './lib/navigazione'
 
@@ -25,6 +33,7 @@ const vai = (p: Posizione) => cambiaImpostazioni(versoPosizione(p))
 export function useIndirizzo(): [string | null, () => void] {
   const imp = useImpostazioni()
   const pos = posizioneDa(imp as unknown as Record<string, unknown>)
+  const casa = casaDi(modalitaDa(imp as unknown as Record<string, unknown>)) // Inizio, o Oggi con i menù dell'industria
   const qui = percorso(pos)
   const [avviso, setAvviso] = useState<string | null>(null)
   const pronto = useRef<string | null>(null) // l'ultimo indirizzo già sistemato
@@ -37,12 +46,13 @@ export function useIndirizzo(): [string | null, () => void] {
 
   const sconosciuto = (hash: string) => {
     setAvviso(
-      t('L’indirizzo «{indirizzo}» non corrisponde a nessuna pagina: forse il menù è cambiato. Ti ho portato a Inizio.', {
+      t('L’indirizzo «{indirizzo}» non corrisponde a nessuna pagina: forse il menù è cambiato. Ti ho portato a {pagina}.', {
         indirizzo: decodeURIComponent(hash),
+        pagina: MENU[casa.gruppo].etichetta(),
       }),
     )
-    window.history.replaceState(null, '', percorso({ gruppo: 'inizio', pagina: null }))
-    vai({ gruppo: 'inizio', pagina: null })
+    window.history.replaceState(null, '', percorso(casa))
+    vai(casa)
   }
 
   // All'apertura l'indirizzo scritto vince sul menù ricordato; poi ogni cambio di menù
@@ -65,7 +75,7 @@ export function useIndirizzo(): [string | null, () => void] {
     if (hash !== qui) {
       window.history.pushState(null, '', qui)
       setAvviso(null)
-    } else if (qui !== percorso({ gruppo: 'inizio', pagina: null })) setAvviso(null)
+    } else if (qui !== percorso(casa)) setAvviso(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [qui])
 
@@ -116,63 +126,100 @@ function Badge({ n, etichetta }: { n?: number; etichetta: string }) {
   )
 }
 
-const testoBadge = (g: string, n: number) =>
-  g === 'inizio'
+const testoBadge = (id: string, n: number) =>
+  id === 'inizio' || id === 'oggi'
     ? t('{n} cose da fare adesso', { n })
-    : g === 'ordini'
+    : id === 'ordini' || id === 'vendite'
       ? t('{n} da sistemare', { n })
       : t('{n} nuovi', { n })
 
-/** Indirizzo da aprire per un menù: la pagina che avevi aperto l'ultima volta. */
-function indirizzoMenu(g: Gruppo, imp: Record<string, unknown>) {
-  return percorso(posizioneDa({ ...imp, gruppo: g }))
+const chiave = (p: Posizione) => (p.pagina ? `${p.gruppo}/${p.pagina}` : p.gruppo)
+
+/** Dove sei, con la modalità dei menù e la voce che contiene la pagina. */
+function useDove() {
+  const imp = useImpostazioni() as unknown as Record<string, unknown>
+  const pos = posizioneDa(imp)
+  const modalita = modalitaDa(imp)
+  return { imp, pos, modalita, voce: voceDi(modalita, pos)?.id ?? null }
+}
+
+/** Il pulsante per passare ai menù dell'altra modalità (barra a sinistra, «Altro» e Impostazioni). */
+export function CambiaModalita({ dopo }: { dopo?: () => void }) {
+  const { pos, modalita } = useDove()
+  const altra: Modalita = modalita === 'industria' ? 'trading' : 'industria'
+  return (
+    <button
+      type="button"
+      className="cambia-modalita"
+      onClick={() => {
+        cambiaImpostazioni(versoModalita(altra, pos))
+        dopo?.()
+      }}
+    >
+      <span aria-hidden="true">{altra === 'industria' ? '🏭' : '💹'}</span>{' '}
+      {altra === 'industria' ? t('Passa ai menù dell’industria') : t('Passa ai menù del trading')}
+    </button>
+  )
 }
 
 /** Barra a sinistra (solo computer). */
 export function MenuLaterale({ contatori }: { contatori: Contatori }) {
-  const imp = useImpostazioni() as unknown as Record<string, unknown>
-  const { gruppo } = posizioneDa(imp)
+  const { imp, modalita, voce } = useDove()
   return (
     <nav className="menu-laterale" aria-label={t('Menù principale')}>
       <ul>
-        {PRINCIPALI.map((g) => (
-          <li key={g}>
-            <a href={indirizzoMenu(g, imp)} data-giro={g} aria-current={gruppo === g ? 'page' : undefined}>
-              <span className="icona-menu" aria-hidden="true">
-                {MENU[g].icona}
-              </span>
-              <span className="voce-testo">{MENU[g].etichetta()}</span>
-              <Badge n={contatori[g]} etichetta={testoBadge(g, contatori[g] ?? 0)} />
-            </a>
-          </li>
-        ))}
+        {vociMenu(modalita).map(({ voce: v, menu }) => {
+          const n = contaVoce(v, contatori)
+          return (
+            <li key={v.id}>
+              <a href={percorso(aperturaVoce(v, imp))} data-giro={v.id} aria-current={voce === v.id ? 'page' : undefined}>
+                <span className="icona-menu" aria-hidden="true">
+                  {menu.icona}
+                </span>
+                <span className="voce-testo">{menu.etichetta()}</span>
+                <Badge n={n} etichetta={testoBadge(v.id, n)} />
+              </a>
+            </li>
+          )
+        })}
       </ul>
+      <CambiaModalita />
     </nav>
   )
 }
 
-/** Barra in basso (solo telefono): i quattro menù più usati e «Altro». */
+/** Barra in basso (solo telefono): le quattro voci più usate e «Altro». */
 export function BarraInBasso({ contatori }: { contatori: Contatori }) {
-  const imp = useImpostazioni() as unknown as Record<string, unknown>
-  const { gruppo } = posizioneDa(imp)
+  const { imp, pos, modalita, voce } = useDove()
   const finestra = useRef<HTMLDialogElement>(null)
   const pulsante = useRef<HTMLButtonElement>(null)
-  const altri: Gruppo[] = [...PRINCIPALI.filter((g) => !IN_BASSO.includes(g)), 'personaggio', 'impostazioni']
-  const inAltro = altri.includes(gruppo)
+  const inBasso = inBassoDi(modalita)
+  const voci = vociMenu(modalita)
+  const sotto = voci.filter((x) => inBasso.includes(x.voce.id))
+  // In «Altro»: le altre voci, poi Personaggio e Impostazioni
+  const altri: { id: IdVoce; dove: Posizione; n: number }[] = [
+    ...voci.filter((x) => !inBasso.includes(x.voce.id)).map((x) => ({ id: x.voce.id, dove: aperturaVoce(x.voce, imp), n: contaVoce(x.voce, contatori) })),
+    ...(['personaggio', 'impostazioni'] as const).map((g) => ({ id: g, dove: posizioneDa({ ...imp, gruppo: g }), n: 0 })),
+  ]
+  const attuale = voce ?? pos.gruppo
+  const inAltro = altri.some((x) => x.id === attuale)
   const chiudi = () => finestra.current?.close()
 
   return (
     <>
       <nav className="barra-in-basso" aria-label={t('Menù principale')}>
-        {IN_BASSO.map((g) => (
-          <a key={g} href={indirizzoMenu(g, imp)} data-giro={g} aria-current={gruppo === g ? 'page' : undefined}>
-            <span className="icona-menu" aria-hidden="true">
-              {MENU[g].icona}
-            </span>
-            <span className="voce-testo">{MENU[g].etichetta()}</span>
-            <Badge n={contatori[g]} etichetta={testoBadge(g, contatori[g] ?? 0)} />
-          </a>
-        ))}
+        {sotto.map(({ voce: v, menu }) => {
+          const n = contaVoce(v, contatori)
+          return (
+            <a key={v.id} href={percorso(aperturaVoce(v, imp))} data-giro={v.id} aria-current={voce === v.id ? 'page' : undefined}>
+              <span className="icona-menu" aria-hidden="true">
+                {menu.icona}
+              </span>
+              <span className="voce-testo">{menu.etichetta()}</span>
+              <Badge n={n} etichetta={testoBadge(v.id, n)} />
+            </a>
+          )
+        })}
         <button
           ref={pulsante}
           type="button"
@@ -204,64 +251,70 @@ export function BarraInBasso({ contatori }: { contatori: Contatori }) {
           </button>
         </div>
         <ul>
-          {altri.map((g) => (
-            <li key={g}>
-              <a href={indirizzoMenu(g, imp)} data-giro={g} aria-current={gruppo === g ? 'page' : undefined} onClick={chiudi}>
+          {altri.map((x) => (
+            <li key={x.id}>
+              <a href={percorso(x.dove)} data-giro={x.id} aria-current={attuale === x.id ? 'page' : undefined} onClick={chiudi}>
                 <span className="icona-menu" aria-hidden="true">
-                  {MENU[g].icona}
+                  {MENU[x.id].icona}
                 </span>
                 <span>
-                  <strong>{MENU[g].etichetta()}</strong>
-                  <span className="piccolo tenue">{MENU[g].descrizione()}</span>
+                  <strong>
+                    {MENU[x.id].etichetta()} <Badge n={x.n} etichetta={testoBadge(x.id, x.n)} />
+                  </strong>
+                  <span className="piccolo tenue">{MENU[x.id].descrizione()}</span>
                 </span>
               </a>
             </li>
           ))}
         </ul>
+        <CambiaModalita dopo={chiudi} />
       </dialog>
     </>
   )
 }
 
-/** Le pagine del menù aperto: collegamenti sul computer, un elenco a tendina sul telefono. */
+/** Le pagine della voce aperta: collegamenti sul computer, un elenco a tendina sul telefono. */
 export function SottoMenu({ contatori }: { contatori: Contatori }) {
-  const imp = useImpostazioni() as unknown as Record<string, unknown>
-  const pos = posizioneDa(imp)
-  const voci = PAGINE_MENU[pos.gruppo]
-  if (voci.length === 0) return null
-  const etichetta = t('Pagine di {menu}', { menu: MENU[pos.gruppo].etichetta() })
+  const { pos, modalita, voce } = useDove()
+  const pagine = pagineVicine(modalita, pos)
+  if (pagine.length === 0) return null
+  const etichetta = t('Pagine di {menu}', { menu: MENU[voce ?? pos.gruppo].etichetta() })
+  const voci = pagine.flatMap((p) => {
+    const v = voceDiPagina(p)
+    return v ? [{ p, v, k: chiave(p), n: contatori[chiave(p) as keyof Contatori] }] : []
+  })
   return (
     <>
       <nav className="sottomenu" aria-label={etichetta}>
         <ul>
-          {voci.map((v) => {
-            const n = contatori[`${pos.gruppo}/${v.id}`]
-            return (
-              <li key={v.id}>
-                <a href={percorso({ gruppo: pos.gruppo, pagina: v.id })} aria-current={pos.pagina === v.id ? 'page' : undefined}>
-                  <span className="icona-menu" aria-hidden="true">
-                    {v.icona}
-                  </span>
-                  {v.etichetta()}
-                  <Badge n={n} etichetta={testoBadge(v.id, n ?? 0)} />
-                </a>
-              </li>
-            )
-          })}
+          {voci.map(({ p, v, k, n }) => (
+            <li key={k}>
+              <a href={percorso(p)} aria-current={k === chiave(pos) ? 'page' : undefined}>
+                <span className="icona-menu" aria-hidden="true">
+                  {v.icona}
+                </span>
+                {v.etichetta()}
+                <Badge n={n} etichetta={testoBadge(v.id, n ?? 0)} />
+              </a>
+            </li>
+          ))}
         </ul>
       </nav>
       <label className="sottomenu-tendina">
         <span className="etichetta">{etichetta}</span>
-        <select value={pos.pagina ?? ''} onChange={(e) => vai({ gruppo: pos.gruppo, pagina: e.target.value })}>
-          {voci.map((v) => {
-            const n = contatori[`${pos.gruppo}/${v.id}`]
-            return (
-              <option key={v.id} value={v.id}>
-                {v.icona} {v.etichetta()}
-                {n ? ` (${n})` : ''}
-              </option>
-            )
-          })}
+        <select
+          value={chiave(pos)}
+          onChange={(e) => {
+            const scelta = voci.find((x) => x.k === e.target.value)
+            if (scelta) vai(scelta.p)
+          }}
+        >
+          {voci.map(({ v, k, n }) => (
+            <option key={k} value={k}>
+              {v.icona} {v.etichetta()}
+              {n ? ` (${n})` : ''}
+            </option>
+          ))}
         </select>
       </label>
     </>

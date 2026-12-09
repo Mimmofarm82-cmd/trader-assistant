@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MENU, testoDentro } from './lib/menu'
-import { PRINCIPALI } from './lib/navigazione'
-import { cambiaImpostazioni, type Gruppo } from './lib/impostazioni'
+import { aperturaVoce, casaDi, modalitaDa, posizioneDa, versoPosizione, voceDelMenu, vociDi, type Posizione, type Voce } from './lib/navigazione'
+import { cambiaImpostazioni, leggiImpostazioni } from './lib/impostazioni'
 import { t } from './lib/lingua'
 
 const CHIAVE = 'ta.giro' // «fatto» quando il giro è finito o saltato
@@ -12,12 +12,22 @@ export const avviaGiro = () => window.dispatchEvent(new Event(EVENTO))
 
 interface Tappa {
   bersaglio?: string // valore di data-giro dell'elemento da indicare
-  gruppo?: Gruppo // menù da aprire mentre lo spiego
+  dove?: Posizione // pagina da aprire mentre lo spiego
   titolo: () => string
   testo: () => string[]
 }
 
 function tappe(): Tappa[] {
+  // Il giro segue i menù della modalità scelta (trading o industria)
+  const imp = leggiImpostazioni() as unknown as Record<string, unknown>
+  const m = modalitaDa(imp)
+  const casa = casaDi(m)
+  const voce = (v: Voce, dove: Posizione): Tappa => ({
+    bersaglio: v.id,
+    dove,
+    titolo: () => `${MENU[v.id].icona} ${MENU[v.id].etichetta()}`,
+    testo: () => [MENU[v.id].descrizione(), testoDentro(v)].filter(Boolean),
+  })
   return [
     {
       titolo: () => t('Benvenuto in Trader Assistant!'),
@@ -26,28 +36,34 @@ function tappe(): Tappa[] {
         t('Puoi saltare il giro quando vuoi e rifarlo dalla pagina Inizio.'),
       ],
     },
-    ...[...PRINCIPALI.filter((g) => g !== 'inizio'), 'personaggio' as const, 'impostazioni' as const].map(
-      (id): Tappa => ({
-        bersaglio: id,
-        gruppo: id,
-        titolo: () => `${MENU[id].icona} ${MENU[id].etichetta()}`,
-        testo: () => [MENU[id].descrizione(), testoDentro(id)].filter(Boolean),
-      }),
-    ),
+    ...vociDi(m)
+      .filter((v) => v.id !== casa.gruppo)
+      .map((v) => voce(v, aperturaVoce(v, imp))),
+    ...(['personaggio', 'impostazioni'] as const).map((g) => voce(voceDelMenu(g), posizioneDa({ ...imp, gruppo: g }))),
     {
       bersaglio: 'aiuto',
       titolo: () => t('Il pulsante «?»'),
       testo: () => [t('In ogni scheda questo pulsante spiega cosa vedi, come leggere i numeri e cosa fare dopo.')],
     },
-    {
-      bersaglio: 'inizio',
-      gruppo: 'inizio',
-      titolo: () => `🏠 ${t('Inizio')}`,
-      testo: () => [
-        t('In cima trovi «Cosa fare adesso»: il programma controlla tutto da solo e qui ti prepara prezzi e quantità. Sotto ci sono le guide passo passo e il glossario.'),
-        t('Buon trading! Comprare e vendere lo fai sempre tu nel gioco: io ti aiuto con i conti.'),
-      ],
-    },
+    m === 'industria'
+      ? {
+          bersaglio: 'oggi',
+          dove: casa,
+          titolo: () => `${MENU.oggi.icona} ${MENU.oggi.etichetta()}`,
+          testo: () => [
+            t('In «Oggi» trovi il piano che segui con le cose da fare nel gioco, i lavori pronti, cosa blocca la produzione e la cassa. Guide e glossario restano in Inizio.'),
+            t('Buona produzione! Comprare, avviare, consegnare e vendere lo fai sempre tu nel gioco: io ti aiuto con i conti.'),
+          ],
+        }
+      : {
+          bersaglio: 'inizio',
+          dove: casa,
+          titolo: () => `🏠 ${t('Inizio')}`,
+          testo: () => [
+            t('In cima trovi «Cosa fare adesso»: il programma controlla tutto da solo e qui ti prepara prezzi e quantità. Sotto ci sono le guide passo passo e il glossario.'),
+            t('Buon trading! Comprare e vendere lo fai sempre tu nel gioco: io ti aiuto con i conti.'),
+          ],
+        },
   ]
 }
 
@@ -75,7 +91,10 @@ export default function GiroGuidato() {
   })
   const [buco, setBuco] = useState<Riquadro | null>(null)
   const avanti = useRef<HTMLButtonElement>(null)
-  const elenco = useMemo(tappe, []) // i testi si leggono al momento: valgono anche se cambi lingua
+  const inCorso = passo !== null
+  // Le tappe si preparano a ogni partenza (seguono la modalità dei menù); i testi si leggono al momento
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const elenco = useMemo(tappe, [inCorso])
   const tappa = passo === null ? null : elenco[passo]
 
   const chiudi = useCallback(() => {
@@ -96,7 +115,7 @@ export default function GiroGuidato() {
   // Apre il menù della tappa e porta in vista l'elemento indicato
   useEffect(() => {
     if (!tappa) return
-    if (tappa.gruppo) cambiaImpostazioni({ gruppo: tappa.gruppo })
+    if (tappa.dove) cambiaImpostazioni(versoPosizione(tappa.dove))
     const id = requestAnimationFrame(() => {
       const el = trova(tappa.bersaglio)
       el?.scrollIntoView({ block: 'center', inline: 'center' })
