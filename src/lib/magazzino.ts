@@ -191,14 +191,14 @@ export async function leggiFisico(characterId: number): Promise<{ fisico: Fisico
   }
 }
 
-const scorteLette = new Map<number, Promise<{ scorte: Scorta[]; ora: number }>>()
+const scorteLette = new Map<number, Promise<{ scorte: Scorta[]; ora: number; radici: Map<number, number> }>>()
 
 /**
  * Le tue scorte con il luogo: pezzi per oggetto e per stazione o struttura (risalendo da contenitori
  * e navi), moduli montati esclusi. Una lettura per personaggio e per pagina aperta: CCP aggiorna gli
  * asset al massimo ogni ora. null senza il permesso.
  */
-export function scorteConLuogo(characterId: number): Promise<{ scorte: Scorta[]; ora: number }> | null {
+export function scorteConLuogo(characterId: number): Promise<{ scorte: Scorta[]; ora: number; radici: Map<number, number> }> | null {
   if (!haPermesso(PERMESSO_ASSET)) return null
   let p = scorteLette.get(characterId)
   if (!p) {
@@ -210,7 +210,9 @@ export function scorteConLuogo(characterId: number): Promise<{ scorte: Scorta[];
         return x.location_id
       }
       const m = new Map<string, Scorta>()
+      const radici = new Map<number, number>() // ogni oggetto (anche un blueprint) → la stazione o struttura dove sta
       for (const a of asset) {
+        radici.set(a.item_id, radice(a))
         if (MONTATO.test(a.location_flag)) continue
         const luogo = radice(a)
         const k = `${a.type_id}:${luogo}`
@@ -218,7 +220,7 @@ export function scorteConLuogo(characterId: number): Promise<{ scorte: Scorta[];
         s.pezzi += a.quantity
         m.set(k, s)
       }
-      return { scorte: [...m.values()], ora: Date.now() }
+      return { scorte: [...m.values()], ora: Date.now(), radici }
     })
     scorteLette.set(characterId, p)
     p.catch(() => scorteLette.delete(characterId))

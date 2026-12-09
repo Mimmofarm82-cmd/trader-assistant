@@ -32,7 +32,7 @@ import { caricaSkill, livello, type Skill } from './lib/skill'
 import { tasseDelPersonaggio, type Tasse } from './lib/tasse'
 import { registraUso } from './lib/traguardi'
 import { costoOpportunita } from './lib/opportunita'
-import { AvvisiCalcolo, BlueprintUnoPerUno, TassaStruttura, TestoInvenzione } from './IndustriaDati'
+import { AvvisiCalcolo, BlueprintUnoPerUno, SceltaStruttura, TassaStruttura, TestoInvenzione } from './IndustriaDati'
 import { contabilitaDi, costoResiduoMedio } from './lib/contabilita'
 import { transazioniSalvate } from './lib/profitti'
 import type { RispostaFuzzwork } from './lib/trasporto'
@@ -87,8 +87,14 @@ function useBase(characterId: number) {
   // Si costruisce nella base, se c'è; altrimenti nel sistema dell'hub.
   const sistema = imp.base?.sistemaId ?? hub.sistema
   const nomeSistema = imp.base?.nome ?? hub.nome
-  // Tassa della struttura scritta dal giocatore per quel sistema (dato dichiarato), se c'è
-  const struttura = imp.struttureIndustria[String(sistema)] ?? null
+  // La stazione o struttura esatta, se scelta (e se è ancora nel sistema della base)
+  const scelta = imp.strutturaIndustria && imp.strutturaIndustria.sistemaId === sistema ? imp.strutturaIndustria : null
+  const luogo = scelta?.luogoId ?? null
+  const nomeLuogo = scelta?.nome ?? null
+  // Tassa scritta dal giocatore (dato dichiarato): per la struttura scelta; senza struttura, quella vecchia per sistema.
+  // Con la struttura, il valore vecchio del sistema non vale da solo: lo propongo soltanto.
+  const struttura = imp.struttureIndustria[String(luogo ?? sistema)] ?? null
+  const strutturaDelSistema = luogo !== null ? (imp.struttureIndustria[String(sistema)] ?? null) : null
   // Alpha: qualche skill allenata più in alto di quanto il gioco lascia usare.
   const alpha = skill ? [...skill.values()].some((s) => s.allenato > s.attivo) : false
   // Lavori di produzione insieme: 1 più Mass Production e Advanced Mass Production; il giocatore può scriverne meno
@@ -96,7 +102,26 @@ function useBase(characterId: number) {
   const linee = imp.lineeIndustria ?? lineeDaSkill
   // Copia e invenzione insieme: 1 più Laboratory Operation e Advanced Laboratory Operation
   const laboratori = skill ? 1 + livello(skill, SKILL.laboratoryOperation) + livello(skill, SKILL.advancedLaboratoryOperation) : 1
-  return { characterId, imp, tasse, skill, errore, hub, sistema, nomeSistema, struttura, alpha, miei, erroreMiei, lineeDaSkill, linee, laboratori }
+  return {
+    characterId,
+    imp,
+    tasse,
+    skill,
+    errore,
+    hub,
+    sistema,
+    nomeSistema,
+    luogo,
+    nomeLuogo,
+    struttura,
+    strutturaDelSistema,
+    alpha,
+    miei,
+    erroreMiei,
+    lineeDaSkill,
+    linee,
+    laboratori,
+  }
 }
 
 export default function Industria({ characterId, saldo }: { characterId: number; saldo: number | null }) {
@@ -260,7 +285,18 @@ function DoveCostruisci({ b, indici }: { b: Base; indici: Indici | null }) {
         </span>
       )}
       </p>
-      <TassaStruttura sistema={b.sistema} nomeSistema={b.nomeSistema} dichiarata={b.struttura} />
+      <SceltaStruttura
+        characterId={b.characterId}
+        sistema={b.sistema}
+        nomeSistema={b.nomeSistema}
+        scelta={b.luogo !== null ? { luogoId: b.luogo, nome: b.nomeLuogo ?? String(b.luogo) } : null}
+      />
+      <TassaStruttura
+        chiave={b.luogo ?? b.sistema}
+        nome={b.nomeLuogo ?? b.nomeSistema}
+        dichiarata={b.struttura}
+        suggerita={b.strutturaDelSistema}
+      />
     </div>
   )
 }
@@ -384,6 +420,7 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
             orizzonteGiorni: imp.orizzonteIndustria,
           },
           (s) => attuale() && setAvanzamento(s),
+          b.luogo,
         )
       if (!attuale()) return
       setRisultato(r)
@@ -682,7 +719,7 @@ function Invenzione({ c, nomi }: { c: Calcolo; nomi: Record<number, string> }) {
 function CostoOpportunita({ c, b, prezzi, nomi }: { c: Calcolo; b: Base; prezzi: RispostaFuzzwork; nomi: Record<number, string> }) {
   // Le scorte valgono solo dove costruisci: quelle in altri sistemi richiedono un trasporto
   const ids = useMemo(() => c.materiali.map((m) => m.id), [c.materiali])
-  const scorte = useScorteDove(b.characterId, b.sistema, ids)
+  const scorte = useScorteDove(b.characterId, b.sistema, ids, b.luogo)
   if (!b.tasse) return null
   if (scorte === undefined) return <p className="tenue piccolo">{t('Controllo quali materiali hai già…')}</p>
   if (scorte === null)

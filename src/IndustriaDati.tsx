@@ -8,6 +8,7 @@ import { cambiaImpostazioni, leggiImpostazioni } from './lib/impostazioni'
 import type { Calcolo } from './lib/industria'
 import { locale, t } from './lib/lingua'
 import { nomeLuogo } from './lib/magazzino'
+import { luoghiDelSistema, type LuogoCandidato, type MotivoLuogo } from './lib/strutturaIndustria'
 import { INDUSTRIA } from './config'
 import type { AttivitaIndice } from './lib/qualitaDati'
 
@@ -139,14 +140,29 @@ export function TestoInvenzione({ c }: { c: Calcolo }) {
  * Tassa della struttura dove costruisci: senza un valore tuo uso quella della stazione NPC
  * (PROVVISORIA); se costruisci in una struttura, scrivi quella che vedi nella finestra Industria.
  */
-export function TassaStruttura({ sistema, nomeSistema, dichiarata }: { sistema: number; nomeSistema: string; dichiarata: { tassa: number; data: string } | null }) {
+/**
+ * La tassa della struttura dove costruisci, scritta dal giocatore. `chiave` è la stazione o struttura scelta
+ * (o, senza, il sistema: il modo vecchio). `suggerita`: il valore scritto prima per tutto il sistema, che con
+ * una struttura scelta non vale da solo ma si può riusare con un clic.
+ */
+export function TassaStruttura({
+  chiave,
+  nome: nomeSistema,
+  dichiarata,
+  suggerita = null,
+}: {
+  chiave: number
+  nome: string
+  dichiarata: { tassa: number; data: string } | null
+  suggerita?: { tassa: number; data: string } | null
+}) {
   const [testo, setTesto] = useState('')
   const [modifica, setModifica] = useState(false)
   const [errore, setErrore] = useState(false)
   const salva = (valore: { tassa: number; data: string } | null) => {
     const s = { ...leggiImpostazioni().struttureIndustria }
-    if (valore) s[String(sistema)] = valore
-    else delete s[String(sistema)]
+    if (valore) s[String(chiave)] = valore
+    else delete s[String(chiave)]
     cambiaImpostazioni({ struttureIndustria: s })
     setModifica(false)
     setTesto('')
@@ -173,8 +189,21 @@ export function TassaStruttura({ sistema, nomeSistema, dichiarata }: { sistema: 
             sistema: nomeSistema,
             pct: percentuale(INDUSTRIA.tassaStruttura),
           })}{' '}
+      {!dichiarata && suggerita && (
+        <>
+          {t('Prima avevi scritto {pct} per tutto il sistema, il {data}: vale anche per questa struttura?', {
+            pct: percentuale(suggerita.tassa),
+            data: formattaData(suggerita.data),
+          })}{' '}
+        </>
+      )}
       {!modifica ? (
         <span className="azioni">
+          {!dichiarata && suggerita && (
+            <button onClick={() => salva({ tassa: suggerita.tassa, data: new Date().toISOString().slice(0, 10) })}>
+              {t('Sì, usa {pct}', { pct: percentuale(suggerita.tassa) })}
+            </button>
+          )}
           <button onClick={() => setModifica(true)}>{dichiarata ? t('Cambia') : t('Scrivi la tassa')}</button>
           {dichiarata && <button onClick={() => salva(null)}>{t('Usa il valore NPC')}</button>}
         </span>
@@ -206,6 +235,104 @@ export function TassaStruttura({ sistema, nomeSistema, dichiarata }: { sistema: 
               {t('Scrivi un numero tra 0 e 50, per esempio 1,5.')}
             </p>
           )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const MOTIVO_LUOGO: Record<MotivoLuogo, () => string> = {
+  stazione: () => t('stazione NPC'),
+  asset: () => t('ci hai oggetti'),
+  lavori: () => t('ci hai lavori di industria'),
+}
+
+/**
+ * La stazione o struttura esatta dove costruisci, nel sistema della base. Senza, materiali e blueprint
+ * contano se sono nel sistema, e la disponibilità sul posto resta non verificata.
+ */
+export function SceltaStruttura({
+  characterId,
+  sistema,
+  nomeSistema,
+  scelta,
+}: {
+  characterId: number
+  sistema: number
+  nomeSistema: string
+  scelta: { luogoId: number; nome: string } | null
+}) {
+  const [aperto, setAperto] = useState(false)
+  const [elenco, setElenco] = useState<LuogoCandidato[] | null>(null)
+  const [errore, setErrore] = useState<string | null>(null)
+  const [valore, setValore] = useState('')
+  useEffect(() => {
+    if (!aperto) return
+    let vivo = true
+    setElenco(null)
+    setErrore(null)
+    luoghiDelSistema(characterId, sistema)
+      .then((x) => {
+        if (!vivo) return
+        setElenco(x)
+        setValore((v) => v || String(scelta?.luogoId ?? x[0]?.luogoId ?? ''))
+      })
+      .catch((e: Error) => vivo && setErrore(e.message))
+    return () => {
+      vivo = false
+    }
+  }, [aperto, characterId, sistema, scelta?.luogoId])
+  const salva = () => {
+    const x = elenco?.find((l) => String(l.luogoId) === valore)
+    if (!x) return
+    cambiaImpostazioni({ strutturaIndustria: { luogoId: x.luogoId, nome: x.nome, sistemaId: sistema } })
+    setAperto(false)
+  }
+  return (
+    <div className="piccolo">
+      {scelta
+        ? t('Struttura dove costruisci: {nome}. Materiali e blueprint contano «sul posto» solo lì; da un’altra stazione o struttura vanno portati.', {
+            nome: scelta.nome,
+          })
+        : t('Struttura dove costruisci: non scelta. Conto materiali e blueprint di tutto il sistema {sistema}, ma nel gioco devono essere nella stazione o struttura del lavoro: la disponibilità sul posto non è verificata.', {
+            sistema: nomeSistema,
+          })}{' '}
+      {!aperto ? (
+        <span className="azioni">
+          <button onClick={() => setAperto(true)}>{scelta ? t('Cambia struttura') : t('Scegli la struttura')}</button>
+          {scelta && <button onClick={() => cambiaImpostazioni({ strutturaIndustria: null })}>{t('Non sceglierla')}</button>}
+        </span>
+      ) : errore ? (
+        <div className="errore" role="alert">
+          {errore} <button onClick={() => setAperto(false)}>{t('Chiudi')}</button>
+        </div>
+      ) : elenco === null ? (
+        <p className="tenue" role="status">
+          {t('Cerco le stazioni del sistema e le strutture dove hai oggetti o lavori…')}
+        </p>
+      ) : elenco.length === 0 ? (
+        <p className="tenue">
+          {t('Non trovo stazioni né strutture tue in questo sistema.')} <button onClick={() => setAperto(false)}>{t('Chiudi')}</button>
+        </p>
+      ) : (
+        <div className="filtri">
+          <label>
+            <span className="etichetta">{t('Stazione o struttura')}</span>
+            <select value={valore} onChange={(e) => setValore(e.target.value)}>
+              {elenco.map((l) => (
+                <option key={l.luogoId} value={l.luogoId}>
+                  {l.nome} — {l.motivi.map((m) => MOTIVO_LUOGO[m]()).join(', ')}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="primario" onClick={salva}>
+            {t('Costruisci qui')}
+          </button>
+          <button onClick={() => setAperto(false)}>{t('Annulla')}</button>
+          <p className="tenue">
+            {t('Le strutture dei giocatori compaiono solo se ci hai oggetti o lavori: CCP non le elenca tutte.')}
+          </p>
         </div>
       )}
     </div>

@@ -9,12 +9,12 @@ import { leggiSessione } from './lib/eveAuth'
 import { caricaRicette } from './lib/industria'
 import { caricaLavori, type Lavori } from './lib/lavori'
 import { locale, t } from './lib/lingua'
-import { luogo } from './lib/liquidazione'
-import { cercaDaCostruire } from './lib/lotto'
-import { scorteConLuogo } from './lib/magazzino'
+import { cercaDaCostruire, viaggioDaHub } from './lib/lotto'
+import { nomeLuogo, scorteConLuogo } from './lib/magazzino'
 import { scortePerLuogo } from './lib/opportunita'
 import {
   acquistiPiano,
+  copieDai,
   pianifica,
   riconcilia,
   salvabile,
@@ -24,11 +24,13 @@ import {
   type Piano,
   type PianoSalvato,
   type RisorsePiano,
+  type Spostamento,
   type StatoLottoPiano,
 } from './lib/piano'
 import { lavoriDelGioco, leggiPiano, scriviPiano } from './lib/pianoSeguito'
 import { useRiempiUnaVolta } from './lib/riempiUnaVolta'
 import { OBIETTIVI, testoGiorni, testoPezzi } from './lib/testiLotto'
+import { eLuogoDiLavoro, posizione, radiceDi, sistemiDi, type Posizione } from './lib/strutturaIndustria'
 import { registraUso } from './lib/traguardi'
 import type { Base } from './Industria'
 
@@ -41,14 +43,20 @@ const percentuale = (x: number) => new Intl.NumberFormat(locale, { style: 'perce
 
 // ---------- dati letti da CCP ----------
 
-/** Le scorte nel sistema dove costruisci; null se il login non ha il permesso degli asset. */
-async function scorteNelSistema(characterId: number, sistema: number): Promise<Map<number, number> | null> {
+interface LetturaAsset {
+  qui: Map<number, number> // materiali sul posto: nella struttura scelta, o (senza) in tutto il sistema
+  radici: Map<number, number> // ogni oggetto → la stazione o struttura dove sta
+  sistemi: Map<number, number | null> // ogni stazione o struttura → il suo sistema
+}
+
+/** Scorte sul posto e dove sta ogni oggetto; null se il login non ha il permesso degli asset. */
+async function letturaAsset(characterId: number, sistema: number, scelta: number | null): Promise<LetturaAsset | null> {
   const p = scorteConLuogo(characterId)
   if (!p) return null
-  const { scorte } = await p
-  const luoghi = [...new Set(scorte.map((s) => s.luogo))]
-  const sistemi = await Promise.all(luoghi.map((l) => luogo(l).then((x) => x.sistema, () => null)))
-  return scortePerLuogo(scorte, new Set(luoghi.filter((_, i) => sistemi[i] === sistema))).qui
+  const { scorte, radici } = await p
+  const sistemi = await sistemiDi([...scorte.map((s) => s.luogo), ...radici.values()].filter(eLuogoDiLavoro))
+  const qui = scelta !== null ? new Set([scelta]) : new Set([...sistemi].filter(([, s]) => s === sistema).map(([l]) => l))
+  return { qui: scortePerLuogo(scorte, qui).qui, radici, sistemi }
 }
 
 /**
@@ -63,6 +71,7 @@ function risorseAdesso(
   blueprint: BlueprintIndividuale[],
   scorte: Map<number, number> | null,
   cassa: number,
+  dove: (x: BlueprintIndividuale) => Posizione,
 ): { ris: RisorsePiano; pronti: number } {
   const aperti = lavori?.lavori ?? []
   const posti = (quanti: number, linea: 'produzione' | 'ricerca', manuale: boolean) => {
@@ -76,12 +85,20 @@ function risorseAdesso(
     while (occupati.length < quanti) occupati.push(ora)
     return occupati
   }
+  // Un originale che non è dove costruisci è libero dopo lo spostamento; il piano dice di portarlo
   const originali = new Map<number, number[]>()
+  const luoghiOriginali = new Map<number, (number | null)[]>()
   for (const x of blueprint) {
     if (!x.originale) continue
     const v = originali.get(x.typeId) ?? []
-    for (let i = 0; i < x.quantita; i++) v.push(x.lavoro ? Math.max(ora, x.lavoro.fine) : ora)
+    const l = luoghiOriginali.get(x.typeId) ?? []
+    const d = dove(x)
+    for (let i = 0; i < x.quantita; i++) {
+      v.push((x.lavoro ? Math.max(ora, x.lavoro.fine) : ora) + d.ore * 3_600_000)
+      l.push(d.fuori)
+    }
     originali.set(x.typeId, v)
+    luoghiOriginali.set(x.typeId, l)
   }
   return {
     ris: {
@@ -93,6 +110,7 @@ function risorseAdesso(
       linee: posti(b.linee, 'produzione', b.imp.lineeIndustria !== null),
       laboratori: posti(b.laboratori, 'ricerca', false),
       originali,
+      luoghiOriginali,
     },
     pronti: aperti.filter((l) => !l.inPausa && l.fine <= ora).length,
   }
@@ -150,7 +168,24 @@ interface Risultato {
   pronti: number
   scorteNote: boolean
   lavoriNoti: boolean
-  trasporto: boolean
+  trasporto: boolean // i materiali comprati nell'hub vanno portati dove costruisci
+  dove: string // la struttura scelta, o il sistema
+  // Disponibilità sul posto: verificata solo con la struttura esatta, gli asset letti e ogni blueprint usato localizzato
+  sulPosto: { verificata: boolean; struttura: boolean; asset: boolean; blueprintIgnoti: number }
+  spostamenti: (Spostamento & { quanti: number })[] // blueprint da portare, uniti per tipo e luogo
+  luoghi: Record<number, string> // nomi dei luoghi da cui portarli
+}
+
+/** Gli spostamenti uniti per tipo di blueprint e luogo di partenza. */
+function unisciSpostamenti(v: Spostamento[]): (Spostamento & { quanti: number })[] {
+  const m = new Map<string, Spostamento & { quanti: number }>()
+  for (const x of v) {
+    const k = `${x.blueprint}:${x.da}`
+    const c = m.get(k)
+    if (c) c.quanti++
+    else m.set(k, { ...x, quanti: 1 })
+  }
+  return [...m.values()]
 }
 
 function PianoProposto({
@@ -189,6 +224,10 @@ function PianoProposto({
             <Riquadro etichetta={t('Utile stimato')} valore={milioni(p.utile)} />
             <Riquadro etichetta={t('Fine della produzione')} valore={p.fine === null ? t('non nota') : quando(p.fine)} />
             <Riquadro
+              etichetta={t('Materiali e blueprint sul posto')}
+              valore={r.sulPosto.verificata ? t('verificati') : t('non verificati')}
+            />
+            <Riquadro
               etichetta={t('Fine delle vendite (stima)')}
               valore={p.fineVendite === null ? t('non nota') : quando(p.fineVendite)}
             />
@@ -220,7 +259,19 @@ function PianoProposto({
                 </button>
               </li>
             )}
-            {r.trasporto && <li>{t('Porta materiali e blueprint a {sistema}, dove costruisci.', { sistema: nomeSistema })}</li>}
+            {r.trasporto && acquisti.length > 0 && (
+              <li>{t('Porta i materiali comprati nell’hub a {luogo}, dove costruisci.', { luogo: r.dove })}</li>
+            )}
+            {r.spostamenti.map((x) => (
+              <li key={`${x.blueprint}:${x.da}`}>
+                {t('Porta {blueprint} ({n}) da {da} a {luogo}: il piano conta il tempo del viaggio prima del suo primo lavoro.', {
+                  blueprint: nome(x.blueprint),
+                  n: formattaNumero(x.quanti),
+                  da: r.luoghi[x.da] ?? String(x.da),
+                  luogo: r.dove,
+                })}
+              </li>
+            ))}
             <li>{t('Avvia i lavori come nel calendario qui sotto: il primo {quando}.', { quando: quando(lavori[0]?.x.inizio ?? p.ora) })}</li>
             <li>
               {vendite
@@ -348,6 +399,19 @@ function PianoProposto({
         <Nota>{t('I lavori in corso non si sono letti (permesso mancante o CCP non risponde): conto libere tutte le linee e i laboratori.')}</Nota>
       )}
       {!r.scorteNote && <Nota>{t('Le scorte non si sono lette: il piano compra tutti i materiali.')}</Nota>}
+      {!r.sulPosto.verificata && (
+        <p className="segnale attenzione" role="status">
+          <span aria-hidden="true">⚠️</span> <span className="visivamente-nascosto">{t('Attenzione:')} </span>
+          {!r.sulPosto.struttura
+            ? t('Disponibilità sul posto non verificata: non hai scelto la stazione o struttura esatta dove costruisci, quindi conto materiali e blueprint di tutto il sistema {sistema}. Sceglila qui sopra, in «Costruisci a».', { sistema: nomeSistema })
+            : !r.sulPosto.asset
+              ? t('Disponibilità sul posto non verificata: non ho letto i tuoi oggetti (permesso degli asset), quindi non so dove stanno materiali e blueprint.')
+              : t('Disponibilità sul posto non verificata: non so dove stanno {n} blueprint che il piano usa (per esempio in una struttura che non posso leggere). Controlla nel gioco che siano a {luogo}.', {
+                  n: formattaNumero(r.sulPosto.blueprintIgnoti),
+                  luogo: r.dove,
+                })}
+        </p>
+      )}
       <Nota>
         {t('Per il T2 il piano conta le copie che servono come se l’invenzione andasse come previsto: la probabilità è scritta per ogni lotto. I valori dell’algoritmo sono PROVVISORI.')}
       </Nota>
@@ -509,11 +573,22 @@ export function PianoProduzione({ b, saldo, parametri }: { b: Base; saldo: numbe
         setErrore(t('Per il piano servono i tuoi blueprint: rifai il login con il permesso dei blueprint.'))
         return
       }
-      const [lavori, blueprint, scorte] = await Promise.all([
+      const [lavori, blueprint, asset] = await Promise.all([
         caricaLavori(personaggio).catch(() => null),
         bp,
-        scorteNelSistema(personaggio, b.sistema).catch(() => null),
+        letturaAsset(personaggio, b.sistema, b.luogo).catch(() => null),
       ])
+      if (!attuale()) return
+      // Dove sta ogni blueprint rispetto alla struttura dove costruisci
+      const radiciBp = blueprint.elenco.map((x) => radiceDi(x, asset?.radici ?? null))
+      const sistemiBp = asset ? asset.sistemi : await sistemiDi(radiciBp.filter((x): x is number => x !== null))
+      const posizioni = new Map(
+        blueprint.elenco.map((x, i) => {
+          const r = radiciBp[i]
+          return [x.itemId, posizione(r, r === null ? null : (sistemiBp.get(r) ?? null), b.sistema, b.luogo)] as const
+        }),
+      )
+      const dove = (x: BlueprintIndividuale) => posizioni.get(x.itemId) ?? { fuori: null, ore: 0, verificata: false }
       if (!attuale()) return
       // Le copie già in un lavoro non sono disponibili; gli originali sì, quando il lavoro finisce
       const miei = riepilogoBlueprint(blueprint.elenco.filter((x) => x.originale || !x.lavoro))
@@ -542,25 +617,41 @@ export function PianoProduzione({ b, saldo, parametri }: { b: Base; saldo: numbe
           orizzonteGiorni: imp.orizzonteIndustria,
         },
         (s) => attuale() && setAvanzamento(s),
+        b.luogo,
       )
       if (!attuale()) return
       setAvanzamento(t('Metto insieme il piano…'))
       await new Promise((ok) => setTimeout(ok, 0))
-      const { ris, pronti } = risorseAdesso(Date.now(), b, lavori, blueprint.elenco, scorte, cassa)
-      const piano = pianifica(
-        r.proposte.map((x) => ({ dati: x.dati, runDaSolo: x.scelto.run })),
-        ris,
-        imp.obiettivoIndustria,
-      )
+      const ora = Date.now()
+      const { ris, pronti } = risorseAdesso(ora, b, lavori, blueprint.elenco, asset?.qui ?? null, cassa, dove)
+      const candidati = r.proposte.map((x) => ({ dati: x.dati, runDaSolo: x.scelto.run }))
+      const perItem = new Map(blueprint.elenco.map((x) => [x.itemId, dove(x)]))
+      ris.copie = copieDai(candidati, ora, (id) => (id === null ? { fuori: null, ore: 0 } : (perItem.get(id) ?? { fuori: null, ore: 0 })))
+      const piano = pianifica(candidati, ris, imp.obiettivoIndustria)
+      // Disponibilità sul posto dei blueprint che il piano usa
+      const tipiUsati = new Set(piano.lotti.flatMap((l) => [l.scenario.calcolo.ricetta.blueprint, ...l.lavori.map((x) => x.blueprint)]))
+      const blueprintIgnoti = blueprint.elenco.filter((x) => tipiUsati.has(x.typeId) && !dove(x).verificata).length
+      const spostamenti = unisciSpostamenti(piano.spostamenti)
+      const daNominare = [...new Set(spostamenti.map((x) => x.da))]
+      const nomiLuoghi = await Promise.all(daNominare.map((id) => nomeLuogo(id)))
       if (!attuale()) return
       setRisultato({
         piano,
         prodotti: r.proposte.map((x) => x.dati.ricetta.prodotto),
         nomi: r.nomi,
         pronti,
-        scorteNote: scorte !== null,
+        scorteNote: asset !== null,
         lavoriNoti: lavori !== null,
-        trasporto: b.sistema !== b.hub.sistema,
+        trasporto: viaggioDaHub(b.hub, b.sistema, b.luogo).trasporto,
+        dove: b.nomeLuogo ?? b.nomeSistema,
+        sulPosto: {
+          verificata: b.luogo !== null && asset !== null && blueprintIgnoti === 0,
+          struttura: b.luogo !== null,
+          asset: asset !== null,
+          blueprintIgnoti,
+        },
+        spostamenti,
+        luoghi: Object.fromEntries(daNominare.map((id, i) => [id, nomiLuoghi[i]])),
       })
       registraUso('industria')
     } catch (e) {

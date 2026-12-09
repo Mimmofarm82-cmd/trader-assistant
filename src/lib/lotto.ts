@@ -45,8 +45,24 @@ export interface DatiLotto {
   vendutiAlGiorno: number | null // pezzi al giorno nella regione dell'hub (storico); null = non noto
   quotaMercato: number // parte delle vendite che puoi prenderti (PROVVISORIA)
   scorte?: Map<number, number> // materiali che hai dove costruisci
-  trasporto: boolean // costruisci fuori dal sistema dell'hub: materiali all'andata, prodotti al ritorno
+  trasporto: boolean // costruisci lontano dalla stazione dell'hub: materiali all'andata, prodotti al ritorno
+  oreViaggio?: number // ore per tratta quando c'è trasporto (senza: MOTORE_INDUSTRIA.oreTrasporto)
 }
+
+/**
+ * Il viaggio dei materiali comprati nell'hub fino a dove costruisci (e dei prodotti al ritorno): in un
+ * altro sistema le ore di trasporto, nella stessa stazione niente, in un'altra stazione o struttura dello
+ * stesso sistema il tempo di uno spostamento. Senza la struttura esatta conta solo il sistema.
+ */
+export function viaggioDaHub(hub: Hub, sistema: number, luogo: number | null | undefined): { trasporto: boolean; oreViaggio: number } {
+  if (sistema !== hub.sistema) return { trasporto: true, oreViaggio: MOTORE_INDUSTRIA.oreTrasporto }
+  if (luogo && luogo !== hub.stazione) return { trasporto: true, oreViaggio: MOTORE_INDUSTRIA.oreSpostamento }
+  return { trasporto: false, oreViaggio: 0 }
+}
+
+/** Ore per tratta di un lotto (0 se non c'è trasporto). */
+export const oreDiViaggio = (d: Pick<DatiLotto, 'trasporto' | 'oreViaggio'>) =>
+  d.trasporto ? (d.oreViaggio ?? MOTORE_INDUSTRIA.oreTrasporto) : 0
 
 export interface ScorteUsate {
   id: number
@@ -126,7 +142,7 @@ export function valutaLotto(d: DatiLotto, run: number): ScenarioLotto {
   const costoEconomico = c.costo - risparmio + valoreScorte
   const utile = c.ricavo - costoEconomico
 
-  const trasporto = d.trasporto ? (2 * M.oreTrasporto) / 24 : 0
+  const trasporto = (2 * oreDiViaggio(d)) / 24
   // T2: la produzione parte quando arrivano le copie inventate (copia del T1, poi invenzione)
   const giorniScienza = c.invenzione ? ((c.invenzione.durataCopia ?? 0) + c.invenzione.durataInvenzione) / GIORNO : 0
   const giorniProduzione = giorniScienza + c.durata / GIORNO + trasporto
@@ -554,7 +570,9 @@ export async function cercaDaCostruire(
   par: Omit<Parametri, 'run' | 'indici'>,
   scelta: { soloConSkill: boolean; livelloTech: LivelloTech; soloMiei: boolean; obiettivo: ObiettivoLotto; orizzonteGiorni: number },
   avanza: Avanzamento,
+  luogoProduzione: number | null = null, // la stazione o struttura esatta, se scelta
 ): Promise<RisultatoRicerca> {
+  const viaggio = viaggioDaHub(hub, sistemaProduzione, luogoProduzione)
   avanza('1/4 · ' + t('Carico le ricette dei blueprint…'))
   const d = await caricaRicette()
   const [adjusted, indici] = await Promise.all([prezziDiRiferimento(), indiciDiCosto(sistemaProduzione)])
@@ -603,7 +621,7 @@ export async function cercaDaCostruire(
           cassa,
           vendutiAlGiorno: v.alGiorno,
           quotaMercato: INDUSTRIA.quotaMercato,
-          trasporto: sistemaProduzione !== hub.sistema,
+          ...viaggio,
         }
         const lotto = cercaLotto(dati, scelta.obiettivo)
         const s = lotto.scelto

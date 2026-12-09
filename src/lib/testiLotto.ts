@@ -47,7 +47,11 @@ export const LIMITI: Record<TipoLimite, () => string> = {
 }
 
 /** Scorte dei materiali dove costruisci (e quelle in altri sistemi, che richiedono un trasporto). */
-export function useScorteDove(characterId: number, sistema: number, ids: number[]) {
+/**
+ * Le scorte dei materiali `ids` divise tra «qui» e «altrove». Con la struttura esatta (`luogo`) qui è solo
+ * quella stazione o struttura; senza, tutto il sistema (la disponibilità sul posto non è verificata).
+ */
+export function useScorteDove(characterId: number, sistema: number, ids: number[], luogoScelto: number | null = null) {
   const [scorte, setScorte] = useState<{ qui: Map<number, number>; altrove: Map<number, number> } | null | undefined>(undefined)
   const chiave = ids.join(',')
   useEffect(() => {
@@ -59,13 +63,13 @@ export function useScorteDove(characterId: number, sistema: number, ids: number[
       const utili = scorte.filter((s) => servono.has(s.typeId))
       const luoghi = [...new Set(utili.map((s) => s.luogo))]
       const sistemi = await Promise.all(luoghi.map((l) => luogo(l).then((x) => x.sistema, () => null)))
-      const qui = new Set(luoghi.filter((_, i) => sistemi[i] === sistema))
+      const qui = luogoScelto !== null ? new Set([luogoScelto]) : new Set(luoghi.filter((_, i) => sistemi[i] === sistema))
       if (vivo) setScorte(scortePerLuogo(utili, qui))
     }).catch(() => vivo && setScorte(null))
     return () => {
       vivo = false
     }
-  }, [characterId, sistema, chiave])
+  }, [characterId, sistema, chiave, luogoScelto])
   return scorte
 }
 

@@ -416,6 +416,7 @@ export const MOTORE_INDUSTRIA = {
   runMassimi: 100_000, // fin dove cerca il lotto più grande
   esplorazioneCompleta: 128, // fino a questi run il lotto prova tutte le quantità; oltre, una scelta dichiarata (quantitaDaProvare)
   oreTrasporto: 1, // per tratta, se costruisci fuori dal sistema dell'hub (andata materiali, ritorno prodotti)
+  oreSpostamento: 0.5, // per tratta, tra due stazioni o strutture dello stesso sistema (materiali o blueprint da portare)
   minutiAcquisto: 5, // comprare i materiali con Multibuy
   minutiPerLavoro: 2, // avviare e consegnare un lavoro
   minutiTrasporto: 15, // per tratta

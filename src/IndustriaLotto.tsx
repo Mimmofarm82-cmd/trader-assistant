@@ -15,6 +15,7 @@ import {
   type ObiettivoLotto,
   type RisultatoLotto,
   type ScenarioLotto,
+  viaggioDaHub,
 } from './lib/lotto'
 import { decimale, LIMITI, OBIETTIVI, testoDurata, testoGiorni, testoPezzi, useScorteDove } from './lib/testiLotto'
 import type { RispostaFuzzwork } from './lib/trasporto'
@@ -318,7 +319,7 @@ export function LottoConsigliato({
   onUsa: (run: number) => void
 }) {
   const ids = useMemo(() => x.ricetta.materiali.map((m) => m.id), [x.ricetta])
-  const scorte = useScorteDove(b.characterId, b.sistema, ids)
+  const scorte = useScorteDove(b.characterId, b.sistema, ids, b.luogo)
   const d = useMemo<DatiLotto>(
     () => ({
       ricetta: x.ricetta,
@@ -330,9 +331,9 @@ export function LottoConsigliato({
       vendutiAlGiorno: x.vendite?.alGiorno ?? null,
       quotaMercato: INDUSTRIA.quotaMercato,
       scorte: scorte?.qui,
-      trasporto: b.sistema !== b.hub.sistema,
+      ...viaggioDaHub(b.hub, b.sistema, b.luogo),
     }),
-    [x, b.linee, b.imp.orizzonteIndustria, cassa, scorte, b.sistema, b.hub.sistema],
+    [x, b.linee, b.imp.orizzonteIndustria, cassa, scorte, b.sistema, b.hub, b.luogo],
   )
   const r = useMemo(() => (scorte === undefined ? null : cercaLotto(d, b.imp.obiettivoIndustria)), [d, b.imp.obiettivoIndustria, scorte])
   if (!r) return <p className="tenue piccolo">{t('Controllo quali materiali hai già…')}</p>

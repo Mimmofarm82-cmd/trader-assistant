@@ -9,6 +9,7 @@ import { datacoreNecessari, type Calcolo } from './industria'
 import {
   accettabile,
   cercaLotto,
+  oreDiViaggio,
   piuGrande,
   valutaLotto,
   type DatiLotto,
@@ -28,16 +29,27 @@ export interface RisorsePiano {
   linee: number[] // produzione: per ogni linea, da quando è libera (Infinity = ferma, per esempio in pausa)
   laboratori: number[] // copia e invenzione: per ogni laboratorio, da quando è libero
   originali: Map<number, number[]> // tipo di blueprint → per ogni originale, da quando è libero (un lavoro alla volta)
+  // Dove sono gli originali, nello stesso ordine: null = già dove costruisci, altrimenti il luogo da cui
+  // portarli (il loro «libero da» comprende già il tempo dello spostamento). Senza: tutti sul posto.
+  luoghiOriginali?: Map<number, (number | null)[]>
   // Le copie (BPC) una per una: run che restano e da quando sono libere. Senza, si leggono dai blueprint
   // dei candidati. Un run usato da un lotto non torna; la copia resta occupata finché il suo lavoro finisce.
   copie?: Map<number, CopiaPiano[]>
+}
+
+/** Un blueprint da portare dove costruisci prima del suo primo lavoro nel piano. */
+export interface Spostamento {
+  blueprint: number // tipo
+  itemId: number | null // la copia, se nota; null per un originale
+  da: number // stazione o struttura dove si trova adesso
 }
 
 /** Una copia di blueprint che il piano può usare: per copie T1 (invenzione) e copie T1 o T2 (produzione). */
 export interface CopiaPiano {
   itemId: number | null // l'oggetto nel gioco, se letto da CCP
   run: number // run che restano
-  libera: number // ms: da quando la si può usare
+  libera: number // ms: da quando la si può usare (spostamento compreso, se è altrove)
+  fuori?: number | null // il luogo dove si trova, se non è dove costruisci
 }
 
 export interface CandidatoPiano {
@@ -65,6 +77,7 @@ export interface LottoPiano {
   inizio: number // il primo lavoro
   fineProduzione: number // l'ultimo lavoro finito, trasporto di ritorno incluso
   fineVendite: number | null // stima, se le vendite sono note
+  spostamenti: Spostamento[] // blueprint da portare dove costruisci per questo lotto
 }
 
 export type MotivoEscluso = 'blueprint' | 'copie' | 'cassa' | 'linee' | 'non-rende'
@@ -90,6 +103,7 @@ export interface Piano {
   fineVendite: number | null // fine stimata dell'ultima vendita (null se non nota)
   valore: number // secondo l'obiettivo, più alto = meglio
   prove: number // ordini dei lotti provati: il piano è il migliore tra questi, non per forza il migliore possibile
+  spostamenti: Spostamento[] // tutti i blueprint da portare dove costruisci
 }
 
 interface Stato {
@@ -98,19 +112,34 @@ interface Stato {
   linee: number[]
   laboratori: number[]
   originali: Map<number, number[]>
+  luoghiOriginali: Map<number, (number | null)[]>
   copie: Map<number, CopiaPiano[]>
 }
 
 const copiaCopie = (m: Map<number, CopiaPiano[]>) => new Map([...m].map(([k, v]) => [k, v.map((c) => ({ ...c }))]))
 
-/** Le copie di partenza, dai blueprint dei candidati (vengono dallo stesso personaggio: basta il primo). */
-export function copieDai(candidati: CandidatoPiano[], ora: number): Map<number, CopiaPiano[]> {
+/**
+ * Le copie di partenza, dai blueprint dei candidati (vengono dallo stesso personaggio: basta il primo).
+ * `dove`: per ogni copia, se va portata dove costruisci (da dove e in quante ore); senza, sono tutte sul posto.
+ */
+export function copieDai(
+  candidati: CandidatoPiano[],
+  ora: number,
+  dove?: (itemId: number | null) => { fuori: number | null; ore: number },
+): Map<number, CopiaPiano[]> {
   const m = new Map<number, CopiaPiano[]>()
   for (const c of candidati)
     for (const [tipo, x] of c.dati.par.miei ?? []) {
       if (x.originale || m.has(tipo)) continue
       const run = x.runCopie?.length ? x.runCopie : [x.run]
-      m.set(tipo, run.map((r, i) => ({ itemId: x.idCopie?.[i] ?? null, run: Math.max(0, r), libera: ora })))
+      m.set(
+        tipo,
+        run.map((r, i) => {
+          const itemId = x.idCopie?.[i] || null
+          const d = dove?.(itemId) ?? { fuori: null, ore: 0 }
+          return { itemId, run: Math.max(0, r), libera: ora + d.ore * ORA, ...(d.fuori !== null ? { fuori: d.fuori } : {}) }
+        }),
+      )
     }
   return m
 }
@@ -157,7 +186,9 @@ interface Programma {
   linee: number[]
   laboratori: number[]
   originali: Map<number, number[]>
+  luoghiOriginali: Map<number, (number | null)[]>
   copie: Map<number, CopiaPiano[]> // con i run presi da questo lotto e le copie occupate fino ai suoi lavori
+  spostamenti: Spostamento[]
 }
 
 /**
@@ -165,20 +196,37 @@ interface Programma {
  * sui laboratori (prima le copie, poi i tentativi), poi la produzione sulle linee. Ogni originale fa
  * un lavoro alla volta; la produzione T2 parte quando arrivano le copie inventate. Le copie che hai
  * si prenotano una per una: un run preso non torna, e una copia in un lavoro aspetta che finisca.
- * null se manca l'originale da copiare.
+ * Un blueprint che non è dove costruisci si porta prima del suo primo lavoro (lo dice `spostamenti`).
+ * `oreViaggio`: ore per tratta dei materiali dall'hub (0 = niente trasporto). null se manca l'originale da copiare.
  */
-export function programma(c: Calcolo, s: Stato, ora: number, trasporto: boolean): Programma | null {
+export function programma(c: Calcolo, s: Stato, ora: number, oreViaggio: number): Programma | null {
   const linee = [...s.linee]
   const laboratori = [...s.laboratori]
   const originali = new Map(s.originali)
+  const dove = new Map([...s.luoghiOriginali].map(([k, v]) => [k, [...v]]))
   const copie = copiaCopie(s.copie)
+  const spostamenti: Spostamento[] = []
   const presi = (tipo: number) => {
     const v = [...(originali.get(tipo) ?? [])]
     originali.set(tipo, v)
     return v
   }
+  const usaOriginale = (tipo: number, o: number) => {
+    const v = dove.get(tipo)
+    const da = v?.[o]
+    if (v && da !== null && da !== undefined) {
+      spostamenti.push({ blueprint: tipo, itemId: null, da })
+      v[o] = null // da qui in poi è dove costruisci
+    }
+  }
+  const usaCopia = (tipo: number, x: CopiaPiano) => {
+    if (x.fuori !== null && x.fuori !== undefined) {
+      spostamenti.push({ blueprint: tipo, itemId: x.itemId, da: x.fuori })
+      x.fuori = null
+    }
+  }
   // I materiali comprati nell'hub arrivano dove costruisci dopo il trasporto
-  const pronto = ora + (trasporto ? MOTORE_INDUSTRIA.oreTrasporto * ORA : 0)
+  const pronto = ora + oreViaggio * ORA
   const lavori: LavoroPiano[] = []
   let dopoScienza = pronto
   const inv = c.invenzione
@@ -195,6 +243,7 @@ export function programma(c: Calcolo, s: Stato, ora: number, trasporto: boolean)
         const fine = inizio + run * inv.tempoCopiaRun * 1000
         laboratori[l] = fine
         orig[o] = fine
+        usaOriginale(t1, o)
         lavori.push({ fase: 'copia', blueprint: t1, run, posto: l, inizio, fine })
         copieArrivate = Math.max(copieArrivate, fine)
       }
@@ -204,6 +253,7 @@ export function programma(c: Calcolo, s: Stato, ora: number, trasporto: boolean)
     for (const u of usateT1) {
       copieArrivate = Math.max(copieArrivate, u.copia.libera)
       u.copia.run -= u.presi
+      usaCopia(t1, u.copia)
     }
     const idT1 = usateT1.map((u) => u.copia.itemId).filter((x): x is number => x !== null)
     let fineInvenzione = copieArrivate
@@ -234,10 +284,14 @@ export function programma(c: Calcolo, s: Stato, ora: number, trasporto: boolean)
     const inizio = Math.max(dopoScienza, linee[l], orig ? orig[o] : -Infinity, u ? u.copia.libera : -Infinity)
     const fine = inizio + x.secondi * 1000
     linee[l] = fine
-    if (orig) orig[o] = fine
+    if (orig) {
+      orig[o] = fine
+      usaOriginale(bp, o)
+    }
     if (u) {
       u.copia.run -= u.presi
       u.copia.libera = fine
+      usaCopia(bp, u.copia)
     }
     lavori.push({ fase: 'produzione', blueprint: bp, run: x.run, posto: l, inizio, fine, ...(u?.copia.itemId ? { copie: [u.copia.itemId] } : {}) })
   }
@@ -246,11 +300,13 @@ export function programma(c: Calcolo, s: Stato, ora: number, trasporto: boolean)
   return {
     lavori,
     inizio: Math.min(...lavori.map((x) => x.inizio)),
-    fineProduzione: fine + (trasporto ? MOTORE_INDUSTRIA.oreTrasporto * ORA : 0),
+    fineProduzione: fine + oreViaggio * ORA,
     linee,
     laboratori,
     originali,
+    luoghiOriginali: dove,
     copie,
+    spostamenti,
   }
 }
 
@@ -298,6 +354,7 @@ function costruisci(candidati: CandidatoPiano[], ris: RisorsePiano, obiettivo: O
     linee: [...ris.linee],
     laboratori: [...ris.laboratori],
     originali: new Map([...ris.originali].map(([k, v]) => [k, [...v]])),
+    luoghiOriginali: new Map([...(ris.luoghiOriginali ?? [])].map(([k, v]) => [k, [...v]])),
     copie: copiaCopie(ris.copie ?? copieDai(candidati, ris.ora)),
   }
   const limite = ris.ora + ris.orizzonteGiorni * GIORNO
@@ -337,7 +394,7 @@ function costruisci(candidati: CandidatoPiano[], ris: RisorsePiano, obiettivo: O
     // Le linee e i laboratori possono essere già presi dai lotti prima. Quanti run entrano ancora è un
     // limite fisico (cresce con i run): lo cerco a metà, poi rifaccio la scelta del lotto entro quel limite,
     // perché un lotto più piccolo può rendere anche se quello più grande no (V01).
-    const prova = (x: ScenarioLotto) => programma(x.calcolo, stato, ris.ora, base.trasporto)
+    const prova = (x: ScenarioLotto) => programma(x.calcolo, stato, ris.ora, oreDiViaggio(base))
     let s = r.scelto
     let p = prova(s)
     if (!p || p.fineProduzione > limite) {
@@ -364,6 +421,7 @@ function costruisci(candidati: CandidatoPiano[], ris: RisorsePiano, obiettivo: O
     stato.linee = p.linee
     stato.laboratori = p.laboratori
     stato.originali = p.originali
+    stato.luoghiOriginali = p.luoghiOriginali
     stato.copie = p.copie
     lotti.push({
       candidato: i,
@@ -373,6 +431,7 @@ function costruisci(candidati: CandidatoPiano[], ris: RisorsePiano, obiettivo: O
       inizio: p.inizio,
       fineProduzione: p.fineProduzione,
       fineVendite: s.giorniVendita === null ? null : p.fineProduzione + s.giorniVendita * GIORNO,
+      spostamenti: p.spostamenti,
     })
   }
   const scorteUsate = new Map<number, number>()
@@ -393,6 +452,7 @@ function costruisci(candidati: CandidatoPiano[], ris: RisorsePiano, obiettivo: O
     fineVendite: lotti.length && vendite.every((v) => v !== null) ? Math.max(...(vendite as number[])) : null,
     valore: valorePiano(lotti, obiettivo, ris.ora),
     prove: 1,
+    spostamenti: lotti.flatMap((l) => l.spostamenti),
   }
 }
 

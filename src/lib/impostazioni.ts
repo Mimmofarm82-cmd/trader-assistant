@@ -86,9 +86,13 @@ export interface Impostazioni {
   soloMiei: boolean // classifica Industria: solo i blueprint che ho (o da cui posso inventare)
   livelloIndustria: 'T1' | 'T2' | 'tutti'
   decryptor: 'auto' | number // 0 = nessuno
-  // Tassa della struttura dove costruisci, per sistema: il valore che il giocatore legge nel gioco,
-  // con la data (dato dichiarato). Senza, vale la tassa della stazione NPC PROVVISORIA di config.ts.
+  // Tassa della struttura dove costruisci: il valore che il giocatore legge nel gioco, con la data (dato
+  // dichiarato). La chiave è l'ID della stazione o struttura scelta; le chiavi vecchie sono un sistema
+  // (valgono solo finché non scegli la struttura). Senza, vale la tassa NPC PROVVISORIA di config.ts.
   struttureIndustria: Record<string, { tassa: number; data: string }>
+  // La stazione o struttura esatta dove costruisci (nel sistema della base): materiali e blueprint
+  // contano «sul posto» solo lì. null = non scelta: la disponibilità sul posto non è verificata.
+  strutturaIndustria: { luogoId: number; nome: string; sistemaId: number } | null
   // Motore dei lotti: in quanti giorni, con quale obiettivo e su quante linee (null = dalle skill)
   orizzonteIndustria: number
   obiettivoIndustria: 'utile' | 'rendimento' | 'rientro' | 'pocoLavoro'
@@ -143,6 +147,7 @@ const PREDEFINITE: Impostazioni = {
   livelloIndustria: 'T1',
   decryptor: 'auto',
   struttureIndustria: {},
+  strutturaIndustria: null,
   orizzonteIndustria: MOTORE_INDUSTRIA.orizzontePredefinito,
   obiettivoIndustria: 'utile',
   lineeIndustria: null,
@@ -189,6 +194,11 @@ function migra(v: Record<string, unknown>): Partial<Impostazioni> {
     delete x.obiettivoIndustria
   if (x.lineeIndustria !== undefined && x.lineeIndustria !== null && !(Number.isInteger(x.lineeIndustria) && (x.lineeIndustria as number) >= 1))
     delete x.lineeIndustria
+  if (x.strutturaIndustria !== undefined && x.strutturaIndustria !== null) {
+    const s = x.strutturaIndustria as Record<string, unknown>
+    const valida = typeof s === 'object' && Number.isInteger(s.luogoId) && Number.isInteger(s.sistemaId) && typeof s.nome === 'string'
+    if (!valida) x.strutturaIndustria = null
+  }
   if (x.pianiCrescita !== undefined && !(x.pianiCrescita && typeof x.pianiCrescita === 'object' && !Array.isArray(x.pianiCrescita)))
     x.pianiCrescita = {}
   return x as Partial<Impostazioni>
