@@ -236,7 +236,7 @@ export function BlueprintUnoPerUno({ characterId }: { characterId: number }) {
     }
   }, [aperto, dati, characterId])
   return (
-    <details className="piccolo" onToggle={(e) => setAperto((e.target as HTMLDetailsElement).open)}>
+    <details className="piccolo dettagli-scheda" onToggle={(e) => setAperto((e.target as HTMLDetailsElement).open)}>
       <summary>{t('Vedi i tuoi blueprint uno per uno')}</summary>
       {errore && (
         <p className="errore" role="alert">
