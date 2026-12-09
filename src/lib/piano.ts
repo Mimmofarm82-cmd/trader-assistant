@@ -503,15 +503,22 @@ export function pianifica(
 }
 
 /** Che cosa comprare per tutto il piano: materiali meno le scorte usate, più datacore e decryptor. */
-export function acquistiPiano(p: Piano): { id: number; quantita: number }[] {
-  const tot = new Map<number, number>()
-  const somma = (id: number, q: number) => q > 0 && tot.set(id, (tot.get(id) ?? 0) + q)
+export function acquistiPiano(p: Piano): { id: number; quantita: number; stimato: number | null }[] {
+  const tot = new Map<number, { quantita: number; stimato: number | null }>()
+  const somma = (id: number, q: number, prezzo: number | undefined) => {
+    if (!(q > 0)) return
+    const x = tot.get(id) ?? { quantita: 0, stimato: 0 }
+    x.quantita += q
+    x.stimato = x.stimato === null || prezzo === undefined || !Number.isFinite(prezzo) ? null : x.stimato + q * prezzo
+    tot.set(id, x)
+  }
   for (const l of p.lotti) {
     const usate = new Map(l.scenario.scorte.map((u) => [u.id, u.usati]))
-    for (const m of l.scenario.calcolo.materiali) somma(m.id, m.quantita - (usate.get(m.id) ?? 0))
-    for (const d of datacoreNecessari(l.scenario.calcolo)) somma(d.id, d.quantita)
+    for (const m of l.scenario.calcolo.materiali) somma(m.id, m.quantita - (usate.get(m.id) ?? 0), m.prezzo)
+    const prezzi = new Map((l.scenario.calcolo.invenzione?.datacore ?? []).map((d) => [d.id, d.prezzo]))
+    for (const d of datacoreNecessari(l.scenario.calcolo)) somma(d.id, d.quantita, prezzi.get(d.id))
   }
-  return [...tot].map(([id, quantita]) => ({ id, quantita }))
+  return [...tot].map(([id, x]) => ({ id, ...x }))
 }
 
 // ---------- piano scelto e lavori nel gioco ----------

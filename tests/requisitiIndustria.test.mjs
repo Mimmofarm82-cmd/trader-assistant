@@ -328,3 +328,63 @@ test('Consuntivo: dai lavori salvati ai lavori per la contabilità', () => {
   assert.equal(p[2].fine, null) // non consegnato
   assert.equal(p[3].materiali, null) // ME non noto
 })
+
+// ---------- requisito 4: acquisti e preventivo verificati ----------
+
+const verifica = await server.ssrLoadModule('/src/lib/verificaAcquisti.ts')
+const vendita = (order_id, price, volume_remain, location_id = STAZIONE_HUB, type_id = 34) =>
+  ({ order_id, type_id, location_id, price, volume_remain, is_buy_order: false })
+
+test('Acquisti: prezzo limite, pezzi disponibili e mancanti sugli ordini veri della stazione', () => {
+  const ordini = [vendita(1, 6, 50), vendita(2, 5, 30), vendita(3, 4, 100, ALTRA_STAZIONE), vendita(4, 9, 10), { ...vendita(5, 1, 999), is_buy_order: true }]
+  const r = verifica.verificaRiga(34, 70, 350, ordini, STAZIONE_HUB)
+  assert.equal(r.disponibili, 90) // solo la stazione dell'hub, solo vendite
+  assert.equal(r.coperti, 70)
+  assert.equal(r.mancano, 0)
+  assert.equal(r.costoVero, 30 * 5 + 40 * 6)
+  assert.equal(r.prezzoLimite, 6)
+  assert.equal(r.ordini, 2)
+  const poco = verifica.verificaRiga(34, 200, 1000, ordini, STAZIONE_HUB)
+  assert.equal(poco.mancano, 110)
+  assert.equal(poco.prezzoLimite, 9)
+  const niente = verifica.verificaRiga(35, 5, 50, ordini, STAZIONE_HUB)
+  assert.deepEqual([niente.costoVero, niente.prezzoLimite, niente.mancano], [null, null, 5])
+})
+
+test('Acquisti: la cassa del piano si rifà con i costi veri', () => {
+  const ok = verifica.riassumiVerifica([verifica.verificaRiga(34, 70, 350, [vendita(1, 6, 100)], STAZIONE_HUB)], 1000, 1100, ora)
+  assert.equal(ok.totaleVero, 420)
+  assert.equal(ok.cassaVera, 1070) // 1000 − 350 + 420
+  assert.equal(ok.basta, true)
+  const caro = verifica.riassumiVerifica([verifica.verificaRiga(34, 70, 350, [vendita(1, 10, 100)], STAZIONE_HUB)], 1000, 1100, ora)
+  assert.equal(caro.basta, false)
+  const manca = verifica.riassumiVerifica([verifica.verificaRiga(34, 70, 350, [vendita(1, 1, 10)], STAZIONE_HUB)], 1000, 1e9, ora)
+  assert.equal(manca.incompleti, 1)
+  assert.equal(manca.basta, false)
+})
+
+test('Acquisti: la lista del piano porta la stima di ogni oggetto', () => {
+  const d = dati(ricetta, { par: { ...par, linee: 1 } })
+  const p = piano.pianifica([candidato(d)], risorse({ linee: [ora] }), 'utile', 1)
+  const a = piano.acquistiPiano(p)
+  assert.equal(a.length, 1)
+  assert.equal(a[0].id, 11)
+  assert.equal(a[0].stimato, a[0].quantita * 10) // prezzo di vendita di 11 nei dati: 10
+})
+
+test('Preventivo: si dice «corrisponde» solo se il gioco dà lo stesso importo, entro l’arrotondamento', () => {
+  assert.equal(verifica.confrontaPreventivo(1234567.4, 1234567).esito, 'corrisponde')
+  assert.equal(verifica.confrontaPreventivo(1234567, 1234570).esito, 'diverso')
+  assert.equal(verifica.confrontaPreventivo(1000, 1003, 3).esito, 'corrisponde') // tre lavori, tre arrotondamenti
+  const d = verifica.confrontaPreventivo(1000, 1100)
+  assert.equal(d.differenza, 100)
+  assert.ok(Math.abs(d.relativa - 100 / 1100) < 1e-12)
+  // Importi scritti come nel gioco
+  assert.equal(verifica.leggiIsk('1.234.567,89 ISK'), 1234567.89)
+  assert.equal(verifica.leggiIsk('1,234,567.89'), 1234567.89)
+  assert.equal(verifica.leggiIsk('1 234 567'), 1234567)
+  assert.equal(verifica.leggiIsk('1.500'), 1500)
+  assert.equal(verifica.leggiIsk('12,5'), 12.5)
+  assert.equal(verifica.leggiIsk('dieci'), null)
+  assert.equal(verifica.leggiIsk(''), null)
+})

@@ -33,6 +33,8 @@ import { useRiempiUnaVolta } from './lib/riempiUnaVolta'
 import { OBIETTIVI, testoGiorni, testoPezzi } from './lib/testiLotto'
 import { eLuogoDiLavoro, posizione, radiceDi, sistemiDi, type Posizione } from './lib/strutturaIndustria'
 import { registraUso } from './lib/traguardi'
+import { verificaAcquisti, type VerificaAcquisti } from './lib/verificaAcquisti'
+import type { Hub } from './config'
 import type { Base } from './Industria'
 
 const milioni = (n: number) => formattaBreve(n) + ' ISK'
@@ -209,14 +211,113 @@ function unisciSpostamenti(v: Spostamento[]): (Spostamento & { quanti: number })
   return [...m.values()]
 }
 
+/**
+ * Controllo finale sugli ordini veri: per ogni oggetto da comprare, gli ordini di vendita di adesso nella
+ * stazione dell'hub, il prezzo limite, i pezzi che mancano e la cassa del piano rifatta con i costi veri.
+ */
+function VerificaOrdini({ p, hub, nome }: { p: Piano; hub: Hub; nome: (id: number) => string }) {
+  const [v, setV] = useState<VerificaAcquisti | null>(null)
+  const [leggo, setLeggo] = useState(false)
+  const [errore, setErrore] = useState<string | null>(null)
+  const verifica = async () => {
+    setLeggo(true)
+    setErrore(null)
+    try {
+      setV(await verificaAcquisti(hub, acquistiPiano(p), p.cassaImpegnata, p.cassa))
+    } catch (e) {
+      setErrore((e as Error).message)
+    } finally {
+      setLeggo(false)
+    }
+  }
+  const isk = (n: number | null) => (n === null ? '—' : milioni(n))
+  return (
+    <div className="verifica-acquisti">
+      <h4>{t('Acquisti sugli ordini veri')}</h4>
+      <p className="tenue piccolo">
+        {v
+          ? t('Verificati sugli ordini di vendita di {hub} il {quando}. Gli ordini cambiano di continuo: è una fotografia di quel momento.', {
+              hub: hub.nome,
+              quando: quando(v.ora),
+            })
+          : t('Non verificati: il piano usa i prezzi aggregati di Fuzzwork. Prima di comprare controlla gli ordini veri di {hub}.', { hub: hub.nome })}
+      </p>
+      <button onClick={verifica} disabled={leggo}>
+        {leggo ? t('Leggo gli ordini…') : v ? t('Verifica di nuovo') : t('Verifica gli acquisti sugli ordini veri')}
+      </button>
+      {errore && (
+        <div className="errore" role="alert">
+          {errore}
+        </div>
+      )}
+      {v && (
+        <>
+          <p className={v.basta ? 'stato-ok' : 'negativo'} role="status">
+            {v.basta
+              ? '✔ ' +
+                t('Si trova tutto e la cassa basta: costo vero {vero} contro la stima {stima}; il piano con i costi veri impegna {cassa} su {disponibile}.', {
+                  vero: milioni(v.totaleVero),
+                  stima: milioni(v.totaleStimato),
+                  cassa: milioni(v.cassaVera),
+                  disponibile: milioni(p.cassa),
+                })
+              : v.incompleti > 0
+                ? t('Non si trova tutto: per {n} oggetti a {hub} ci sono meno pezzi in vendita di quelli che servono. Compra altrove, usa un ordine di acquisto o prepara un piano più piccolo.', {
+                    n: formattaNumero(v.incompleti),
+                    hub: hub.nome,
+                  })
+                : t('Con i prezzi veri la cassa non basta: il piano impegnerebbe {cassa} su {disponibile}. Prepara il piano con meno cassa o aspetta prezzi migliori.', {
+                    cassa: milioni(v.cassaVera),
+                    disponibile: milioni(p.cassa),
+                  })}
+          </p>
+          <div className="tabella-scorre">
+            <table className="tabella">
+              <thead>
+                <tr>
+                  <th scope="col">{t('Oggetto')}</th>
+                  <th scope="col">{t('Da comprare')}</th>
+                  <th scope="col">{t('In vendita')}</th>
+                  <th scope="col">{t('Prezzo limite')}</th>
+                  <th scope="col">{t('Costo vero')}</th>
+                  <th scope="col">{t('Stima del piano')}</th>
+                  <th scope="col">{t('Mancano')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {v.righe.map((x) => (
+                  <tr key={x.id}>
+                    <td>{nome(x.id)}</td>
+                    <td>{formattaNumero(x.quantita)}</td>
+                    <td>{formattaNumero(x.disponibili)}</td>
+                    <td>{x.prezzoLimite === null ? '—' : formattaNumero(x.prezzoLimite)}</td>
+                    <td>{isk(x.costoVero)}</td>
+                    <td>{isk(x.stimato)}</td>
+                    <td className={x.mancano > 0 ? 'negativo' : ''}>{x.mancano > 0 ? formattaNumero(x.mancano) : t('nessuno')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="tenue piccolo">
+            {t('Prezzo limite: il prezzo più alto da accettare (in ISK per pezzo) per avere tutti i pezzi coperti, comprando dai venditori più economici di {hub}. Il costo vero conta solo i pezzi coperti.', { hub: hub.nome })}
+          </p>
+        </>
+      )}
+    </div>
+  )
+}
+
 function PianoProposto({
   r,
+  hub,
   nomeSistema,
   seguito,
   onSegui,
   copia,
 }: {
   r: Risultato
+  hub: Hub
   nomeSistema: string
   seguito: boolean
   onSegui: () => void
@@ -300,6 +401,8 @@ function PianoProposto({
                 : t('Quando un lavoro finisce, consegnalo e metti i prodotti in vendita con un ordine.')}
             </li>
           </ol>
+
+          {acquisti.length > 0 && <VerificaOrdini p={p} hub={hub} nome={nome} />}
 
           <h4>{t('I lotti')}</h4>
           <div className="tabella-scorre">
@@ -755,7 +858,7 @@ export function PianoProduzione({ b, saldo, parametri }: { b: Base; saldo: numbe
         </p>
       )}
       {risultato && (
-        <PianoProposto r={risultato} nomeSistema={b.nomeSistema} seguito={seguito !== null} onSegui={segui} copia={copia} />
+        <PianoProposto key={risultato.piano.ora} r={risultato} hub={b.hub} nomeSistema={b.nomeSistema} seguito={seguito !== null} onSegui={segui} copia={copia} />
       )}
     </>
   )

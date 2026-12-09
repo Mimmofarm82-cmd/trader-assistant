@@ -19,6 +19,7 @@ import {
 } from './lib/lotto'
 import { decimale, LIMITI, OBIETTIVI, testoDurata, testoGiorni, testoPezzi, useScorteDove } from './lib/testiLotto'
 import type { RispostaFuzzwork } from './lib/trasporto'
+import { confrontaPreventivo, leggiIsk, type ConfrontoPreventivo } from './lib/verificaAcquisti'
 import type { Base } from './Industria'
 
 const percentuale = (n: number, cifre = 2) =>
@@ -464,6 +465,21 @@ export function LottoConsigliato({
 /** Preventivo delle tasse del lavoro, voce per voce: si confronta con «Total job cost» nel gioco. */
 export function PreventivoLavoro({ c }: { c: Calcolo }) {
   const a = c.aliquote
+  // Confronto con il gioco: finché il giocatore non lo fa, il preventivo resta «non confrontato»
+  const [gioco, setGioco] = useState('')
+  const [errore, setErrore] = useState(false)
+  const [confronto, setConfronto] = useState<ConfrontoPreventivo | null>(null)
+  const confronta = () => {
+    const x = leggiIsk(gioco)
+    if (x === null || x < 0) {
+      setErrore(true)
+      setConfronto(null)
+      document.getElementById('costo-lavoro-gioco')?.focus()
+      return
+    }
+    setErrore(false)
+    setConfronto(confrontaPreventivo(c.costoLavoro, x, c.lavori.length))
+  }
   const righe: { voce: string; aliquota: number | null }[] = [
     { voce: t('Indice di costo del sistema'), aliquota: a.indice },
     {
@@ -518,6 +534,39 @@ export function PreventivoLavoro({ c }: { c: Calcolo }) {
               n: formattaNumero(c.lavori.length),
             })}{' '}
         {t('Le pagine di supporto di CCP non riportano la formula: aliquote e supplementi sono valori del programma, e il confronto con il gioco serve a verificarli.')}
+      </p>
+      <div className="filtri">
+        <label>
+          <span className={`etichetta ${errore ? 'da-correggere' : ''}`}>
+            {c.lavori.length === 1 ? t('«Total job cost» nel gioco (ISK)') : t('Somma dei «Total job cost» nel gioco (ISK)')}{' '}
+            {errore && <em>{t('da correggere')}</em>}
+          </span>
+          <input
+            id="costo-lavoro-gioco"
+            inputMode="decimal"
+            placeholder={t('es. 1.234.567')}
+            value={gioco}
+            aria-invalid={errore || undefined}
+            onChange={(e) => {
+              setGioco(e.target.value)
+              setErrore(false)
+              setConfronto(null)
+            }}
+          />
+        </label>
+        <button onClick={confronta}>{t('Confronta con il gioco')}</button>
+      </div>
+      <p className={`piccolo ${confronto?.esito === 'diverso' ? 'negativo' : confronto ? 'stato-ok' : 'tenue'}`} role="status">
+        {errore
+          ? t('Scrivi l’importo come lo vedi nel gioco, per esempio 1.234.567.')
+          : confronto === null
+            ? t('Stato: non confrontato con il gioco. Finché non lo confronti, il preventivo è una stima del programma.')
+            : confronto.esito === 'corrisponde'
+              ? '✔ ' + t('Confrontato con il gioco: corrisponde (differenza {diff} ISK, entro l’arrotondamento).', { diff: formattaNumero(Math.round(confronto.differenza)) })
+              : t('Confrontato con il gioco: diverso di {diff} ISK ({pct}). Un’aliquota del programma non è quella del gioco, di solito la tassa della struttura: scrivila in «Costruisci a» e rifai il calcolo.', {
+                  diff: formattaNumero(Math.round(confronto.differenza)),
+                  pct: percentuale(confronto.relativa),
+                })}
       </p>
     </details>
   )
