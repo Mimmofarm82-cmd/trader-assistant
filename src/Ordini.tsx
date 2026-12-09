@@ -9,7 +9,7 @@ import { apriNelGioco, testoFinestraInviata, caricaOrdini, type OrdineAnalizzato
 import { attesaRimasta, leggiModifiche, registraModifica } from './lib/modifiche'
 import { pubblica } from './lib/daFare'
 import { controllaAcquisti, segnaRivenduto, useAcquisti } from './lib/rivendere'
-import { aggiungiPopup, controllaVendite, testoPopup, titoloPopup, type PopupOrdine } from './lib/popupOrdini'
+import { aggiungiPopup, controllaVendite, popupVerifica, testoPopup, titoloPopup, type PopupOrdine } from './lib/popupOrdini'
 import { mmss, useAdesso } from './lib/orologio'
 import { testoPerIlGioco } from './lib/prezzi'
 import { aggiornaMovimenti, consiglioFermo, eFermo, testoFermo } from './lib/ordiniFermi'
@@ -114,7 +114,7 @@ export default function Ordini({
       ])
         .then(([acquisti, vendite]) => {
           const comprati: PopupOrdine[] = (acquisti?.riempiti ?? []).map((r) => ({
-            id: `a:${r.ordineId}:${r.quando}`,
+            id: `a:${r.ordineId}:${r.rimanenti ?? r.quando}`,
             quando: r.quando,
             tipo: 'acquisto',
             typeId: r.typeId,
@@ -124,11 +124,12 @@ export default function Ordini({
             luogo: r.luogo,
             completo: r.completo,
           }))
-          const arrivati = aggiungiPopup([...comprati, ...vendite])
+          const daVerificare = (acquisti?.daVerificare ?? []).map((d) => popupVerifica(d.ordineId, d, true, Date.now()))
+          const arrivati = aggiungiPopup([...comprati, ...vendite, ...daVerificare])
           if (!arrivati.length) return
           const imp = leggiImpostazioni()
           // Un suono per tipo, anche se arrivano più ordini insieme; la vendita prima, l'acquisto dopo
-          const suonaV = arrivati.some((p) => p.tipo !== 'acquisto') && imp.suonoVendite
+          const suonaV = arrivati.some((p) => p.tipo === 'vendita') && imp.suonoVendite
           const suonaA = arrivati.some((p) => p.tipo === 'acquisto') && imp.suonoAcquisti
           if (suonaV) suonaVendita()
           if (suonaA) setTimeout(suonaAcquisto, suonaV ? 700 : 0)

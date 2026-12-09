@@ -12,6 +12,7 @@ export const PERSONALI = [
   // Dati degli ordini di un personaggio (riempimenti, popup, ordini fermi): prima erano in comune
   'ta.acquisti-aperti', 'ta.da-rivendere', 'ta.riempimenti', 'ta.riempimenti-visti', 'ta.popup-ordini', 'ta.vendite-aperte', 'ta.movimenti',
   'ta.da-fare-nascoste',
+  'ta.eventi-ordini', // riempimenti già notificati: un evento produce un solo effetto
 ]
 const PREFISSO = 'ta.pg.'
 

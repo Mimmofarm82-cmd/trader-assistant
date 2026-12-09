@@ -15,8 +15,22 @@
 // fattore = quota usata / ipotesi, limitato fra fattoreMinimo e fattoreMassimo.
 // Si applica alle stime FUTURE solo con affidabilità media o alta. Le previsioni salvate non si riscrivono.
 // Funzioni pure: niente rete né localStorage.
+// Gli ordini spariti seguono la riconciliazione comune (riconciliaOrdini.ts), la stessa delle notifiche.
 import type { APPRENDIMENTO } from '../config.ts'
-import { buchi, type Intervallo } from './letturaStorico.ts'
+import type { Intervallo } from './letturaStorico.ts'
+import {
+  esitoDalloStorico,
+  esitoSenzaConferma,
+  transazioniDellOrdine,
+  type ChiusoEsi,
+  type OrdineSparito,
+  type OrdineVicino,
+  type TransazioneVista,
+} from './riconciliaOrdini.ts'
+
+export type { ChiusoEsi, TransazioneVista } from './riconciliaOrdini.ts'
+
+const GIORNO = 86_400_000
 
 export type ParametriApprendimento = typeof APPRENDIMENTO
 
@@ -65,22 +79,6 @@ export interface OrdineVisto {
   quotaLato: number | null
 }
 
-export interface ChiusoEsi {
-  order_id: number
-  state: 'cancelled' | 'expired'
-  volume_remain: number
-}
-
-export interface TransazioneVista {
-  transaction_id?: number
-  quantity?: number
-  date: string
-  type_id: number
-  location_id?: number
-  is_buy: boolean
-}
-
-const GIORNO = 86_400_000
 
 /**
  * Dati salvati dalle versioni precedenti: un «completato» senza prova era solo dedotto e i pezzi
@@ -92,47 +90,27 @@ export function migraOsservazione(o: Osservazione): Osservazione {
   return o
 }
 
-const iso = (ms: number) => new Date(ms).toISOString()
-const stessoMercato = (x: Osservazione, y: { typeId: number; acquisto: boolean; luogoId: number }) =>
-  x.typeId === y.typeId && x.acquisto === y.acquisto && x.luogoId === y.luogoId
+/** L'osservazione vista come ordine sparito, per la riconciliazione comune. */
+const comeSparito = (x: Osservazione, adesso: number): OrdineSparito => ({
+  id: x.id,
+  typeId: x.typeId,
+  luogoId: x.luogoId,
+  acquisto: x.acquisto,
+  rimanenti: x.rimanenti,
+  vistoIl: x.ultimaVista,
+  sparitoDa: x.sparito ?? adesso,
+  inizio: x.inizio,
+})
 
-/**
- * Transazioni che spiegano i pezzi mancanti di un ordine sparito: stesso oggetto, lato e stazione,
- * dopo l'ultima volta che l'ho visto e prima che sparisse, con quantità e numero. Ognuna va a un
- * solo ordine: se un altro ordine osservato poteva riceverla, o il periodo non è stato letto per
- * intero, o i pezzi superano quelli mancanti, non attribuisco niente.
- */
-function riconcilia(
-  x: Osservazione,
-  tutte: Osservazione[],
-  transazioni: TransazioneVista[],
-  usate: Set<number>,
-  coperturaTransazioni: Intervallo[] | undefined,
-  adesso: number,
-): { pezzi: number; ids: number[]; ultima: number } | null {
-  const da = x.ultimaVista
-  const a = x.sparito ?? adesso
-  if (!coperturaTransazioni || buchi(coperturaTransazioni, iso(da), iso(a)).length > 0) return null
-  const scelte = transazioni.filter((t) => {
-    const d = Date.parse(t.date)
-    return (
-      Number.isSafeInteger(t.transaction_id) && Number.isSafeInteger(t.quantity) && (t.quantity as number) > 0 &&
-      t.type_id === x.typeId && t.is_buy === x.acquisto && t.location_id === x.luogoId &&
-      d > da && d <= a && !usate.has(t.transaction_id as number)
-    )
-  })
-  if (scelte.length === 0) return null
-  for (const t of scelte) {
-    const d = Date.parse(t.date)
-    const altro = tutte.some(
-      (y) => y.id !== x.id && stessoMercato(y, x) && y.inizio <= d && (y.stato === 'aperto' || (y.sparito ?? y.ultimaVista) >= d),
-    )
-    if (altro) return null // poteva essere di un altro ordine: resta l'incertezza
-  }
-  const pezzi = scelte.reduce((s, t) => s + (t.quantity as number), 0)
-  if (pezzi > x.rimanenti) return null // più pezzi di quelli mancanti: c'era un altro ordine che non ho visto
-  return { pezzi, ids: scelte.map((t) => t.transaction_id as number), ultima: Math.max(...scelte.map((t) => Date.parse(t.date))) }
-}
+/** Gli altri ordini osservati, per capire se una transazione poteva essere loro. */
+const comeVicino = (y: Osservazione): OrdineVicino => ({
+  id: y.id,
+  typeId: y.typeId,
+  luogoId: y.luogoId,
+  acquisto: y.acquisto,
+  inizio: y.inizio,
+  fine: y.stato === 'aperto' ? undefined : (y.sparito ?? y.ultimaVista),
+})
 
 /**
  * Aggiorna le osservazioni con gli ordini appena letti, lo storico degli ordini chiusi e le
@@ -184,6 +162,7 @@ export function registraOsservazioni(
   const storico = new Map((chiusi ?? []).map((c) => [c.order_id, c]))
   const tutte = [...Object.values(dopo), ...Object.values(prima).filter((v) => !visti.has(v.id))]
   const usate = new Set(tutte.flatMap((o) => o.transazioni ?? []))
+  const vicini = tutte.map(comeVicino)
   for (const [k, v] of Object.entries(prima)) {
     if (visti.has(v.id)) continue
     const x = migraOsservazione({ ...v })
@@ -194,15 +173,16 @@ export function registraOsservazioni(
     const c = x.stato === 'in-attesa' ? storico.get(x.id) : undefined
     if (c) {
       // Lo storico di CCP dice i pezzi rimasti: 0 = riempito tutto, altrimenti annullato o scaduto
-      x.rimanenti = c.volume_remain
+      const e = esitoDalloStorico(x.rimanenti, c)
+      x.rimanenti = e.rimanenti
       x.fine = Math.min(x.sparito ?? adesso, adesso)
-      if (c.volume_remain === 0) {
+      if (e.stato === 'completato') {
         x.stato = 'completato'
         x.conferma = 'storico'
-      } else x.stato = c.state === 'cancelled' ? 'annullato' : 'scaduto'
+      } else x.stato = e.stato === 'annullato' ? 'annullato' : 'scaduto'
     } else if (x.stato === 'in-attesa' || (INCERTI.includes(x.stato) && !x.pezziIgnoti)) {
       // Le transazioni possono dimostrare i pezzi riempiti dopo l'ultima volta che l'ho visto
-      const r = riconcilia(x, tutte, transazioni, usate, coperturaTransazioni, adesso)
+      const r = transazioniDellOrdine(comeSparito(x, adesso), vicini, transazioni, usate, coperturaTransazioni)
       if (r) {
         r.ids.forEach((id) => usate.add(id))
         x.transazioni = [...(x.transazioni ?? []), ...r.ids]
@@ -214,11 +194,15 @@ export function registraOsservazioni(
           x.fine = r.ultima
         }
       }
-      if (x.stato === 'in-attesa' && chiusi !== null && adesso - (x.sparito ?? adesso) >= a.attesaStoricoMs) {
+      if (x.stato === 'in-attesa') {
         // Assente dallo storico dopo l'attesa: probabilmente riempito, ma senza prova dei pezzi.
         // Se l'ordine è più vecchio di quanto lo storico di CCP conserva, l'assenza non dice niente.
-        x.stato = adesso - x.inizio < a.giorniStoricoOrdini * GIORNO ? 'completato-ipotesi' : 'non-verificabile'
-        x.fine = x.sparito ?? adesso
+        // Con lo storico non leggibile resta in attesa (fino al limite dello storico di CCP).
+        const e = esitoSenzaConferma(comeSparito(x, adesso), chiusi !== null, adesso, a)
+        if (e.stato === 'non-confermato') {
+          x.stato = e.motivo === 'assente-dallo-storico' ? 'completato-ipotesi' : 'non-verificabile'
+          x.fine = x.sparito ?? adesso
+        }
       }
     }
     dopo[k] = x

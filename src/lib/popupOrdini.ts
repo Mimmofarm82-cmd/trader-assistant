@@ -2,50 +2,55 @@
 // compare un riquadro che resta finché non premi «OK» (anche se ricarichi la pagina) e una
 // notifica di Windows che resta finché non la chiudi. Tutto resta in questo browser.
 import { useEffect, useState } from 'react'
-import { esiGet, formattaIsk, formattaNumero } from './esi'
+import { APPRENDIMENTO } from '../config'
+import { contabilitaDi, costoProssimiPezzi } from './contabilita'
+import { formattaIsk, formattaNumero } from './esi'
 import { t } from './lingua'
 import type { OrdineAnalizzato } from './mercato'
-import { transazioniSalvate } from './profitti'
-import { costoMedioPerOggetto, profittoVendita } from './riassuntoProfitto'
+import { coperturaSalvata, transazioniSalvate, type Transazione } from './profitti'
+import { profittoVendita } from './riassuntoProfitto'
+import {
+  idEvento,
+  idVerifica,
+  riconciliaSparito,
+  transazioniDellOrdine,
+  type OrdineSparito,
+  type OrdineVicino,
+} from './riconciliaOrdini'
+import { leggiStoricoOrdini, soloNuovi } from './storicoOrdini'
 
 export interface PopupOrdine {
   id: string
   quando: number
-  tipo: 'acquisto' | 'vendita'
+  // «verifica»: l'ordine non c'è più ma CCP non conferma quanti pezzi sono passati di mano
+  tipo: 'acquisto' | 'vendita' | 'verifica'
   typeId: number
   nome: string
-  pezzi: number
+  pezzi: number // per «verifica»: i pezzi rimasti che nessuno conferma
   prezzo: number
   luogo: string
-  completo: boolean // l'ordine è finito
-  // Solo vendite: profitto stimato dei pezzi venduti. null = prezzo d'acquisto non noto (mai zero).
-  // Assente nei popup degli acquisti e in quelli salvati prima di questa funzione.
+  completo: boolean // non resta niente da vendere o comprare (tutti i pezzi passati di mano)
+  // Solo vendite: profitto STIMATO dei pezzi venduti (tasse attuali, costo FIFO). null = prezzo
+  // d'acquisto non documentato per tutti i pezzi (mai zero). Assente negli altri popup.
   profitto?: number | null
+  acquisto?: boolean // solo «verifica»: era un ordine d'acquisto
 }
-
 
 interface FotoVendita {
   rimanenti: number
   typeId: number
   nome: string
   luogo: string
+  luogoId?: number // assente nelle foto delle versioni precedenti
   prezzo: number
   scadenza: number
+  vistoIl?: number // ms: l'ultima volta che l'ho visto aperto (o fin dove so com'è andata)
   sparitoDa?: number // sparito dall'elenco: aspetto lo storico di CCP per sapere se è venduto o annullato
-}
-
-interface StoricoEsi {
-  order_id: number
-  volume_remain: number
-  state: 'cancelled' | 'expired'
 }
 
 const CHIAVE_POPUP = 'ta.popup-ordini'
 const CHIAVE_VENDITE = 'ta.vendite-aperte'
 const MASSIMI = 50
-// Lo storico degli ordini di CCP si aggiorna ogni ora: se un ordine sparito non compare
-// entro 2 ore lo considero venduto.
-const ATTESA_STORICO = 2 * 3_600_000
 
 const ascoltatori = new Set<() => void>()
 
@@ -102,8 +107,48 @@ export function usePopupOrdini(): PopupOrdine[] {
 }
 
 /**
- * Confronta i tuoi ordini di vendita con quelli del controllo precedente:
- * restituisce le vendite avvenute (pezzi venduti per ordine).
+ * Profitto stimato di `pezzi` venduti a `prezzo`: costo FIFO dei pezzi in magazzino quando ho visto
+ * l'ordine l'ultima volta (le vendite successive potrebbero essere proprio questa). null se gli
+ * acquisti documentati non coprono tutti i pezzi.
+ */
+export function profittoStimato(
+  transazioni: Transazione[],
+  typeId: number,
+  pezzi: number,
+  prezzo: number,
+  primaDi: number | undefined,
+  tasse: { vendita: number; broker: number },
+): number | null {
+  const limite = primaDi === undefined ? null : new Date(primaDi).toISOString()
+  const fino = limite === null ? transazioni : transazioni.filter((x) => x.is_buy || x.date <= limite)
+  const { costo, coperti } = costoProssimiPezzi(contabilitaDi(fino), typeId, pezzi)
+  return coperti < pezzi ? null : profittoVendita(pezzi, prezzo, costo / pezzi, tasse)
+}
+
+/** Avviso «da verificare» per un ordine sparito di cui CCP non conferma i pezzi. */
+export const popupVerifica = (
+  ordine: number | string,
+  f: { typeId: number; nome: string; rimanenti: number; prezzo: number; luogo: string },
+  acquisto: boolean,
+  quando: number,
+): PopupOrdine => ({
+  id: idVerifica(ordine),
+  quando,
+  tipo: 'verifica',
+  typeId: f.typeId,
+  nome: f.nome,
+  pezzi: f.rimanenti,
+  prezzo: f.prezzo,
+  luogo: f.luogo,
+  completo: true,
+  acquisto,
+})
+
+/**
+ * Confronta i tuoi ordini di vendita con quelli del controllo precedente: restituisce le vendite
+ * confermate (pezzi venduti per ordine) e gli avvisi «da verificare», ognuno una volta sola.
+ * Gli ordini spariti (anche scaduti) passano dalla riconciliazione comune (riconciliaOrdini.ts):
+ * senza storico di CCP o transazioni che lo dimostrino, il tempo che passa non crea vendite.
  */
 export async function controllaVendite(
   characterId: number,
@@ -111,9 +156,8 @@ export async function controllaVendite(
   tasse: { vendita: number; broker: number } | null = null,
 ): Promise<PopupOrdine[]> {
   const adesso = Date.now()
-  // Il costo medio si legge solo se serve (c'è stata una vendita) e una volta sola
-  let costi: Map<number, number> | null = null
-  const costoDi = (typeId: number) => (costi ??= costoMedioPerOggetto(transazioniSalvate())).get(typeId)
+  let transazioni: Transazione[] | null = null
+  const tr = () => (transazioni ??= transazioniSalvate())
   const prima = leggi<Record<string, FotoVendita> | null>(CHIAVE_VENDITE, null)
   const foto: Record<string, FotoVendita> = {}
   for (const o of ordini.filter((x) => !x.acquisto))
@@ -122,14 +166,16 @@ export async function controllaVendite(
       typeId: o.typeId,
       nome: o.nome,
       luogo: o.luogo,
+      luogoId: o.luogoId,
       prezzo: o.prezzo,
       scadenza: o.scadenza.getTime(),
+      vistoIl: adesso,
     }
 
   const vendite: PopupOrdine[] = []
-  const vendita = (id: string, f: FotoVendita, pezzi: number, completo: boolean) =>
+  const vendita = (id: string, f: FotoVendita, pezzi: number, rimanentiDopo: number, completo: boolean) =>
     vendite.push({
-      id: `v:${id}:${f.rimanenti - pezzi}`,
+      id: idEvento('v', id, rimanentiDopo),
       quando: adesso,
       tipo: 'vendita',
       typeId: f.typeId,
@@ -138,7 +184,7 @@ export async function controllaVendite(
       prezzo: f.prezzo,
       luogo: f.luogo,
       completo,
-      profitto: tasse ? profittoVendita(pezzi, f.prezzo, costoDi(f.typeId), tasse) : null,
+      profitto: tasse ? profittoStimato(tr(), f.typeId, pezzi, f.prezzo, f.vistoIl, tasse) : null,
     })
 
   if (prima) {
@@ -146,39 +192,62 @@ export async function controllaVendite(
     for (const [id, f] of Object.entries(prima)) {
       const ora = foto[id]
       if (ora) {
-        if (ora.rimanenti < f.rimanenti) vendita(id, f, f.rimanenti - ora.rimanenti, false)
-      } else if (f.scadenza > adesso) spariti.push([id, { ...f, sparitoDa: f.sparitoDa ?? adesso }])
+        if (ora.rimanenti < f.rimanenti) vendita(id, f, f.rimanenti - ora.rimanenti, ora.rimanenti, false)
+      } else spariti.push([id, { ...f, sparitoDa: f.sparitoDa ?? adesso }]) // anche se scaduto: può aver venduto in parte
     }
     if (spariti.length) {
-      let storico: StoricoEsi[] | null = null
-      try {
-        storico = await esiGet<StoricoEsi[]>(`/characters/${characterId}/orders/history`, true)
-      } catch {
-        /* riprovo al prossimo controllo */
-      }
+      const storico = await leggiStoricoOrdini(characterId)
+      const vicini: OrdineVicino[] = [
+        ...Object.entries(foto).map(([id, f]) => ({ id: Number(id), typeId: f.typeId, luogoId: f.luogoId, acquisto: false })),
+        ...spariti.map(([id, f]) => ({ id: Number(id), typeId: f.typeId, luogoId: f.luogoId, acquisto: false, fine: f.sparitoDa })),
+      ]
+      const usate = new Set<number>()
       for (const [id, f] of spariti) {
-        const h = storico?.find((x) => String(x.order_id) === id)
-        if (h) {
-          // Nello storico: venduti i pezzi che mancano (un ordine annullato può essere venduto in parte)
-          const pezzi = f.rimanenti - h.volume_remain
-          if (pezzi > 0) vendita(id, f, pezzi, h.volume_remain === 0)
-        } else if (adesso - f.sparitoDa! > ATTESA_STORICO) vendita(id, f, f.rimanenti, true)
-        else foto[id] = f // lo tengo da parte finché CCP non aggiorna lo storico
+        const x: OrdineSparito = {
+          id: Number(id),
+          typeId: f.typeId,
+          luogoId: f.luogoId,
+          acquisto: false,
+          rimanenti: f.rimanenti,
+          vistoIl: f.vistoIl,
+          sparitoDa: f.sparitoDa!,
+        }
+        const r = riconciliaSparito(
+          x,
+          storico,
+          () => transazioniDellOrdine(x, vicini, tr(), usate, coperturaSalvata().transazioni),
+          adesso,
+          APPRENDIMENTO,
+        )
+        r.ids.forEach((n) => usate.add(n))
+        // «Completata» solo se non resta niente: un ordine scaduto o annullato con pezzi rimasti è venduto in parte
+        if (r.pezzi > 0) vendita(id, f, r.pezzi, r.rimanenti, r.stato === 'completato')
+        if (r.stato === 'in-verifica')
+          foto[id] = { ...f, rimanenti: r.rimanenti, vistoIl: r.ultima ?? f.vistoIl } // lo tengo finché CCP non conferma
+        else if (r.stato === 'non-confermato' && r.rimanenti > 0)
+          vendite.push(popupVerifica(id, { ...f, rimanenti: r.rimanenti }, false, adesso))
       }
     }
   }
   scrivi(CHIAVE_VENDITE, foto)
-  return vendite
+  return soloNuovi(vendite, (p) => p.id, adesso)
 }
 
 /** Titolo del popup e della notifica. */
 export function titoloPopup(p: PopupOrdine): string {
+  if (p.tipo === 'verifica') return t('Ordine chiuso: da verificare')
   if (p.tipo === 'acquisto') return p.completo ? t('Acquisto completato') : t('Acquisto in parte')
   return p.completo ? t('Vendita completata') : t('Vendita in parte')
 }
 
 /** «1.000 × Nocxium a 889,80 ISK = 889.800,00 ISK · Jita IV - …», e per le vendite il profitto. */
 export function testoPopup(p: PopupOrdine, conProfitto = true): string {
+  if (p.tipo === 'verifica')
+    return t('{nome} · {luogo}: l’ordine non c’è più, ma CCP non conferma quanti dei {pezzi} pezzi rimasti sono passati di mano. Controlla nel gioco: qui non li conto né venduti né comprati.', {
+      nome: p.nome,
+      luogo: p.luogo,
+      pezzi: formattaNumero(p.pezzi),
+    })
   const base = t('{pezzi} × {nome} a {prezzo} = {totale} · {luogo}', {
     pezzi: formattaNumero(p.pezzi),
     nome: p.nome,
@@ -195,5 +264,5 @@ ${profitto}` : base
 export function testoProfitto(p: PopupOrdine): string {
   if (p.tipo !== 'vendita' || p.profitto === undefined) return ''
   if (p.profitto === null) return t('Profitto: non lo so, manca il prezzo a cui l’hai comprato')
-  return t('Profitto: {isk} (dopo tasse e commissioni)', { isk: (p.profitto > 0 ? '+' : '') + formattaIsk(p.profitto) })
+  return t('Profitto stimato: {isk} (tasse attuali, costo dei pezzi comprati per primi)', { isk: (p.profitto > 0 ? '+' : '') + formattaIsk(p.profitto) })
 }

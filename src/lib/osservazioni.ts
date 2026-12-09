@@ -10,10 +10,10 @@ import {
   type ChiusoEsi,
   type Osservazione,
 } from './apprendimento'
-import { esiGetTutte } from './esi'
 import type { OrdineAnalizzato } from './mercato'
 import { coperturaSalvata, transazioniSalvate } from './profitti'
 import { segnalaScrittura } from './spazio'
+import { leggiStoricoOrdini } from './storicoOrdini'
 
 export const CHIAVE_OSSERVAZIONI = 'ta.osservazioni'
 
@@ -36,8 +36,11 @@ export async function aggiornaOsservazioni(characterId: number, ordini: OrdineAn
     (o) => (o.stato === 'aperto' && !presenti.has(o.id)) || o.stato === 'in-attesa',
   )
   let chiusi: ChiusoEsi[] | null = null
-  if (serveStorico)
-    chiusi = await esiGetTutte<ChiusoEsi>(`/characters/${characterId}/orders/history`, true).catch(() => null)
+  if (serveStorico) {
+    // La stessa lettura (completa, condivisa) usata dalle notifiche di vendita e dagli acquisti
+    const s = await leggiStoricoOrdini(characterId)
+    chiusi = s.letto ? s.chiusi : null
+  }
   const dopo = registraOsservazioni(
     prima,
     ordini.map((o) => ({

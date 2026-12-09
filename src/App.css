@@ -2869,6 +2869,10 @@ details.subito p {
 .popup-ordine.vendita {
   border-left-color: var(--isk);
 }
+.popup-ordine.verifica {
+  border-left-color: var(--tenue);
+  border-left-style: dashed;
+}
 .popup-ordine .po-testa {
   display: flex;
   align-items: baseline;

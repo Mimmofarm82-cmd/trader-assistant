@@ -28,7 +28,7 @@ export default function PopupOrdini() {
       {visibili.map((p) => (
         <div key={p.id} className={`popup-ordine ${p.tipo}`}>
           <div className="po-testa">
-            <span aria-hidden="true">{p.tipo === 'acquisto' ? '🛒' : '💰'}</span>
+            <span aria-hidden="true">{p.tipo === 'acquisto' ? '🛒' : p.tipo === 'verifica' ? '❔' : '💰'}</span>
             <strong>{titoloPopup(p)}</strong>
             <span className="tenue piccolo">{ora(p.quando)}</span>
           </div>

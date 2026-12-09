@@ -3,12 +3,21 @@
 //
 // Come lo capisce: a ogni controllo degli ordini salva quanti pezzi mancano a ogni acquisto.
 // Se al controllo dopo ne mancano meno, la differenza è arrivata nel tuo hangar.
-// Se l'ordine è sparito prima di scadere, guarda lo storico degli ordini: annullato o riempito.
+// Se l'ordine è sparito (anche scaduto), la riconciliazione comune (riconciliaOrdini.ts) guarda lo
+// storico degli ordini e le transazioni: senza una conferma non conta pezzi arrivati.
 import { useEffect, useState } from 'react'
-import { AUTOMAZIONE } from '../config'
-import { esiGet } from './esi'
+import { APPRENDIMENTO, AUTOMAZIONE } from '../config'
 import { migliorVenditaAltrui, type OrdineAnalizzato } from './mercato'
 import { prezzoSotto } from './prezzi'
+import { coperturaSalvata, transazioniSalvate } from './profitti'
+import {
+  idEvento,
+  riconciliaSparito,
+  transazioniDellOrdine,
+  type OrdineSparito,
+  type OrdineVicino,
+} from './riconciliaOrdini'
+import { leggiStoricoOrdini, soloNuovi } from './storicoOrdini'
 
 export interface DaRivendere {
   id: string // oggetto e luogo
@@ -33,13 +42,18 @@ interface Foto {
   luogo: string
   prezzo: number
   scadenza: number
+  vistoIl?: number // ms: l'ultima volta che l'ho visto aperto (o fin dove so com'è andata)
+  sparitoDa?: number // sparito dall'elenco: aspetto la conferma di CCP
 }
 
-interface StoricoEsi {
-  order_id: number
-  volume_remain: number
-  state: 'cancelled' | 'expired'
-  is_buy_order?: boolean
+/** Ordine d'acquisto sparito di cui CCP non conferma i pezzi: avviso da controllare nel gioco. */
+export interface AcquistoDaVerificare {
+  ordineId: string
+  typeId: number
+  nome: string
+  rimanenti: number
+  prezzo: number
+  luogo: string
 }
 
 /** Un ordine di acquisto che si è riempito (del tutto o in parte) fra due controlli. */
@@ -52,6 +66,7 @@ export interface Riempimento {
   prezzo: number
   luogo: string
   completo: boolean // l'ordine è finito: non manca più niente
+  rimanenti?: number // pezzi rimasti nell'ordine dopo questo riempimento (identifica l'evento)
 }
 
 const CHIAVE_FOTO = 'ta.acquisti-aperti'
@@ -124,7 +139,7 @@ export function useAcquisti() {
 export async function controllaAcquisti(
   characterId: number,
   ordini: OrdineAnalizzato[],
-): Promise<{ lista: DaRivendere[]; nuovi: DaRivendere[]; riempiti: Riempimento[] }> {
+): Promise<{ lista: DaRivendere[]; nuovi: DaRivendere[]; riempiti: Riempimento[]; daVerificare: AcquistoDaVerificare[] }> {
   const adesso = Date.now()
   const prima = leggi<Record<string, Foto> | null>(CHIAVE_FOTO, null)
   const acquisti = ordini.filter((o) => o.acquisto)
@@ -139,37 +154,62 @@ export async function controllaAcquisti(
       luogo: o.luogo,
       prezzo: o.prezzo,
       scadenza: o.scadenza.getTime(),
+      vistoIl: adesso,
     }
   })
 
-  // Pezzi arrivati per ogni ordine
-  const arrivati: { id: string; f: Foto; pezzi: number; completo: boolean }[] = []
+  // Pezzi arrivati per ogni ordine: solo quelli confermati da CCP (elenco, storico o transazioni)
+  let arrivati: { id: string; f: Foto; pezzi: number; rimanenti: number; completo: boolean }[] = []
+  const daVerificare: AcquistoDaVerificare[] = []
   if (prima) {
     const spariti: [string, Foto][] = []
     for (const [id, f] of Object.entries(prima)) {
       const ora = foto[id]
       if (ora) {
-        if (ora.rimanenti < f.rimanenti) arrivati.push({ id, f, pezzi: f.rimanenti - ora.rimanenti, completo: false })
-      } else if (f.scadenza > adesso) spariti.push([id, f])
+        if (ora.rimanenti < f.rimanenti)
+          arrivati.push({ id, f, pezzi: f.rimanenti - ora.rimanenti, rimanenti: ora.rimanenti, completo: false })
+      } else spariti.push([id, { ...f, sparitoDa: f.sparitoDa ?? adesso }]) // anche se scaduto: può essersi riempito in parte
     }
     if (spariti.length) {
-      let storico: StoricoEsi[] = []
-      try {
-        storico = await esiGet<StoricoEsi[]>(`/characters/${characterId}/orders/history`, true)
-      } catch {
-        /* storico non disponibile: considero riempiti gli ordini spariti prima della scadenza */
-      }
+      const storico = await leggiStoricoOrdini(characterId)
+      const vicini: OrdineVicino[] = [
+        ...Object.entries(foto).map(([id, f]) => ({ id: Number(id), typeId: f.typeId, luogoId: f.luogoId, acquisto: true })),
+        ...spariti.map(([id, f]) => ({ id: Number(id), typeId: f.typeId, luogoId: f.luogoId, acquisto: true, fine: f.sparitoDa })),
+      ]
+      const usate = new Set<number>()
+      let transazioni: ReturnType<typeof transazioniSalvate> | null = null
       for (const [id, f] of spariti) {
-        const h = storico.find((x) => String(x.order_id) === id)
-        const pezzi = h ? f.rimanenti - h.volume_remain : f.rimanenti
-        if (pezzi > 0) arrivati.push({ id, f, pezzi, completo: !h || h.volume_remain === 0 })
+        const x: OrdineSparito = {
+          id: Number(id),
+          typeId: f.typeId,
+          luogoId: f.luogoId,
+          acquisto: true,
+          rimanenti: f.rimanenti,
+          vistoIl: f.vistoIl,
+          sparitoDa: f.sparitoDa!,
+        }
+        const r = riconciliaSparito(
+          x,
+          storico,
+          () => transazioniDellOrdine(x, vicini, (transazioni ??= transazioniSalvate()), usate, coperturaSalvata().transazioni),
+          adesso,
+          APPRENDIMENTO,
+        )
+        r.ids.forEach((n) => usate.add(n))
+        if (r.pezzi > 0)
+          arrivati.push({ id, f, pezzi: r.pezzi, rimanenti: r.rimanenti, completo: r.stato === 'completato' })
+        if (r.stato === 'in-verifica') foto[id] = { ...f, rimanenti: r.rimanenti, vistoIl: r.ultima ?? f.vistoIl }
+        else if (r.stato === 'non-confermato' && r.rimanenti > 0)
+          daVerificare.push({ ordineId: id, typeId: f.typeId, nome: f.nome, rimanenti: r.rimanenti, prezzo: f.prezzo, luogo: f.luogo })
       }
     }
   }
   scrivi(CHIAVE_FOTO, foto)
+  // Ogni riempimento produce un solo effetto, anche se lo stesso controllo si ripete (altra scheda, ricarica)
+  arrivati = soloNuovi(arrivati, (a) => idEvento('a', a.id, a.rimanenti), adesso)
 
   // Registro dei riempimenti, per la scheda «Acquisti» (ultimi 30 giorni)
-  const nuoviRiempimenti: Riempimento[] = arrivati.map(({ id, f, pezzi, completo }) => ({
+  const nuoviRiempimenti: Riempimento[] = arrivati.map(({ id, f, pezzi, rimanenti, completo }) => ({
     quando: adesso,
     ordineId: id,
     typeId: f.typeId,
@@ -178,6 +218,7 @@ export async function controllaAcquisti(
     prezzo: f.prezzo,
     luogo: f.luogo,
     completo,
+    rimanenti,
   }))
   if (nuoviRiempimenti.length)
     scrivi(
@@ -240,5 +281,5 @@ export async function controllaAcquisti(
   )
   scrivi(CHIAVE_LISTA, lista)
   avvisaTutti()
-  return { lista, nuovi, riempiti: nuoviRiempimenti }
+  return { lista, nuovi, riempiti: nuoviRiempimenti, daVerificare: soloNuovi(daVerificare, (d) => `x:${d.ordineId}`, adesso) }
 }
