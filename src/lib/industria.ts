@@ -35,6 +35,7 @@ export interface Invenzione {
   skill: { id: number; lv: number }[]
   codifica: number // la skill «Encryption Methods»
   materialiT1: { id: number; q: number }[] // per la tassa della copia del blueprint T1
+  copiaT1?: { tempo: number; runMassimi: number } | null // secondi per run di copia del blueprint T1 (dati di CCP); senza, durata non nota
 }
 
 export interface Decryptor {
@@ -63,7 +64,10 @@ type TuplaInvenzione = [number, number, number, number, [number, number][], [num
 /** Le ricette T1 e T2 (caricate solo quando servono: il file è grande). */
 export function caricaRicette(): Promise<DatiIndustria> {
   if (!dati) {
-    dati = import('../dati/industria.json').then((m) => {
+    dati = Promise.all([import('../dati/industria.json'), import('../dati/copie.json')]).then(([m, mc]) => {
+      const copie = new Map(
+        (mc.default as unknown as { copie: [number, number, number][] }).copie.map(([id, tempo, run]) => [id, { tempo, runMassimi: run }]),
+      )
       const d = m.default as unknown as {
         versione: string
         ricette: [number, number, number, number, [number, number][], [number, number][], number, TuplaInvenzione | 0][]
@@ -89,6 +93,7 @@ export function caricaRicette(): Promise<DatiIndustria> {
                 skill: inv[5].map(([id, lv]) => ({ id, lv })),
                 codifica: inv[6],
                 materialiT1: [],
+                copiaT1: copie.get(inv[0]) ?? null,
               }
             : null,
         }),
@@ -214,7 +219,9 @@ export interface Parametri {
   miei?: MieiBlueprint | null // i blueprint del personaggio: per questi valgono i loro ME e TE
   struttura?: StrutturaDichiarata | null // senza, la tassa della stazione NPC PROVVISORIA di config.ts
   book?: BookVendita | null // vendita subito: senza, il prezzo aggregato (una stima)
-  linee?: number // linee di produzione da usare insieme: con l'originale il lotto si divide in un lavoro per linea
+  linee?: number // linee di produzione da usare insieme: copie e originali diversi lavorano in parallelo
+  laboratori?: number // T2: lavori di copia e invenzione insieme (1 più Laboratory Operation e Advanced Laboratory Operation)
+  tentativi?: number | null // T2: tentativi d'invenzione che prepari; senza, quelli attesi arrotondati per eccesso
 }
 
 export interface RigaMateriale {
@@ -240,6 +247,19 @@ export interface CalcoloInvenzione {
   tentativi: number // tentativi attribuiti al lotto, in media (costo allocato)
   costo: number // costo medio allocato ai run del lotto
   cassaMedia: number // quanto spendi in media per ottenere tutte le copie necessarie
+  // Quello che prepari davvero: tentativi interi, ognuno consuma datacore e un run di copia T1 anche se fallisce
+  tentativiPianificati: number // scelti da te, o quelli attesi arrotondati per eccesso (mai meno dei successi)
+  probabilitaRiuscita: number // di avere tutte le copie con quei tentativi (tentativi indipendenti)
+  cassaTentativi: number // costo di un tentativo × tentativi pianificati: la cassa che serve
+  runCopieT1: number // run delle copie T1 che hai già, usati per primi
+  runDaCopiare: number // run di copia T1 da fare con l'originale
+  lavoriCopia: number[] // run di ogni lavoro di copia (uno per originale T1, fino ai laboratori)
+  lavoriInvenzione: number[] // tentativi di ogni lavoro d'invenzione (uno per laboratorio)
+  tempoCopiaRun: number | null // secondi per un run di copia (dati di CCP); null = non noto
+  tempoInvenzioneRun: number // secondi per un tentativo
+  laboratori: number
+  durataCopia: number | null // secondi: le copie arrivano alla fine del lavoro di copia; null = non nota
+  durataInvenzione: number // secondi, dopo le copie
 }
 
 /** Perché un lotto non si può fare così com'è (diverso da un dato che manca). */
@@ -263,7 +283,7 @@ export interface Calcolo {
   ricetta: Ricetta
   mio: MioBlueprint | null // il blueprint che hai (per il T2: le copie già inventate)
   runCoperti: number // run del lotto coperti dal tuo blueprint
-  lavori: { run: number; me: number; te: number }[] // un lavoro per copia o per linea: ogni lavoro arrotonda i materiali per conto suo
+  lavori: LavoroLotto[] // un lavoro per copia o per originale: ogni lavoro arrotonda i materiali per conto suo
   invenzione: CalcoloInvenzione | null
   materiali: RigaMateriale[]
   costoMateriali: number
@@ -287,7 +307,17 @@ export interface Calcolo {
   datiCompleti: boolean
   blocchi: Blocco[]
   pianificabile: boolean // il lotto si può fare con quello che hai o che puoi procurarti
+  blueprintMancante: number | null // il blueprint che non hai e servirebbe (T1, o il T1 da cui inventare); null se c'è o i tuoi blueprint non sono noti
   eseguibile: boolean // pianificabile e, con la vendita subito, compratori per tutti i pezzi
+}
+
+/** Un lavoro di produzione del lotto: con un originale o una copia, o inventato (T2). */
+export interface LavoroLotto {
+  run: number
+  me: number
+  te: number
+  secondi: number // durata del lavoro, con TE e skill
+  origine: 'originale' | 'copia' | 'inventata' | 'simulato'
 }
 
 /** Materiale necessario per un lavoro: la regola del gioco, con il minimo di 1 per run. */
@@ -404,16 +434,25 @@ function calcolaCon(
   const teInventato = INDUSTRIA.teInventato + (dec?.te ?? 0)
 
   // I lavori del lotto. Con il tuo blueprint valgono i suoi ME e TE; le copie T2 inventate hanno
-  // ME 2 e TE 4 più il decryptor, un lavoro per copia; senza blueprint T1 si simula con ME e TE scelti.
-  // Con l'originale (o in simulazione) il lotto si divide sulle linee: un lavoro per linea.
+  // ME 2 e TE 4 più il decryptor, un lavoro per copia; senza blueprint si simula con ME e TE scelti.
+  // Un blueprint fa un lavoro alla volta (resta nel lavoro finché non lo consegni): con l'originale il
+  // lotto si divide solo se hai più originali uguali e linee libere; in simulazione conto un blueprint.
   const linee = Math.max(1, Math.floor(par.linee ?? 1))
-  const suLinee = (run: number) => dividiInLavori(run, Math.ceil(run / linee))
-  const lavori: { run: number; me: number; te: number }[] = []
-  if (coperti > 0)
-    (mio!.originale ? suLinee(coperti) : lavoriDelleCopie(mio!, coperti)).forEach((run) => lavori.push({ run, me: mio!.me, te: mio!.te }))
-  if (inventa) dividiInLavori(mancanti, runPerCopia).forEach((run) => lavori.push({ run, me: meInventato, te: teInventato }))
+  const lvIndustry = par.skill ? livello(par.skill, SKILL.industry) : 0
+  const lvAdvanced = par.skill ? livello(par.skill, SKILL.advancedIndustry) : 0
+  const riduzioneSkill = (1 - INDUSTRIA.riduzioneIndustry * lvIndustry) * (1 - INDUSTRIA.riduzioneAdvancedIndustry * lvAdvanced)
+  const lavori: LavoroLotto[] = []
+  const aggiungi = (run: number, me: number, te: number, origine: LavoroLotto['origine']) =>
+    lavori.push({ run, me, te, secondi: r.tempo * run * (1 - te / 100) * riduzioneSkill, origine })
+  if (coperti > 0) {
+    if (mio!.originale) {
+      const paralleli = Math.max(1, Math.min(linee, Math.floor(mio!.originali ?? 1)))
+      dividiInLavori(coperti, Math.ceil(coperti / paralleli)).forEach((run) => aggiungi(run, mio!.me, mio!.te, 'originale'))
+    } else lavoriDelleCopie(mio!, coperti).forEach((run) => aggiungi(run, mio!.me, mio!.te, 'copia'))
+  }
+  if (inventa) dividiInLavori(mancanti, runPerCopia).forEach((run) => aggiungi(run, meInventato, teInventato, 'inventata'))
   else if (mancanti > 0) {
-    ;(mio ? [mancanti] : suLinee(mancanti)).forEach((run) => lavori.push({ run, me: mio ? mio.me : par.me, te: mio ? mio.te : par.te }))
+    aggiungi(mancanti, mio ? mio.me : par.me, mio ? mio.te : par.te, 'simulato')
     // Una copia T1 con meno run del lotto non fa gli altri run: serve un'altra copia o l'originale
     if (mio && !mio.originale) blocchi.push({ tipo: 'run-blueprint', hai: coperti, servono: par.run })
   }
@@ -488,6 +527,20 @@ function calcolaCon(
     const successiNecessari = Math.ceil(mancanti / runPerCopia)
     const tentativiMedi = successiNecessari / probabilita
     const tentativi = mancanti / (runPerCopia * probabilita)
+    // Tentativi interi: i tuoi, o quelli attesi per eccesso; mai meno delle copie che servono
+    const scelti = Math.floor(par.tentativi ?? 0)
+    const tentativiPianificati = Math.max(successiNecessari, scelti > 0 ? scelti : Math.ceil(tentativiMedi - 1e-9))
+    // Ogni tentativo consuma un run di copia T1: prima le copie T1 che hai, poi si copia dall'originale.
+    // Un originale fa una copia alla volta; più originali (e laboratori liberi) copiano insieme.
+    const mioT1 = par.miei?.get(inv.blueprintT1) ?? null
+    const runCopieT1 = mioT1 && !mioT1.originale ? Math.min(tentativiPianificati, Math.max(0, mioT1.run)) : 0
+    const runDaCopiare = tentativiPianificati - runCopieT1
+    const laboratori = Math.max(1, Math.floor(par.laboratori ?? 1))
+    const copiatori = Math.max(1, Math.min(laboratori, mioT1?.originale ? Math.floor(mioT1.originali ?? 1) : 1))
+    const lavoriCopia = runDaCopiare > 0 ? dividiInLavori(runDaCopiare, Math.ceil(runDaCopiare / copiatori)) : []
+    const tempoCopiaRun = inv.copiaT1?.tempo ?? null
+    if (runDaCopiare > 0 && tempoCopiaRun === null) segnaMancanza(qualita, { tipo: 'tempo', id: inv.blueprintT1 })
+    const lavoriInvenzione = dividiInLavori(tentativiPianificati, Math.ceil(tentativiPianificati / laboratori))
     invenzione = {
       decryptor: dec,
       probabilita,
@@ -504,6 +557,18 @@ function calcolaCon(
       tentativi,
       costo: costoTentativo * tentativi,
       cassaMedia: costoTentativo * tentativiMedi,
+      tentativiPianificati,
+      probabilitaRiuscita: probabilitaAlmeno(successiNecessari, tentativiPianificati, probabilita),
+      cassaTentativi: costoTentativo * tentativiPianificati,
+      runCopieT1,
+      runDaCopiare,
+      lavoriCopia,
+      lavoriInvenzione,
+      tempoCopiaRun,
+      tempoInvenzioneRun: inv.tempo,
+      laboratori,
+      durataCopia: runDaCopiare === 0 ? 0 : tempoCopiaRun === null ? null : Math.max(...lavoriCopia) * tempoCopiaRun,
+      durataInvenzione: Math.max(...lavoriInvenzione) * inv.tempo,
     }
   }
   const costo = costoMateriali + costoLavoro + (invenzione?.costo ?? 0)
@@ -530,14 +595,10 @@ function calcolaCon(
   }
   const profitto = ricavo - costo
 
-  const lvIndustry = par.skill ? livello(par.skill, SKILL.industry) : 0
-  const lvAdvanced = par.skill ? livello(par.skill, SKILL.advancedIndustry) : 0
-  const riduzioneSkill = (1 - INDUSTRIA.riduzioneIndustry * lvIndustry) * (1 - INDUSTRIA.riduzioneAdvancedIndustry * lvAdvanced)
   // Ore-linea: la somma dei lavori. Durata: ogni lavoro va sulla linea più libera, i più lunghi prima.
-  const tempi = lavori.map((l) => r.tempo * l.run * (1 - l.te / 100) * riduzioneSkill)
-  const secondi = tempi.reduce((s, x) => s + x, 0)
+  const secondi = lavori.reduce((s, l) => s + l.secondi, 0)
   const carico = new Array<number>(linee).fill(0)
-  for (const x of [...tempi].sort((a, b) => b - a)) {
+  for (const x of lavori.map((l) => l.secondi).sort((a, b) => b - a)) {
     const i = carico.indexOf(Math.min(...carico))
     carico[i] += x
   }
@@ -553,6 +614,14 @@ function calcolaCon(
     : []
 
   const pianificabile = !blocchi.some((b) => b.tipo === 'run-blueprint')
+  // Il blueprint che non hai: per il T1 quello del prodotto (il calcolo lo simula), per il T2 l'originale
+  // T1 da copiare quando le copie T1 che hai non bastano per i tentativi
+  let blueprintMancante: number | null = null
+  if (par.miei) {
+    if (!r.invenzione && !mio) blueprintMancante = r.blueprint
+    if (inventa && invenzione && invenzione.runDaCopiare > 0 && !par.miei.get(inventa.blueprintT1)?.originale)
+      blueprintMancante = inventa.blueprintT1
+  }
   return {
     ricetta: r,
     mio,
@@ -586,6 +655,7 @@ function calcolaCon(
     datiCompleti: completa(qualita),
     blocchi,
     pianificabile,
+    blueprintMancante,
     eseguibile: pianificabile && blocchi.length === 0,
   }
 }
@@ -608,10 +678,10 @@ export function probabilitaAlmeno(k: number, n: number, p: number): number {
   return Math.min(1, Math.max(0, 1 - meno))
 }
 
-/** Datacore (e decryptor) da comprare per i tentativi attesi: tentativi interi, mai una frazione. */
+/** Datacore (e decryptor) da comprare per i tentativi che prepari: tentativi interi, mai una frazione. */
 export function datacoreNecessari(c: Calcolo): { id: number; quantita: number }[] {
   if (!c.invenzione) return []
-  const tentativi = Math.ceil(c.invenzione.tentativiMedi)
+  const tentativi = c.invenzione.tentativiPianificati
   return c.invenzione.datacore.map((d) => ({ id: d.id, quantita: d.quantita * tentativi }))
 }
 

@@ -10,6 +10,7 @@ export type AttivitaIndice = 'produzione' | 'invenzione' | 'copia'
 export type Mancanza =
   | { tipo: 'prezzo'; id: number } // nessun prezzo di mercato nell'hub
   | { tipo: 'prezzo-riferimento'; id: number } // prezzo «adjusted» di CCP assente: tassa del lavoro incompleta
+  | { tipo: 'tempo'; id: number } // tempo di copia del blueprint assente nei dati di CCP: durata non nota
   | { tipo: 'indice'; attivita: AttivitaIndice } // indice di costo del sistema non pubblicato da CCP
 
 export interface Qualita {

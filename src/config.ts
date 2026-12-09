@@ -425,6 +425,7 @@ export const MOTORE_INDUSTRIA = {
   stressMateriali: 0.1, // i materiali costano il 10% in più
   convieneProdurre: 0.05, // un componente si produce se costa almeno il 5% meno che comprarlo
   profonditaComponenti: 3, // livelli di componenti da esplorare
+  provePiano: 16, // piano condiviso: quanti ordini dei lotti provare (il migliore tra questi, non per forza il migliore possibile)
 }
 
 // Raffinazione del minerale (scheda Industria → Minerale). La resa base delle stazioni NPC

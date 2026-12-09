@@ -68,11 +68,12 @@ export interface ScenarioLotto {
   scorte: ScorteUsate[]
   valoreScorte: number // costo opportunità delle scorte usate
   daComprare: number // materiali da comprare (cassa)
-  cassa: number // ISK da spendere: materiali da comprare, tasse dei lavori, invenzione (cassa media)
+  cassa: number // ISK da spendere: materiali da comprare, tasse dei lavori, invenzione (tentativi interi)
   costoEconomico: number // costo del lotto con le scorte al loro valore di vendita: è il capitale impegnato
   utile: number // incassi − costo economico: quanto rende in più che vendere le scorte
   margine: number
-  giorniProduzione: number // lavori divisi sulle linee, trasporti inclusi
+  giorniProduzione: number // copie e invenzione (T2), poi i lavori sulle linee, trasporti inclusi
+  giorniScienza: number // T2: copie e invenzione prima della produzione
   giorniVendita: number | null // null = vendite giornaliere non note
   giorniCiclo: number | null // dall'acquisto all'incasso
   oreLinea: number
@@ -118,19 +119,22 @@ export function valutaLotto(d: DatiLotto, run: number): ScenarioLotto {
     valoreScorte += valore
   }
   const daComprare = Math.max(0, c.costoMateriali - risparmio)
-  const cassa = daComprare + c.costoLavoro + (c.invenzione?.cassaMedia ?? 0)
+  // Cassa: i tentativi d'invenzione sono interi e consumano le risorse anche se falliscono
+  const cassa = daComprare + c.costoLavoro + (c.invenzione?.cassaTentativi ?? 0)
   const costoEconomico = c.costo - risparmio + valoreScorte
   const utile = c.ricavo - costoEconomico
 
   const trasporto = d.trasporto ? (2 * M.oreTrasporto) / 24 : 0
-  const giorniProduzione = c.durata / GIORNO + trasporto
+  // T2: la produzione parte quando arrivano le copie inventate (copia del T1, poi invenzione)
+  const giorniScienza = c.invenzione ? ((c.invenzione.durataCopia ?? 0) + c.invenzione.durataInvenzione) / GIORNO : 0
+  const giorniProduzione = giorniScienza + c.durata / GIORNO + trasporto
   const ritmo = d.vendutiAlGiorno !== null ? d.vendutiAlGiorno * d.quotaMercato : null
   const giorniVendita = d.par.modoVendita === 'subito' ? 0 : ritmo !== null && ritmo > 0 ? c.pezzi / ritmo : null
   const giorniCiclo = giorniVendita === null ? null : giorniProduzione + giorniVendita
   const minutiAttivi =
     M.minutiAcquisto +
     c.lavori.length * M.minutiPerLavoro +
-    (c.invenzione ? Math.ceil(c.invenzione.tentativiMedi) * M.minutiPerLavoro : 0) +
+    (c.invenzione ? (c.invenzione.lavoriCopia.length + c.invenzione.lavoriInvenzione.length) * M.minutiPerLavoro : 0) +
     (d.trasporto ? 2 * M.minutiTrasporto : 0) +
     (d.par.modoVendita === 'subito'
       ? M.minutiVenditaSubito
@@ -148,6 +152,7 @@ export function valutaLotto(d: DatiLotto, run: number): ScenarioLotto {
     utile,
     margine: costoEconomico > 0 ? utile / costoEconomico : 0,
     giorniProduzione,
+    giorniScienza,
     giorniVendita,
     giorniCiclo,
     oreLinea,
@@ -204,7 +209,7 @@ export function piuPiccolo(vale: (n: number) => boolean, massimo: number): numbe
 }
 
 /** Il lotto è accettabile: rende, ha il margine minimo, si può fare e i dati sono completi. */
-function accettabile(s: ScenarioLotto): boolean {
+export function accettabile(s: ScenarioLotto): boolean {
   const c = s.calcolo
   return s.utile > 0 && s.margine >= INDUSTRIA.margineMinimo && c.eseguibile && !c.prezziMancanti && c.datiCompleti
 }
@@ -424,6 +429,7 @@ export function alternativeMateriali(d: DatiLotto, c: Calcolo, perProdotto: Map<
 // ---------- classifica ----------
 
 export interface Proposta {
+  dati: DatiLotto // i dati del lotto: il piano li riusa con le risorse che restano
   lotto: RisultatoLotto
   scelto: ScenarioLotto // il lotto consigliato
   vendutiAlGiorno: number
@@ -489,22 +495,20 @@ export async function cercaDaCostruire(
     try {
       const v = await venditeDelProdotto(hub, c.ricetta.prodotto)
       if (v.costante && v.vecchio && v.alGiorno >= INDUSTRIA.vendutiMinimi) {
-        const lotto = cercaLotto(
-          {
-            ricetta: c.ricetta,
-            par: { ...par, indici },
-            prezzi,
-            adjusted,
-            orizzonteGiorni: scelta.orizzonteGiorni,
-            cassa,
-            vendutiAlGiorno: v.alGiorno,
-            quotaMercato: INDUSTRIA.quotaMercato,
-            trasporto: sistemaProduzione !== hub.sistema,
-          },
-          scelta.obiettivo,
-        )
+        const dati: DatiLotto = {
+          ricetta: c.ricetta,
+          par: { ...par, indici },
+          prezzi,
+          adjusted,
+          orizzonteGiorni: scelta.orizzonteGiorni,
+          cassa,
+          vendutiAlGiorno: v.alGiorno,
+          quotaMercato: INDUSTRIA.quotaMercato,
+          trasporto: sistemaProduzione !== hub.sistema,
+        }
+        const lotto = cercaLotto(dati, scelta.obiettivo)
         const s = lotto.scelto
-        if (s && s.margine <= INDUSTRIA.margineMassimo) proposte.push({ lotto, scelto: s, vendutiAlGiorno: v.alGiorno })
+        if (s && s.margine <= INDUSTRIA.margineMassimo) proposte.push({ dati, lotto, scelto: s, vendutiAlGiorno: v.alGiorno })
       }
     } catch {
       /* prodotto senza storico: lo saltiamo */

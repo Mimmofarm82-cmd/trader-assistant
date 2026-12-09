@@ -13,6 +13,7 @@ export interface MioBlueprint {
   te: number
   run: number // run disponibili: infiniti per l'originale, la somma delle copie migliori per le copie
   copie: number // quante copie con questi ME e TE
+  originali?: number // quanti originali con questi ME e TE (senza: uno). Ogni originale fa un lavoro alla volta
   runCopie?: number[] // i run di ogni copia: ogni copia è un lavoro a sé (senza, una copia sola con `run`)
   occupati: number // di questi blueprint, quanti sono in un lavoro non ancora consegnato
 }
@@ -90,6 +91,7 @@ export function riepilogoBlueprint(elenco: BlueprintIndividuale[]): MieiBlueprin
       te: b.te,
       run: b.originale ? Infinity : (b.run ?? 0),
       copie: b.originale ? 0 : 1,
+      ...(b.originale ? { originali: b.quantita } : {}),
       runCopie: b.originale ? [] : [b.run ?? 0],
       occupati: b.lavoro ? 1 : 0,
     }
@@ -103,7 +105,7 @@ export function riepilogoBlueprint(elenco: BlueprintIndividuale[]): MieiBlueprin
         c.run += nuovo.run
         c.copie += 1
         c.runCopie = [...(c.runCopie ?? []), b.run ?? 0]
-      }
+      } else c.originali = (c.originali ?? 1) + (nuovo.originali ?? 1)
       c.occupati += nuovo.occupati
     }
   }

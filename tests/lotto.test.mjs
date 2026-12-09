@@ -80,13 +80,23 @@ test('cassa: il lotto si ferma ai run che puoi pagare (materiali e tasse dei lav
   assert.equal(r.vincolo, 'budget')
 })
 
-test('lavori da 36 o 48 ore entrano in un piano di più giorni; con due linee il lotto si divide', () => {
+test('lavori da 36 o 48 ore entrano in un piano di più giorni; un originale fa un lavoro alla volta', () => {
   const lungo = { ...t1, tempo: 36 * 3600 }
   const una = lotto.cercaLotto(dati({ ricetta: lungo, par: { ...par, modoVendita: 'subito' } }), 'utile')
   assert.equal(limite(una, 'linee'), 2) // due run: 3 giorni
-  const due = lotto.cercaLotto(dati({ ricetta: lungo, par: { ...par, modoVendita: 'subito', linee: 2 } }), 'utile')
+  // Due linee ma un blueprint solo: il blueprint resta nel lavoro, quindi un lavoro alla volta
+  const unoSolo = lotto.cercaLotto(dati({ ricetta: lungo, par: { ...par, modoVendita: 'subito', linee: 2 } }), 'utile')
+  assert.equal(limite(unoSolo, 'linee'), 2)
+  assert.deepEqual(lotto.valutaLotto(dati({ ricetta: lungo, par: { ...par, linee: 2 } }), 4).calcolo.lavori.map((l) => l.run), [4])
+  const unOriginale = new Map([[222, { originale: true, me: 0, te: 0, run: Infinity, copie: 0, occupati: 0 }]])
+  assert.deepEqual(lotto.valutaLotto(dati({ ricetta: lungo, par: { ...par, linee: 2, miei: unOriginale } }), 4).calcolo.lavori.map((l) => l.run), [4])
+  // Due originali uguali e due linee: due lavori insieme
+  const dueOriginali = new Map([[222, { originale: true, me: 0, te: 0, run: Infinity, copie: 0, originali: 2, occupati: 0 }]])
+  const due = lotto.cercaLotto(dati({ ricetta: lungo, par: { ...par, modoVendita: 'subito', linee: 2, miei: dueOriginali } }), 'utile')
   assert.equal(limite(due, 'linee'), 4) // due lavori da 2 run: 3 giorni
-  assert.deepEqual(lotto.valutaLotto(dati({ ricetta: lungo, par: { ...par, linee: 2 } }), 4).calcolo.lavori.map((l) => l.run), [2, 2])
+  const quattro = lotto.valutaLotto(dati({ ricetta: lungo, par: { ...par, linee: 2, miei: dueOriginali } }), 4).calcolo
+  assert.deepEqual(quattro.lavori.map((l) => [l.run, l.origine, l.secondi]), [[2, 'originale', 72 * 3600], [2, 'originale', 72 * 3600]])
+  assert.equal(quattro.durata, 72 * 3600)
   const quarantotto = lotto.cercaLotto(dati({ ricetta: { ...t1, tempo: 48 * 3600 }, par: { ...par, modoVendita: 'subito' } }), 'utile')
   assert.equal(quarantotto.scelto.run, 1)
   const unGiorno = lotto.cercaLotto(dati({ ricetta: lungo, orizzonteGiorni: 1, par: { ...par, modoVendita: 'subito' } }), 'utile')
