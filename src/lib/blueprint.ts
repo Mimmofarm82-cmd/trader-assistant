@@ -15,6 +15,7 @@ export interface MioBlueprint {
   copie: number // quante copie con questi ME e TE
   originali?: number // quanti originali con questi ME e TE (senza: uno). Ogni originale fa un lavoro alla volta
   runCopie?: number[] // i run di ogni copia: ogni copia è un lavoro a sé (senza, una copia sola con `run`)
+  idCopie?: number[] // l'ID dell'oggetto di ogni copia, nello stesso ordine di runCopie (se letto da CCP)
   occupati: number // di questi blueprint, quanti sono in un lavoro non ancora consegnato
 }
 
@@ -93,6 +94,7 @@ export function riepilogoBlueprint(elenco: BlueprintIndividuale[]): MieiBlueprin
       copie: b.originale ? 0 : 1,
       ...(b.originale ? { originali: b.quantita } : {}),
       runCopie: b.originale ? [] : [b.run ?? 0],
+      idCopie: b.originale ? [] : [b.itemId],
       occupati: b.lavoro ? 1 : 0,
     }
     const c = m.get(b.typeId)
@@ -105,6 +107,7 @@ export function riepilogoBlueprint(elenco: BlueprintIndividuale[]): MieiBlueprin
         c.run += nuovo.run
         c.copie += 1
         c.runCopie = [...(c.runCopie ?? []), b.run ?? 0]
+        c.idCopie = [...(c.idCopie ?? []), b.itemId]
       } else c.originali = (c.originali ?? 1) + (nuovo.originali ?? 1)
       c.occupati += nuovo.occupati
     }

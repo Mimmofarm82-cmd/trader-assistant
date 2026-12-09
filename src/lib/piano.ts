@@ -4,6 +4,7 @@
 // Un piano non spende niente e non avvia niente: comprare e avviare i lavori lo fa il giocatore nel gioco.
 // Gli incassi futuri non finanziano gli acquisti: la cassa del piano è quella che hai adesso.
 import { MOTORE_INDUSTRIA } from '../config'
+import type { MieiBlueprint } from './blueprint'
 import { datacoreNecessari, type Calcolo } from './industria'
 import {
   accettabile,
@@ -27,6 +28,16 @@ export interface RisorsePiano {
   linee: number[] // produzione: per ogni linea, da quando è libera (Infinity = ferma, per esempio in pausa)
   laboratori: number[] // copia e invenzione: per ogni laboratorio, da quando è libero
   originali: Map<number, number[]> // tipo di blueprint → per ogni originale, da quando è libero (un lavoro alla volta)
+  // Le copie (BPC) una per una: run che restano e da quando sono libere. Senza, si leggono dai blueprint
+  // dei candidati. Un run usato da un lotto non torna; la copia resta occupata finché il suo lavoro finisce.
+  copie?: Map<number, CopiaPiano[]>
+}
+
+/** Una copia di blueprint che il piano può usare: per copie T1 (invenzione) e copie T1 o T2 (produzione). */
+export interface CopiaPiano {
+  itemId: number | null // l'oggetto nel gioco, se letto da CCP
+  run: number // run che restano
+  libera: number // ms: da quando la si può usare
 }
 
 export interface CandidatoPiano {
@@ -43,6 +54,7 @@ export interface LavoroPiano {
   posto: number // numero della linea (produzione) o del laboratorio (copia e invenzione), da 0
   inizio: number
   fine: number
+  copie?: number[] // ID delle copie usate (produzione con una copia, invenzione con le copie T1 che hai), se noti
 }
 
 export interface LottoPiano {
@@ -55,12 +67,12 @@ export interface LottoPiano {
   fineVendite: number | null // stima, se le vendite sono note
 }
 
-export type MotivoEscluso = 'blueprint' | 'cassa' | 'linee' | 'non-rende'
+export type MotivoEscluso = 'blueprint' | 'copie' | 'cassa' | 'linee' | 'non-rende'
 
 export interface EsclusoPiano {
   candidato: number
   motivo: MotivoEscluso
-  blueprint?: number // per «blueprint»: quello che manca
+  blueprint?: number // per «blueprint» e «copie»: quello che manca, o le cui copie sono già usate dai lotti prima
 }
 
 export interface Piano {
@@ -86,6 +98,54 @@ interface Stato {
   linee: number[]
   laboratori: number[]
   originali: Map<number, number[]>
+  copie: Map<number, CopiaPiano[]>
+}
+
+const copiaCopie = (m: Map<number, CopiaPiano[]>) => new Map([...m].map(([k, v]) => [k, v.map((c) => ({ ...c }))]))
+
+/** Le copie di partenza, dai blueprint dei candidati (vengono dallo stesso personaggio: basta il primo). */
+export function copieDai(candidati: CandidatoPiano[], ora: number): Map<number, CopiaPiano[]> {
+  const m = new Map<number, CopiaPiano[]>()
+  for (const c of candidati)
+    for (const [tipo, x] of c.dati.par.miei ?? []) {
+      if (x.originale || m.has(tipo)) continue
+      const run = x.runCopie?.length ? x.runCopie : [x.run]
+      m.set(tipo, run.map((r, i) => ({ itemId: x.idCopie?.[i] ?? null, run: Math.max(0, r), libera: ora })))
+    }
+  return m
+}
+
+/** I blueprint come li vede un lotto: le copie con i soli run che i lotti prima non hanno preso. */
+export function mieiConCopie(miei: MieiBlueprint | null | undefined, copie: Map<number, CopiaPiano[]>): MieiBlueprint | null | undefined {
+  if (!miei) return miei
+  const m = new Map(miei)
+  for (const [tipo, x] of miei) {
+    if (x.originale) continue
+    const restano = (copie.get(tipo) ?? []).filter((c) => c.run > 0).sort((a, b) => b.run - a.run)
+    if (restano.length === 0) m.delete(tipo)
+    else
+      m.set(tipo, {
+        ...x,
+        run: restano.reduce((s, c) => s + c.run, 0),
+        copie: restano.length,
+        runCopie: restano.map((c) => c.run),
+        idCopie: restano.map((c) => c.itemId ?? 0),
+      })
+  }
+  return m
+}
+
+/** Prende `run` run dalle copie, prima quelle con più run (come lavoriDelleCopie): le copie usate, con i run presi. */
+function prendiCopie(copie: CopiaPiano[] | undefined, run: number): { copia: CopiaPiano; presi: number }[] {
+  const usate: { copia: CopiaPiano; presi: number }[] = []
+  let resto = run
+  for (const c of [...(copie ?? [])].filter((x) => x.run > 0).sort((a, b) => b.run - a.run)) {
+    if (resto <= 0) break
+    const presi = Math.min(c.run, resto)
+    usate.push({ copia: c, presi })
+    resto -= presi
+  }
+  return usate
 }
 
 const primoLibero = (v: number[]) => v.reduce((m, x, i) => (x < v[m] ? i : m), 0)
@@ -97,18 +157,21 @@ interface Programma {
   linee: number[]
   laboratori: number[]
   originali: Map<number, number[]>
+  copie: Map<number, CopiaPiano[]> // con i run presi da questo lotto e le copie occupate fino ai suoi lavori
 }
 
 /**
  * Mette in fila i lavori di un lotto sulle risorse libere, senza cambiarle: copie del T1 e invenzione
  * sui laboratori (prima le copie, poi i tentativi), poi la produzione sulle linee. Ogni originale fa
- * un lavoro alla volta; la produzione T2 parte quando arrivano le copie inventate. null se manca
- * l'originale da copiare.
+ * un lavoro alla volta; la produzione T2 parte quando arrivano le copie inventate. Le copie che hai
+ * si prenotano una per una: un run preso non torna, e una copia in un lavoro aspetta che finisca.
+ * null se manca l'originale da copiare.
  */
 export function programma(c: Calcolo, s: Stato, ora: number, trasporto: boolean): Programma | null {
   const linee = [...s.linee]
   const laboratori = [...s.laboratori]
   const originali = new Map(s.originali)
+  const copie = copiaCopie(s.copie)
   const presi = (tipo: number) => {
     const v = [...(originali.get(tipo) ?? [])]
     originali.set(tipo, v)
@@ -136,27 +199,47 @@ export function programma(c: Calcolo, s: Stato, ora: number, trasporto: boolean)
         copieArrivate = Math.max(copieArrivate, fine)
       }
     }
+    // Le copie T1 che hai: i loro run si prendono adesso; l'invenzione aspetta che siano libere
+    const usateT1 = prendiCopie(copie.get(t1), inv.runCopieT1)
+    for (const u of usateT1) {
+      copieArrivate = Math.max(copieArrivate, u.copia.libera)
+      u.copia.run -= u.presi
+    }
+    const idT1 = usateT1.map((u) => u.copia.itemId).filter((x): x is number => x !== null)
+    let fineInvenzione = copieArrivate
     for (const run of [...inv.lavoriInvenzione].sort((a, b) => b - a)) {
       const l = primoLibero(laboratori)
       const inizio = Math.max(copieArrivate, laboratori[l])
       const fine = inizio + run * inv.tempoInvenzioneRun * 1000
       laboratori[l] = fine
-      lavori.push({ fase: 'invenzione', blueprint: t1, run, posto: l, inizio, fine })
+      lavori.push({ fase: 'invenzione', blueprint: t1, run, posto: l, inizio, fine, ...(idT1.length ? { copie: idT1 } : {}) })
       dopoScienza = Math.max(dopoScienza, fine)
+      fineInvenzione = Math.max(fineInvenzione, fine)
     }
+    for (const u of usateT1) u.copia.libera = Math.max(u.copia.libera, fineInvenzione)
   }
-  // Produzione: i lavori più lunghi prima, ognuno sulla linea libera prima
+  // Produzione con le copie che hai: un lavoro per copia, nello stesso ordine di lavoriDelleCopie
   const bp = c.ricetta.blueprint
-  for (const x of [...c.lavori].sort((a, b) => b.secondi - a.secondi)) {
+  const conCopia = new Map<number, { copia: CopiaPiano; presi: number }>() // indice del lavoro → copia
+  const daCopie = c.lavori.map((x, i) => [x, i] as const).filter(([x]) => x.origine === 'copia')
+  const usate = prendiCopie(copie.get(bp), daCopie.reduce((s, [x]) => s + x.run, 0))
+  daCopie.forEach(([, i], k) => usate[k] && conCopia.set(i, usate[k]))
+  // Produzione: i lavori più lunghi prima, ognuno sulla linea libera prima
+  for (const [x, i] of c.lavori.map((x, i) => [x, i] as const).sort((a, b) => b[0].secondi - a[0].secondi)) {
     const orig = x.origine === 'originale' ? presi(bp) : null
     if (orig && orig.length === 0) orig.push(ora) // l'originale c'è (il calcolo lo usa): libero adesso
+    const u = conCopia.get(i)
     const l = primoLibero(linee)
     const o = orig ? primoLibero(orig) : -1
-    const inizio = Math.max(dopoScienza, linee[l], orig ? orig[o] : -Infinity)
+    const inizio = Math.max(dopoScienza, linee[l], orig ? orig[o] : -Infinity, u ? u.copia.libera : -Infinity)
     const fine = inizio + x.secondi * 1000
     linee[l] = fine
     if (orig) orig[o] = fine
-    lavori.push({ fase: 'produzione', blueprint: bp, run: x.run, posto: l, inizio, fine })
+    if (u) {
+      u.copia.run -= u.presi
+      u.copia.libera = fine
+    }
+    lavori.push({ fase: 'produzione', blueprint: bp, run: x.run, posto: l, inizio, fine, ...(u?.copia.itemId ? { copie: [u.copia.itemId] } : {}) })
   }
   if (lavori.length === 0) return null
   const fine = Math.max(...lavori.map((x) => x.fine))
@@ -167,12 +250,19 @@ export function programma(c: Calcolo, s: Stato, ora: number, trasporto: boolean)
     linee,
     laboratori,
     originali,
+    copie,
   }
 }
 
-/** Il valore di un piano per l'obiettivo: gli stessi criteri del lotto singolo, sull'insieme. */
+/**
+ * Il valore di un piano per l'obiettivo: gli stessi criteri del lotto singolo (punteggio in lotto.ts),
+ * sull'insieme. «Rientro veloce» è lo stesso nei due posti: vince chi riporta prima la cassa (meno
+ * giorni fino all'ultimo incasso, o all'ultima produzione se le vendite non sono note), non chi fa più
+ * utile al giorno. Un piano vuoto non ha valore (−∞): non vince mai su un piano con lotti, nemmeno
+ * quando i punteggi sono negativi come i giorni del rientro.
+ */
 export function valorePiano(lotti: LottoPiano[], obiettivo: ObiettivoLotto, ora: number): number {
-  if (lotti.length === 0) return 0
+  if (lotti.length === 0) return -Infinity
   const utile = lotti.reduce((s, l) => s + l.scenario.utile, 0)
   const ultimo = Math.max(...lotti.map((l) => l.fineVendite ?? l.fineProduzione))
   const giorni = (ultimo - ora) / GIORNO
@@ -184,12 +274,20 @@ export function valorePiano(lotti: LottoPiano[], obiettivo: ObiettivoLotto, ora:
       return capitale > 0 && giorni > 0 ? utile / capitale / giorni : 0
     }
     case 'rientro':
-      return giorni > 0 ? utile / giorni : 0
+      return -giorni // come nel lotto: prima torna la cassa, meglio è
     case 'pocoLavoro': {
       const minuti = lotti.reduce((s, l) => s + l.scenario.minutiAttivi, 0)
       return minuti > 0 ? utile / (minuti / 60) : 0
     }
   }
+}
+
+/** Il piano `a` è migliore di `b`: più lotti di zero, poi il valore per l'obiettivo, a pari valore più utile. */
+export function migliore(a: Piano, b: Piano | null): boolean {
+  if (!b) return true
+  if ((a.lotti.length > 0) !== (b.lotti.length > 0)) return a.lotti.length > 0
+  if (Math.abs(a.valore - b.valore) > 1e-9 && Number.isFinite(a.valore - b.valore)) return a.valore > b.valore
+  return a.utile > b.utile + 1e-6
 }
 
 /** Un piano con i lotti presi in quest'ordine: ognuno con le risorse che i precedenti hanno lasciato. */
@@ -200,44 +298,61 @@ function costruisci(candidati: CandidatoPiano[], ris: RisorsePiano, obiettivo: O
     linee: [...ris.linee],
     laboratori: [...ris.laboratori],
     originali: new Map([...ris.originali].map(([k, v]) => [k, [...v]])),
+    copie: copiaCopie(ris.copie ?? copieDai(candidati, ris.ora)),
   }
   const limite = ris.ora + ris.orizzonteGiorni * GIORNO
   const lotti: LottoPiano[] = []
   const esclusi: EsclusoPiano[] = []
   for (const i of ordine) {
     const base = candidati[i].dati
-    const d: DatiLotto = { ...base, orizzonteGiorni: ris.orizzonteGiorni, cassa: Math.max(0, stato.cassa), scorte: new Map(stato.scorte) }
+    // Il lotto vede solo quello che resta: cassa, scorte e i run delle copie non presi dai lotti prima
+    const miei = mieiConCopie(base.par.miei, stato.copie)
+    const d: DatiLotto = {
+      ...base,
+      par: { ...base.par, miei },
+      orizzonteGiorni: ris.orizzonteGiorni,
+      cassa: Math.max(0, stato.cassa),
+      scorte: new Map(stato.scorte),
+    }
     const mancante = valutaLotto(d, 1).calcolo.blueprintMancante
     if (mancante !== null) {
-      esclusi.push({ candidato: i, motivo: 'blueprint', blueprint: mancante })
+      // Le copie c'erano, ma i loro run sono già dei lotti prima: senza un originale non se ne fanno altre
+      const finite = base.par.miei?.get(mancante)?.originale === false
+      esclusi.push({ candidato: i, motivo: finite ? 'copie' : 'blueprint', blueprint: mancante })
       continue
     }
     const r = cercaLotto(d, obiettivo)
     if (!r.scelto) {
       const motivo: MotivoEscluso =
-        r.massimo === 0 && r.vincolo === 'budget' ? 'cassa' : r.massimo === 0 && r.vincolo === 'linee' ? 'linee' : 'non-rende'
-      esclusi.push({ candidato: i, motivo })
+        r.massimo === 0 && r.vincolo === 'budget'
+          ? 'cassa'
+          : r.massimo === 0 && r.vincolo === 'linee'
+            ? 'linee'
+            : r.massimo === 0 && r.vincolo === 'blueprint' && base.par.miei?.get(base.ricetta.blueprint)?.originale === false
+              ? 'copie'
+              : 'non-rende'
+      esclusi.push({ candidato: i, motivo, ...(motivo === 'copie' ? { blueprint: base.ricetta.blueprint } : {}) })
       continue
     }
-    // Le linee e i laboratori possono essere già presi dai lotti prima: se non finisce in tempo, meno run
+    // Le linee e i laboratori possono essere già presi dai lotti prima. Quanti run entrano ancora è un
+    // limite fisico (cresce con i run): lo cerco a metà, poi rifaccio la scelta del lotto entro quel limite,
+    // perché un lotto più piccolo può rendere anche se quello più grande no (V01).
     const prova = (x: ScenarioLotto) => programma(x.calcolo, stato, ris.ora, base.trasporto)
     let s = r.scelto
     let p = prova(s)
     if (!p || p.fineProduzione > limite) {
-      const minimo = r.minimo ?? 1
       const entra = (n: number) => {
         const q = prova(valutaLotto(d, n))
         return q !== null && q.fineProduzione <= limite
       }
-      const k = s.run > minimo ? piuGrande((k) => entra(minimo + k - 1), s.run - minimo) : 0
-      const n = k > 0 ? minimo + k - 1 : 0
-      const x = n > 0 ? valutaLotto(d, n) : null
-      p = x ? prova(x) : null
-      if (!x || !p || !accettabile(x)) {
+      const nMax = piuGrande(entra, Math.min(r.massimo, s.run))
+      const ridotto = nMax > 0 ? cercaLotto(d, obiettivo, nMax).scelto : null
+      p = ridotto ? prova(ridotto) : null
+      if (!ridotto || !p || p.fineProduzione > limite || !accettabile(ridotto)) {
         esclusi.push({ candidato: i, motivo: 'linee' })
         continue
       }
-      s = x
+      s = ridotto
     }
     if (s.cassa > stato.cassa + 1e-6) {
       esclusi.push({ candidato: i, motivo: 'cassa' })
@@ -249,6 +364,7 @@ function costruisci(candidati: CandidatoPiano[], ris: RisorsePiano, obiettivo: O
     stato.linee = p.linee
     stato.laboratori = p.laboratori
     stato.originali = p.originali
+    stato.copie = p.copie
     lotti.push({
       candidato: i,
       scenario: s,
@@ -318,12 +434,12 @@ export function pianifica(
   const rapporti = base.map(perCassa)
   prova([...base].sort((a, b) => rapporti[b] - rapporti[a]))
 
-  let migliore: Piano | null = null
+  let scelto: Piano | null = null
   for (const o of ordini) {
     const p = costruisci(fissati, ris, obiettivo, o)
-    if (!migliore || p.valore > migliore.valore + 1e-9) migliore = p
+    if (migliore(p, scelto)) scelto = p
   }
-  return { ...migliore!, prove: ordini.length }
+  return { ...scelto!, prove: ordini.length }
 }
 
 /** Che cosa comprare per tutto il piano: materiali meno le scorte usate, più datacore e decryptor. */

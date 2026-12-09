@@ -150,7 +150,8 @@ test('blueprint uno per uno: luogo, run, lavoro che li occupa; il riepilogo è u
   assert.equal(elenco[2].run, null)
   assert.equal(elenco[2].lavoro, null) // lavoro già consegnato: libero
   const r = bp.riepilogoBlueprint(elenco)
-  assert.deepEqual(r.get(222), { originale: false, me: 10, te: 20, run: 10, copie: 2, runCopie: [4, 6], occupati: 1 })
+  // 9/12/2026: il riepilogo tiene anche l'ID di ogni copia (idCopie), per prenotarle una per una nel piano (V02)
+  assert.deepEqual(r.get(222), { originale: false, me: 10, te: 20, run: 10, copie: 2, runCopie: [4, 6], idCopie: [1, 2], occupati: 1 })
   assert.equal(r.get(333).originale, true)
 })
 

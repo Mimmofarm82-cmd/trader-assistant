@@ -151,6 +151,8 @@ function notaLimite(l: Limite, r: RisultatoLotto, x: ContestoLotto, b: Base, cas
             n: decimale(x.vendite.alGiorno),
             giorni: testoGiorni(r.orizzonteGiorni),
           })
+    case 'calendario':
+      return t('linee e laboratori già presi dai lotti prima nel piano')
   }
 }
 
@@ -174,6 +176,8 @@ function motivoNessuno(r: RisultatoLotto): string {
       return t('Le tue copie non hanno run.')
     case 'domanda':
       return t('Con la tua quota delle vendite non vendi nemmeno un run entro {giorni}.', { giorni: testoGiorni(r.orizzonteGiorni) })
+    case 'calendario':
+      return t('Le linee e i laboratori sono già presi dai lotti prima nel piano.')
   }
 }
 
@@ -353,10 +357,14 @@ export function LottoConsigliato({
             </button>
           </div>
           <p className="piccolo">
-            {r.candidati.length === 1
-              ? t('C’è una sola quantità possibile tra il lotto minimo e il massimo.')
-              : t('Ho ricalcolato per intero {n} quantità, dal lotto minimo al massimo: questa è la migliore per l’obiettivo.', {
-                  n: formattaNumero(r.candidati.length),
+            {r.completa
+              ? t('Ho ricalcolato per intero tutte le quantità da 1 al massimo ({n}): {ok} rendono abbastanza e questa è la migliore per l’obiettivo.', {
+                  n: formattaNumero(r.provate),
+                  ok: formattaNumero(r.candidati.length),
+                })
+              : t('Ho ricalcolato per intero {n} quantità scelte tra 1 e il massimo (le prime, una griglia e i punti dove i conti cambiano: compratori, copie, linee, scorte): {ok} rendono abbastanza e questa è la migliore che ho trovato per l’obiettivo.', {
+                  n: formattaNumero(r.provate),
+                  ok: formattaNumero(r.candidati.length),
                 })}{' '}
             {r.vincolo
               ? t('Il massimo è {n} run: lo decide il limite «{limite}».', { n: formattaNumero(r.massimo), limite: LIMITI[r.vincolo]() })

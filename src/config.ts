@@ -414,6 +414,7 @@ export const MOTORE_INDUSTRIA = {
   orizzonti: [1, 3, 7, 14], // giorni tra cui scegliere
   orizzontePredefinito: 3,
   runMassimi: 100_000, // fin dove cerca il lotto più grande
+  esplorazioneCompleta: 128, // fino a questi run il lotto prova tutte le quantità; oltre, una scelta dichiarata (quantitaDaProvare)
   oreTrasporto: 1, // per tratta, se costruisci fuori dal sistema dell'hub (andata materiali, ritorno prodotti)
   minutiAcquisto: 5, // comprare i materiali con Multibuy
   minutiPerLavoro: 2, // avviare e consegnare un lavoro

@@ -27,7 +27,7 @@ import type { RispostaFuzzwork } from './trasporto'
 /** Che cosa conta di più nella scelta del lotto (e nella classifica: lo stesso criterio). */
 export type ObiettivoLotto = 'utile' | 'rendimento' | 'rientro' | 'pocoLavoro'
 
-export type TipoLimite = 'blueprint' | 'linee' | 'budget' | 'materiali' | 'compratori' | 'domanda'
+export type TipoLimite = 'blueprint' | 'linee' | 'budget' | 'materiali' | 'compratori' | 'domanda' | 'calendario'
 
 export interface Limite {
   tipo: TipoLimite
@@ -92,7 +92,9 @@ export interface RisultatoLotto {
   massimo: number // il limite più stretto (0 = nemmeno un run sta nei limiti)
   vincolo: TipoLimite | null // il limite che decide il massimo
   minimo: number | null // il lotto più piccolo con utile e margine minimo; null = nessuno entro il massimo
-  candidati: ScenarioLotto[] // le quantità ricalcolate per intero, dalla più piccola
+  candidati: ScenarioLotto[] // le quantità accettabili tra quelle ricalcolate per intero, dalla più piccola
+  provate: number // quantità ricalcolate per intero tra 1 e il massimo
+  completa: boolean // true: provate tutte; false: una scelta (vedi quantitaDaProvare)
   scelto: ScenarioLotto | null
   ripiego: boolean // l'obiettivo chiedeva un dato che manca (vendite): scelto per utile
   mancano: ('cassa' | 'vendite')[] // dati non noti: i limiti relativi non sono applicati
@@ -194,7 +196,11 @@ export function piuGrande(vale: (n: number) => boolean, massimo: number): number
   return basso
 }
 
-/** Il numero più piccolo tra 1 e `massimo` per cui `vale` è vera (falsa fino a un punto, poi vera); null se nessuno. */
+/**
+ * Il numero più piccolo tra 1 e `massimo` per cui `vale` è vera (falsa fino a un punto, poi vera); null se nessuno.
+ * Solo per condizioni che una volta vere restano vere: la convenienza di un lotto non lo è (V01), quindi
+ * cercaLotto non la usa.
+ */
 export function piuPiccolo(vale: (n: number) => boolean, massimo: number): number | null {
   if (!(massimo >= 1) || !vale(massimo)) return null
   if (vale(1)) return 1
@@ -229,10 +235,67 @@ export function punteggio(s: ScenarioLotto, obiettivo: ObiettivoLotto): number |
 }
 
 /**
+ * Le quantità da ricalcolare per intero tra 1 e `massimo`. La convenienza NON cresce o cala sempre
+ * con i run (un secondo compratore peggiore, le scorte finite, una copia in più, un lavoro in più):
+ * un lotto grande che perde non dice niente su quelli più piccoli. Così:
+ * - fino a `MOTORE_INDUSTRIA.esplorazioneCompleta` run le provo tutte;
+ * - oltre, una ricerca limitata e dichiarata: tutte le prime 32, una griglia che cresce del 15%, il
+ *   massimo, le soglie dove i conti cambiano (compratori del book uno per uno, run di ogni copia,
+ *   copie inventate, lavori divisi sulle linee, scorte che finiscono) e le quantità vicine (±1).
+ */
+export function quantitaDaProvare(d: DatiLotto, massimo: number): { quantita: number[]; completa: boolean } {
+  const M = MOTORE_INDUSTRIA
+  const massimoIntero = Math.floor(massimo)
+  if (!(massimoIntero >= 1)) return { quantita: [], completa: true }
+  if (massimoIntero <= M.esplorazioneCompleta)
+    return { quantita: Array.from({ length: massimoIntero }, (_, i) => i + 1), completa: true }
+  const r = d.ricetta
+  const q = new Set<number>()
+  const metti = (n: number) => {
+    for (const x of [Math.floor(n) - 1, Math.floor(n), Math.ceil(n), Math.ceil(n) + 1])
+      if (x >= 1 && x <= massimoIntero) q.add(x)
+  }
+  for (let n = 1; n <= 32; n++) q.add(n)
+  for (let n = 32; n < massimoIntero; n = Math.ceil(n * 1.15)) metti(n)
+  metti(massimoIntero)
+  const perRun = Math.max(1, r.quantita)
+  // Compratori: dove finisce ogni ordine d'acquisto, dal prezzo più alto
+  if (d.par.modoVendita === 'subito') {
+    if (d.par.book) {
+      let pezzi = 0
+      for (const o of d.par.book.ordini.filter((x) => x.is_buy_order && x.type_id === r.prodotto).sort((a, b) => b.price - a.price)) {
+        pezzi += Math.max(0, o.volume_remain)
+        metti(pezzi / perRun)
+      }
+    } else metti(Number(d.prezzi[r.prodotto]?.buy.volume ?? 0) / perRun)
+  }
+  // Copie: dove finisce ogni copia (un lavoro in più, un'altra ME)
+  const mio = d.par.miei?.get(r.blueprint)
+  let coperti = 0
+  if (mio && !mio.originale)
+    for (const x of [...(mio.runCopie?.length ? mio.runCopie : [mio.run])].sort((a, b) => b - a)) metti((coperti += Math.max(0, x)))
+  // T2: ogni copia inventata in più (run per copia senza decryptor; le vicine coprono i decryptor)
+  const passo = r.invenzione ? Math.max(1, r.invenzione.run) : 0
+  for (let k = 1; passo > 0 && k <= 60; k++) metti(coperti + k * passo)
+  // Lavori divisi sulle linee (più originali uguali)
+  const linee = Math.max(1, Math.floor(d.par.linee ?? 1))
+  for (let k = 1; linee > 1 && k <= 60; k++) metti(k * linee)
+  // Scorte: dove finiscono (oltre si compra)
+  for (const m of r.materiali) {
+    const hai = Math.max(0, Math.floor(d.scorte?.get(m.id) ?? 0))
+    if (hai > 0 && m.q > 0) metti(hai / m.q)
+  }
+  return { quantita: [...q].sort((a, b) => a - b), completa: false }
+}
+
+/**
  * Cerca il lotto: i limiti (blueprint, linee nell'orizzonte, cassa, materiali in vendita, compratori
  * o domanda), il lotto minimo che rende, e tra le quantità possibili la migliore per l'obiettivo.
+ * I limiti fisici e di cassa crescono con i run e si cercano a metà; la convenienza no, e si cerca
+ * fra le quantità di quantitaDaProvare (V01). `tetto` è un limite in più dato da chi chiama (il piano:
+ * linee e laboratori già presi dai lotti prima).
  */
-export function cercaLotto(d: DatiLotto, obiettivo: ObiettivoLotto): RisultatoLotto {
+export function cercaLotto(d: DatiLotto, obiettivo: ObiettivoLotto, tetto?: number): RisultatoLotto {
   const M = MOTORE_INDUSTRIA
   const r = d.ricetta
   const memoria = new Map<number, ScenarioLotto>()
@@ -245,14 +308,14 @@ export function cercaLotto(d: DatiLotto, obiettivo: ObiettivoLotto): RisultatoLo
   const limiti: Limite[] = []
   // Fin dove cercare: le linee non producono più di così nell'orizzonte (con margine), e mai oltre runMassimi
   const linee = Math.max(1, Math.floor(d.par.linee ?? 1))
-  const tetto = Math.min(
+  const soffitto = Math.min(
     M.runMassimi,
     Math.max(1, Math.ceil((2 * d.orizzonteGiorni * GIORNO * linee) / Math.max(1, scenario(1).calcolo.secondi))),
   )
-  // Un limite che arriva al tetto non decide niente: vale come «nessun limite» entro la ricerca
+  // Un limite che arriva al soffitto non decide niente: vale come «nessun limite» entro la ricerca
   const fin = (vale: (n: number) => boolean) => {
-    const n = piuGrande(vale, tetto)
-    return n >= tetto ? Infinity : n
+    const n = piuGrande(vale, soffitto)
+    return n >= soffitto ? Infinity : n
   }
 
   // Blueprint: le copie T1 fanno solo i loro run; l'originale tutti; per il T2 le copie si inventano
@@ -298,36 +361,72 @@ export function cercaLotto(d: DatiLotto, obiettivo: ObiettivoLotto): RisultatoLo
       stimato: true,
     })
   }
+  if (tetto !== undefined) limiti.push({ tipo: 'calendario', run: Math.max(0, Math.floor(tetto)), stimato: false })
 
   const stretto = limiti.reduce((a, b) => (b.run < a.run ? b : a))
-  const massimo = Math.min(tetto, stretto.run)
+  const massimo = Math.min(soffitto, stretto.run)
   const vincolo = Number.isFinite(stretto.run) ? stretto.tipo : null
-  const minimo = piuPiccolo((n) => accettabile(scenario(n)), massimo)
 
-  // Quantità candidate: dal minimo, raddoppiando, fino al massimo; ognuna ricalcolata per intero
-  const candidati: ScenarioLotto[] = []
-  if (minimo !== null) {
-    const quanti = new Set<number>()
-    for (let n = minimo; n < massimo; n *= 2) quanti.add(n)
-    quanti.add(massimo)
-    for (const n of [...quanti].sort((a, b) => a - b)) {
-      const s = scenario(n)
-      if (accettabile(s)) candidati.push(s)
+  // La convenienza: tutte le quantità da provare, ognuna ricalcolata per intero
+  const { quantita, completa } = quantitaDaProvare(d, massimo)
+  const ok = (n: number) => accettabile(scenario(n))
+  const valore = (n: number) => punteggio(scenario(n), obiettivo)
+  const accettate = quantita.filter(ok)
+  let minimo: number | null = accettate[0] ?? null
+  // Ricerca limitata: tra la quantità provata prima (che non va) e il minimo trovato non ho provato
+  // tutto; cerco a metà, che trova il minimo esatto quando lì la convenienza cresce con i run
+  if (!completa && minimo !== null && minimo > 1) {
+    let basso = quantita[quantita.indexOf(minimo) - 1] ?? 0
+    let alto = minimo
+    while (alto - basso > 1) {
+      const m = Math.floor((basso + alto) / 2)
+      if (ok(m)) alto = m
+      else basso = m
     }
+    minimo = alto
   }
   // Il migliore per l'obiettivo; se a tutti manca il dato che serve (le vendite), il migliore per utile
-  const valori = candidati.map((s) => punteggio(s, obiettivo))
-  const ripiego = candidati.length > 0 && valori.every((v) => v === null)
-  let scelto: ScenarioLotto | null = null
-  let migliore = -Infinity
-  candidati.forEach((s, i) => {
-    const v = ripiego ? s.utile : valori[i]
-    if (v !== null && v > migliore) {
-      migliore = v
-      scelto = s
+  const ripiego = accettate.length > 0 && accettate.every((n) => valore(n) === null)
+  const misura = (n: number) => (ripiego ? scenario(n).utile : (valore(n) ?? -Infinity))
+  let scelto: number | null = null
+  for (const n of accettate) if (scelto === null || misura(n) > misura(scelto)) scelto = n
+  // Ricerca limitata: intorno al migliore provo le quantità a metà strada con le vicine, finché ce ne sono
+  if (!completa && scelto !== null) {
+    let i = 0
+    for (let cambiato = true; cambiato && i < 40; i++) {
+      cambiato = false
+      const provate = [...memoria.keys()].filter((n) => n <= massimo).sort((a, b) => a - b)
+      const k = provate.indexOf(scelto)
+      for (const vicina of [provate[k - 1], provate[k + 1]]) {
+        if (vicina === undefined || Math.abs(vicina - scelto) <= 1) continue
+        const m = Math.floor((vicina + scelto) / 2)
+        if (ok(m) && misura(m) > misura(scelto)) {
+          scelto = m
+          cambiato = true
+          break
+        }
+      }
     }
-  })
-  return { obiettivo, orizzonteGiorni: d.orizzonteGiorni, limiti, massimo, vincolo, minimo, candidati, scelto, ripiego, mancano }
+  }
+  const provate = [...memoria.keys()].filter((n) => n <= massimo)
+  const candidati = provate
+    .filter(ok)
+    .sort((a, b) => a - b)
+    .map(scenario)
+  return {
+    obiettivo,
+    orizzonteGiorni: d.orizzonteGiorni,
+    limiti,
+    massimo,
+    vincolo,
+    minimo,
+    candidati,
+    provate: quantita.length,
+    completa,
+    scelto: scelto === null ? null : scenario(scelto),
+    ripiego,
+    mancano,
+  }
 }
 
 // ---------- alternative dei materiali ----------

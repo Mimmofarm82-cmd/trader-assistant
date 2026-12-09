@@ -660,22 +660,58 @@ function calcolaCon(
   }
 }
 
+// Logaritmo di n! : esatto (somma dei logaritmi) fino a 255, poi la serie di Stirling, il cui errore
+// oltre 255 è sotto 1e-20: resta solo l'arrotondamento dei numeri del computer.
+const LOG_FATTORIALI: number[] = [0]
+for (let i = 1; i < 256; i++) LOG_FATTORIALI.push(LOG_FATTORIALI[i - 1] + Math.log(i))
+function logFattoriale(n: number): number {
+  if (n < 256) return LOG_FATTORIALI[n]
+  const x = 1 / n
+  const x2 = x * x
+  return n * Math.log(n) - n + 0.5 * Math.log(2 * Math.PI * n) + x * (1 / 12 - x2 * (1 / 360 - x2 * (1 / 1260 - x2 / 1680)))
+}
+
+/** Logaritmo della probabilità di esattamente `i` successi su `n` (binomiale). */
+function logBinomiale(i: number, n: number, p: number): number {
+  return logFattoriale(n) - logFattoriale(i) - logFattoriale(n - i) + i * Math.log(p) + (n - i) * Math.log1p(-p)
+}
+
+/**
+ * Somma di una coda della binomiale partendo dal termine `da` e allontanandosi dalla moda (verso
+ * l'alto o verso il basso): i termini scendono, ci si ferma quando non cambiano più la somma.
+ * Il primo termine si calcola in logaritmi, gli altri come rapporto al precedente: niente underflow.
+ */
+function coda(da: number, n: number, p: number, verso: 1 | -1): number {
+  const log0 = logBinomiale(da, n, p)
+  const q = p / (1 - p)
+  let termine = 1
+  let somma = 1
+  for (let i = da; verso === 1 ? i < n : i > 0; i += verso) {
+    termine *= verso === 1 ? ((n - i) / (i + 1)) * q : (i / (n - i + 1)) / q
+    somma += termine
+    if (termine < somma * 1e-17) break
+  }
+  return Math.exp(log0 + Math.log(somma))
+}
+
 /**
  * Probabilità di avere almeno `k` successi con `n` tentativi, se ogni tentativo riesce con
  * probabilità `p` indipendentemente dagli altri (l'ipotesi del gioco per l'invenzione).
  * Esempio: un successo, cinque tentativi al 40% → 1 − 0,6⁵ = 0,92224. Non è una garanzia.
+ * Calcolo stabile anche per molti tentativi (fino a centinaia di migliaia): si somma sempre la coda
+ * più piccola, in logaritmi, così una probabilità minuscola resta minuscola invece di diventare 0 o 1.
  */
 export function probabilitaAlmeno(k: number, n: number, p: number): number {
-  if (k <= 0) return 1
-  if (n < k || !(p > 0)) return 0
+  k = Math.ceil(k)
+  n = Math.floor(n)
+  if (!(k > 0)) return 1
+  if (!(n >= k) || !(p > 0)) return 0
   if (p >= 1) return 1
-  let termine = Math.pow(1 - p, n) // probabilità di zero successi
-  let meno = 0
-  for (let i = 0; i < k; i++) {
-    meno += termine
-    termine *= ((n - i) / (i + 1)) * (p / (1 - p))
-  }
-  return Math.min(1, Math.max(0, 1 - meno))
+  if (k === 1) return -Math.expm1(n * Math.log1p(-p)) // 1 − (1−p)ⁿ, preciso anche con p piccolissima
+  const moda = Math.floor((n + 1) * p)
+  // Sopra la moda la coda alta è la parte piccola; sotto, la coda bassa (che si toglie da 1)
+  const r = k > moda ? coda(k, n, p, 1) : 1 - coda(k - 1, n, p, -1)
+  return Math.min(1, Math.max(0, r))
 }
 
 /** Datacore (e decryptor) da comprare per i tentativi che prepari: tentativi interi, mai una frazione. */

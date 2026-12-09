@@ -117,6 +117,8 @@ function motivo(m: MotivoEscluso, nomeBlueprint: string, giorni: number): string
   switch (m) {
     case 'blueprint':
       return t('ti manca {blueprint}: l’originale da copiare per l’invenzione, o il blueprint del prodotto.', { blueprint: nomeBlueprint })
+    case 'copie':
+      return t('le copie di {blueprint} che hai sono già usate dai lotti prima, e non hai l’originale per farne altre.', { blueprint: nomeBlueprint })
     case 'cassa':
       return t('la cassa che resta non basta nemmeno per un run.')
     case 'linee':

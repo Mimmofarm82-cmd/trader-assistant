@@ -43,6 +43,7 @@ export const LIMITI: Record<TipoLimite, () => string> = {
   materiali: () => t('Materiali in vendita'),
   compratori: () => t('Compratori adesso'),
   domanda: () => t('Domanda'),
+  calendario: () => t('Linee già prese nel piano'),
 }
 
 /** Scorte dei materiali dove costruisci (e quelle in altri sistemi, che richiedono un trasporto). */
