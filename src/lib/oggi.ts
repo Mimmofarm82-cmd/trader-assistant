@@ -1,10 +1,11 @@
 // Pagina «Oggi» della modalità Industria: dal piano seguito e dai lavori letti da CCP, le cose da fare
 // nel gioco e la cassa ancora da spendere. Funzioni pure: si provano con node --test.
-import type { FaseLavoro, LottoRiconciliato, PianoSalvato } from './piano'
+import type { EsitoInvenzione, FaseLavoro, LottoRiconciliato, PianoSalvato } from './piano'
 
 const GIORNO = 86_400_000
 
-export type TipoPasso = 'consegna' | 'avvia' | 'vendi' | 'prossimo' | 'aspetta'
+// verifica: invenzione consegnata, ma non so ancora quante copie sono uscite; scarsa: ne sono uscite meno del necessario
+export type TipoPasso = 'consegna' | 'avvia' | 'verifica' | 'scarsa' | 'vendi' | 'prossimo' | 'aspetta'
 
 export interface PassoPiano {
   lotto: number // posizione nel piano
@@ -14,15 +15,17 @@ export interface PassoPiano {
   inizio: number // avvio previsto dal calendario del piano
   fine: number // fine prevista dal calendario del piano
   ritardo: boolean // da avviare quando la fase doveva già essere finita: il calendario è da rifare
+  invenzione?: EsitoInvenzione // per «verifica» e «scarsa»
 }
 
-const ORDINE: Record<TipoPasso, number> = { consegna: 0, avvia: 1, vendi: 2, prossimo: 3, aspetta: 4 }
+const ORDINE: Record<TipoPasso, number> = { consegna: 0, scarsa: 1, verifica: 1, avvia: 1, vendi: 2, prossimo: 3, aspetta: 4 }
 
 /**
  * Per ogni lotto del piano il passo che tocca al giocatore: consegnare i lavori pronti (copie e
  * invenzioni restano nel lavoro finché non le consegni, e la fase dopo non può partire), avviare la
  * fase successiva quando il calendario lo prevede, aspettare i lavori in corso, vendere quello che è
- * consegnato. Prima le cose da fare adesso.
+ * consegnato. Per il T2, invenzione consegnata non vuol dire riuscita: la produzione si avvia solo
+ * quando le copie uscite (o quelle che hai) bastano; altrimenti si verifica o si riduce. Prima le cose da fare adesso.
  */
 export function passiDelPiano(p: PianoSalvato, r: LottoRiconciliato[], ora: number): PassoPiano[] {
   const passi: PassoPiano[] = []
@@ -46,6 +49,13 @@ export function passiDelPiano(p: PianoSalvato, r: LottoRiconciliato[], ora: numb
       // Fase da avviare (o avviata solo in parte): conta il calendario del piano
       const { inizio, fine } = tempi(f.fase)
       if (f.pronti > 0) return passo('consegna', f.fase, f.pronti)
+      const inv = l.invenzione
+      if (f.fase === 'produzione' && inv && inv.esito !== 'riuscita' && inv.esito !== 'in-attesa') {
+        if (inv.esito === 'scarsa') passo('scarsa', 'produzione', inv.runPossibili ?? 0)
+        else passo('verifica', 'invenzione', inv.runServono)
+        passi[passi.length - 1].invenzione = inv
+        return
+      }
       return passo(inizio <= ora ? 'avvia' : 'prossimo', f.fase, f.pianificati - f.avviati, ora > fine)
     }
   })

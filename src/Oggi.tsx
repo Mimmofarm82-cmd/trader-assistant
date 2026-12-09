@@ -13,7 +13,7 @@ import { PERMESSO_ASSET } from './lib/magazzino'
 import { percorso, versoPosizione, type Posizione } from './lib/navigazione'
 import { cassaDelPiano, fineDelPiano, passiDelPiano, type PassoPiano } from './lib/oggi'
 import { riconcilia, type LottoRiconciliato, type PianoSalvato } from './lib/piano'
-import { ascoltaPiano, lavoriDelGioco, leggiPiano } from './lib/pianoSeguito'
+import { ascoltaPiano, copieLibere, lavoriDelGioco, leggiPiano } from './lib/pianoSeguito'
 
 const quando = (ms: number) =>
   new Date(ms).toLocaleString(locale, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -26,6 +26,18 @@ const vai = (p: Posizione) => cambiaImpostazioni(versoPosizione(p))
 function azione(x: PassoPiano): string {
   const n = formattaNumero(x.run)
   if (x.tipo === 'vendi') return t('Consegnato: mettilo in vendita ({n} run)', { n })
+  if (x.tipo === 'verifica')
+    return t('Invenzione consegnata, ma consegnata non vuol dire riuscita: controlla nel gioco quante copie T2 sono uscite prima di produrre ({n} run da coprire)', { n })
+  if (x.tipo === 'scarsa') {
+    const e = x.invenzione
+    const uscite =
+      e?.usciti !== null && e?.usciti !== undefined && e.necessari !== null
+        ? t('Sono uscite {usciti} copie T2 su {necessari}', { usciti: formattaNumero(e.usciti), necessari: formattaNumero(e.necessari) })
+        : t('Le copie T2 che hai coprono meno run del previsto')
+    return x.run > 0
+      ? t('{uscite}: puoi produrre {n} run, non tutti quelli del piano; per gli altri rifai i tentativi o prepara un nuovo piano', { uscite, n })
+      : t('{uscite}: non puoi produrre; rifai i tentativi o prepara un nuovo piano', { uscite })
+  }
   if (x.tipo === 'consegna')
     return x.fase === 'copia'
       ? t('Consegna nel gioco le copie pronte')
@@ -67,12 +79,12 @@ export default function Oggi({ characterId, saldo }: { characterId: number; sald
   useEffect(() => {
     if (!piano) return
     let vivo = true
-    lavoriDelGioco(characterId)
-      .then((l) => {
+    Promise.all([lavoriDelGioco(characterId), copieLibere(characterId).catch(() => null)])
+      .then(([l, copie]) => {
         if (!vivo) return
         setErrore(null)
         const ora = Date.now()
-        setStato(l === null ? null : { r: riconcilia(piano, l, ora), ora })
+        setStato(l === null ? null : { r: riconcilia(piano, l, ora, copie), ora })
       })
       .catch((e: Error) => vivo && setErrore(e.message))
     return () => {
@@ -163,7 +175,9 @@ export default function Oggi({ characterId, saldo }: { characterId: number; sald
                 {passi.map((x) => (
                   <li key={`${x.lotto}-${x.tipo}`}>
                     <strong>{nome(piano.lotti[x.lotto].prodotto)}</strong> — {azione(x)}.{' '}
-                    <span className={x.ritardo ? 'negativo' : x.tipo === 'avvia' || x.tipo === 'consegna' ? 'positivo' : 'tenue'}>{momento(x)}.</span>
+                    <span className={x.ritardo || x.tipo === 'scarsa' ? 'negativo' : x.tipo === 'avvia' || x.tipo === 'consegna' || x.tipo === 'verifica' ? 'positivo' : 'tenue'}>
+                      {momento(x)}.
+                    </span>
                   </li>
                 ))}
               </ol>

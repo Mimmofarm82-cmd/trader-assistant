@@ -19,6 +19,7 @@ import {
   riconcilia,
   salvabile,
   type FaseLavoro,
+  type EsitoInvenzione,
   type LottoRiconciliato,
   type MotivoEscluso,
   type Piano,
@@ -27,7 +28,7 @@ import {
   type Spostamento,
   type StatoLottoPiano,
 } from './lib/piano'
-import { lavoriDelGioco, leggiPiano, scriviPiano } from './lib/pianoSeguito'
+import { copieLibere, lavoriDelGioco, leggiPiano, scriviPiano } from './lib/pianoSeguito'
 import { useRiempiUnaVolta } from './lib/riempiUnaVolta'
 import { OBIETTIVI, testoGiorni, testoPezzi } from './lib/testiLotto'
 import { eLuogoDiLavoro, posizione, radiceDi, sistemiDi, type Posizione } from './lib/strutturaIndustria'
@@ -143,6 +144,26 @@ function motivo(m: MotivoEscluso, nomeBlueprint: string, giorni: number): string
       return t('linee o laboratori già presi dai lotti prima: non finisce entro {giorni}.', { giorni: testoGiorni(giorni) })
     case 'non-rende':
       return t('con le risorse che restano non rende abbastanza.')
+  }
+}
+
+/** Com'è andata l'invenzione di un lotto, in breve. */
+function testoEsito(e: EsitoInvenzione): string {
+  const uscite =
+    e.usciti !== null && e.necessari !== null
+      ? t('uscite {usciti} su {necessari}', { usciti: formattaNumero(e.usciti), necessari: formattaNumero(e.necessari) })
+      : e.runDisponibili !== null
+        ? t('copie libere per {n} run', { n: formattaNumero(e.runDisponibili) })
+        : ''
+  switch (e.esito) {
+    case 'in-attesa':
+      return t('da consegnare: l’esito si sa dopo')
+    case 'riuscita':
+      return uscite ? t('bastano ({uscite})', { uscite }) : t('bastano')
+    case 'scarsa':
+      return t('non bastano ({uscite}): {n} run possibili', { uscite, n: formattaNumero(e.runPossibili ?? 0) })
+    case 'da-verificare':
+      return t('consegnate: controlla nel gioco quante sono uscite')
   }
 }
 
@@ -435,11 +456,11 @@ function PianoSeguito({
   const [giro, setGiro] = useState(0)
   useEffect(() => {
     let vivo = true
-    lavoriDelGioco(p.characterId)
-      .then((l) => {
+    Promise.all([lavoriDelGioco(p.characterId), copieLibere(p.characterId).catch(() => null)])
+      .then(([l, copie]) => {
         if (!vivo) return
         setErrore(null)
-        setStato(l === null ? null : riconcilia(p, l, Date.now()))
+        setStato(l === null ? null : riconcilia(p, l, Date.now(), copie))
       })
       .catch((e: Error) => vivo && setErrore(e.message))
     return () => {
@@ -478,6 +499,7 @@ function PianoSeguito({
                 <th scope="col">{t('Run')}</th>
                 <th scope="col">{t('Stato')}</th>
                 <th scope="col">{t('Lavori trovati nel gioco')}</th>
+                <th scope="col">{t('Copie T2 inventate')}</th>
               </tr>
             </thead>
             <tbody>
@@ -497,6 +519,7 @@ function PianoSeguito({
                       )
                       .join(' · ')}
                   </td>
+                  <td>{l.invenzione ? testoEsito(l.invenzione) : '—'}</td>
                 </tr>
               ))}
             </tbody>

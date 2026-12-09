@@ -27,6 +27,7 @@ after(async () => { globalThis.fetch = fetchOriginale; await server.close() })
 const lotto = await server.ssrLoadModule('/src/lib/lotto.ts')
 const piano = await server.ssrLoadModule('/src/lib/piano.ts')
 const struttura = await server.ssrLoadModule('/src/lib/strutturaIndustria.ts')
+const oggi = await server.ssrLoadModule('/src/lib/oggi.ts')
 const { MOTORE_INDUSTRIA } = await server.ssrLoadModule('/src/config.ts')
 
 const ORA = 3_600_000
@@ -126,4 +127,73 @@ test('Struttura: la scelta salvata nelle impostazioni si controlla', async () =>
   const imp2 = await server.ssrLoadModule('/src/lib/impostazioni.ts?prova=2')
   assert.deepEqual(imp2.leggiImpostazioni().strutturaIndustria, { luogoId: STRUTTURA, nome: 'Fabbrica', sistemaId: JITA })
   memory.set('ta.impostazioni', JSON.stringify({ lingua: 'it' }))
+})
+
+// ---------- requisito 2: esiti veri dell'invenzione ----------
+
+const H = ORA
+const pianoT2 = (invenzione = { successiNecessari: 1, runPerCopia: 10, runDaInventare: 10 }) => ({
+  versione: 1, characterId: 1, creato: ora - H, sistema: JITA, obiettivo: 'utile', orizzonteGiorni: 7,
+  cassa: 100e6, cassaImpegnata: 20e6,
+  lotti: [{
+    prodotto: 11371, blueprint: 11372, blueprintT1: 691, run: 10, cassa: 20e6, utile: 1e6, fineProduzione: ora + 40 * H,
+    lavori: [
+      { fase: 'invenzione', blueprint: 691, run: 3, posto: 0, inizio: ora, fine: ora + 10 * H },
+      { fase: 'produzione', blueprint: 11372, run: 10, posto: 0, inizio: ora + 10 * H, fine: ora + 40 * H },
+    ],
+    ...(invenzione ? { invenzione } : {}),
+  }],
+})
+const invenzione = (extra = {}) => ({
+  id: 1, attivita: 8, blueprintTipo: 691, run: 3, inizio: ora, fine: ora + 10 * H, stato: 'delivered', prodottoTipo: 11372, ...extra,
+})
+
+test('Invenzione: consegnata con le copie che servono, la produzione si avvia', () => {
+  const r = piano.riconcilia(pianoT2(), [invenzione({ riusciti: 1 })], ora + 11 * H)
+  assert.equal(r[0].invenzione.esito, 'riuscita')
+  assert.equal(r[0].invenzione.verificataDa, 'lavori')
+  const passi = oggi.passiDelPiano(pianoT2(), r, ora + 11 * H)
+  assert.deepEqual(passi.map((x) => [x.tipo, x.fase, x.run]), [['avvia', 'produzione', 10]])
+})
+
+test('Invenzione: consegnata non vuol dire riuscita (prima: il piano diceva «avvia la produzione»)', () => {
+  // Nessun successo: niente produzione
+  const r0 = piano.riconcilia(pianoT2(), [invenzione({ riusciti: 0 })], ora + 11 * H)
+  assert.equal(r0[0].invenzione.esito, 'scarsa')
+  assert.equal(r0[0].invenzione.usciti, 0)
+  assert.deepEqual(oggi.passiDelPiano(pianoT2(), r0, ora + 11 * H).map((x) => [x.tipo, x.run]), [['scarsa', 0]])
+  // Esito non ancora noto e copie non lette: si verifica, non si avvia
+  const r1 = piano.riconcilia(pianoT2(), [invenzione({ riusciti: null })], ora + 11 * H)
+  assert.equal(r1[0].invenzione.esito, 'da-verificare')
+  assert.deepEqual(oggi.passiDelPiano(pianoT2(), r1, ora + 11 * H).map((x) => [x.tipo, x.fase]), [['verifica', 'invenzione']])
+})
+
+test('Invenzione: senza l’esito dei lavori bastano le copie T2 che hai davvero', () => {
+  const lav = [invenzione({ riusciti: null })]
+  const ok = piano.riconcilia(pianoT2(), lav, ora + 11 * H, new Map([[11372, 10]]))
+  assert.equal(ok[0].invenzione.esito, 'riuscita')
+  assert.equal(ok[0].invenzione.verificataDa, 'blueprint')
+  const poche = piano.riconcilia(pianoT2(), lav, ora + 11 * H, new Map([[11372, 4]]))
+  assert.equal(poche[0].invenzione.esito, 'scarsa')
+  assert.equal(poche[0].invenzione.runPossibili, 4)
+  assert.deepEqual(oggi.passiDelPiano(pianoT2(), poche, ora + 11 * H).map((x) => [x.tipo, x.run]), [['scarsa', 4]])
+  // Un piano salvato prima (senza i dati dell'invenzione) usa le copie, o chiede di verificare
+  const vecchio = pianoT2(null)
+  assert.equal(piano.riconcilia(vecchio, [invenzione({ riusciti: 1 })], ora + 11 * H)[0].invenzione.esito, 'da-verificare')
+  assert.equal(piano.riconcilia(vecchio, [invenzione({ riusciti: 1 })], ora + 11 * H, new Map([[11372, 10]]))[0].invenzione.esito, 'riuscita')
+})
+
+test('Invenzione: un’invenzione di un altro prodotto non vale per il lotto, una pronta va consegnata', () => {
+  const altro = piano.riconcilia(pianoT2(), [invenzione({ prodottoTipo: 99999, riusciti: 3 })], ora + 11 * H)
+  assert.equal(altro[0].fasi.find((f) => f.fase === 'invenzione').avviati, 0)
+  const pronta = piano.riconcilia(pianoT2(), [invenzione({ stato: 'ready', riusciti: null })], ora + 11 * H)
+  assert.equal(pronta[0].invenzione.esito, 'in-attesa')
+  assert.deepEqual(oggi.passiDelPiano(pianoT2(), pronta, ora + 11 * H).map((x) => [x.tipo, x.fase]), [['consegna', 'invenzione']])
+})
+
+test('Invenzione: i dati per verificarla si salvano con il piano e si controllano', () => {
+  const testo = JSON.stringify(pianoT2())
+  assert.deepEqual(piano.leggiPianoSalvato(testo).lotti[0].invenzione, { successiNecessari: 1, runPerCopia: 10, runDaInventare: 10 })
+  const rotto = pianoT2({ successiNecessari: 'uno', runPerCopia: 10, runDaInventare: 10 })
+  assert.equal(piano.leggiPianoSalvato(JSON.stringify(rotto)), null)
 })

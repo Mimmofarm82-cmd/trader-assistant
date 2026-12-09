@@ -535,6 +535,8 @@ export interface PianoSalvato {
     utile: number
     fineProduzione: number
     lavori: LavoroPiano[]
+    // Per il T2: copie da inventare e run di ognuna (piani salvati prima del 9/12/2026: assente)
+    invenzione?: { successiNecessari: number; runPerCopia: number; runDaInventare: number }
   }[]
   nomi?: Record<string, string> // nomi dei prodotti e dei blueprint, per mostrarlo senza chiederli a CCP
 }
@@ -559,6 +561,15 @@ export function salvabile(p: Piano, characterId: number, sistema: number, nomi: 
       utile: l.scenario.utile,
       fineProduzione: l.fineProduzione,
       lavori: l.lavori,
+      ...(l.scenario.calcolo.invenzione
+        ? {
+            invenzione: {
+              successiNecessari: l.scenario.calcolo.invenzione.successiNecessari,
+              runPerCopia: l.scenario.calcolo.invenzione.runPerCopia,
+              runDaInventare: l.scenario.calcolo.invenzione.runDaInventare,
+            },
+          }
+        : {}),
     })),
     nomi: Object.fromEntries([...servono].filter((id) => nomi[id] !== undefined).map((id) => [String(id), nomi[id]])),
   }
@@ -577,7 +588,9 @@ export function leggiPianoSalvato(testo: string | null): PianoSalvato | null {
         numero(l.blueprint) &&
         numero(l.run) &&
         Array.isArray(l.lavori) &&
-        l.lavori.every((x) => numero(x.run) && numero(x.inizio) && numero(x.fine)),
+        l.lavori.every((x) => numero(x.run) && numero(x.inizio) && numero(x.fine)) &&
+        (l.invenzione === undefined ||
+          (numero(l.invenzione?.successiNecessari) && numero(l.invenzione?.runPerCopia) && numero(l.invenzione?.runDaInventare))),
     )
     const nomiBuoni = p.nomi === undefined || (typeof p.nomi === 'object' && p.nomi !== null && Object.values(p.nomi).every((n) => typeof n === 'string'))
     return buono && nomiBuoni ? p : null
@@ -595,6 +608,8 @@ export interface LavoroGioco {
   inizio: number // ms
   fine: number // ms
   stato: string // active, paused, ready, delivered, cancelled, reverted
+  prodottoTipo?: number | null // per l'invenzione: il blueprint T2 inventato
+  riusciti?: number | null // run riusciti (successful_runs): per l'invenzione, le copie T2 uscite; noto dopo la consegna
 }
 
 export type StatoLottoPiano = 'da-avviare' | 'in-corso' | 'pronto' | 'consegnato'
@@ -607,24 +622,48 @@ export interface FaseRiconciliata {
   consegnati: number
 }
 
+/**
+ * Com'è andata l'invenzione di un lotto T2. Consegnare l'invenzione non vuol dire che sia riuscita: la
+ * produzione si avvia solo quando le copie uscite (successful_runs di CCP) o le copie che hai bastano.
+ */
+export interface EsitoInvenzione {
+  esito: 'in-attesa' | 'riuscita' | 'scarsa' | 'da-verificare'
+  necessari: number | null // copie T2 da ottenere (null: piano salvato prima che lo scrivessi)
+  usciti: number | null // copie T2 uscite dalle invenzioni consegnate; null se CCP non lo dice
+  runDisponibili: number | null // run delle copie T2 libere che hai adesso, dai blueprint (null se non letti)
+  runServono: number // run di produzione ancora da avviare
+  runPossibili: number | null // run di produzione che le copie permettono (null se non noto)
+  verificataDa: 'lavori' | 'blueprint' | null // da dove viene la verifica
+}
+
 export interface LottoRiconciliato {
   prodotto: number
   fasi: FaseRiconciliata[]
   stato: StatoLottoPiano
+  invenzione?: EsitoInvenzione // solo per i lotti con invenzione
 }
 
 const ATTIVITA: Record<FaseLavoro, number> = { produzione: 1, copia: 5, invenzione: 8 }
 
 /**
  * Confronta il piano con i lavori che CCP conosce, avviati dopo la creazione del piano: ogni lavoro
- * del gioco conta una volta sola, per il primo lotto che lo aspetta. È una lettura: non cambia niente.
+ * del gioco conta una volta sola, per il primo lotto che lo aspetta. Un'invenzione conta solo per il
+ * blueprint T2 che inventa, se CCP lo dice. Per i lotti T2 controlla anche le copie uscite (successful_runs)
+ * e, se letti, i run delle copie T2 che hai (`copieT2`: tipo di blueprint → run delle copie libere).
+ * È una lettura: non cambia niente.
  */
-export function riconcilia(p: PianoSalvato, lavori: LavoroGioco[], ora: number): LottoRiconciliato[] {
+export function riconcilia(
+  p: PianoSalvato,
+  lavori: LavoroGioco[],
+  ora: number,
+  copieT2: Map<number, number> | null = null,
+): LottoRiconciliato[] {
   const tolleranza = 10 * 60_000 // un lavoro avviato pochi minuti prima di salvare il piano conta
   const liberi = lavori
     .filter((j) => j.inizio >= p.creato - tolleranza && j.stato !== 'cancelled' && j.stato !== 'reverted')
-    .map((j) => ({ ...j, resto: j.run }))
+    .map((j) => ({ ...j, resto: j.run, restoRiusciti: j.riusciti ?? null }))
   return p.lotti.map((l) => {
+    let usciti: number | null = 0 // copie T2 uscite dalle invenzioni consegnate di questo lotto
     const fasi: FaseRiconciliata[] = (['copia', 'invenzione', 'produzione'] as FaseLavoro[])
       .map((fase) => {
         const pianificati = l.lavori.filter((x) => x.fase === fase).reduce((s, x) => s + x.run, 0)
@@ -635,11 +674,23 @@ export function riconcilia(p: PianoSalvato, lavori: LavoroGioco[], ora: number):
         for (const j of liberi) {
           if (avviati >= pianificati) break
           if (j.attivita !== ATTIVITA[fase] || j.blueprintTipo !== tipo || j.resto <= 0) continue
+          if (fase === 'invenzione' && j.prodottoTipo !== undefined && j.prodottoTipo !== null && j.prodottoTipo !== l.blueprint) continue
           const presi = Math.min(j.resto, pianificati - avviati)
+          const tutto = presi === j.resto
           j.resto -= presi
           avviati += presi
-          if (j.stato === 'delivered') consegnati += presi
-          else if (j.stato === 'ready' || (j.stato === 'active' && j.fine <= ora)) pronti += presi
+          if (j.stato === 'delivered') {
+            consegnati += presi
+            if (fase === 'invenzione') {
+              // I successi del lavoro vanno ai lotti in proporzione ai tentativi presi (tutti, se lo prende intero)
+              if (j.restoRiusciti === null || usciti === null) usciti = null
+              else {
+                const loro = tutto ? j.restoRiusciti : Math.min(j.restoRiusciti, Math.floor(((j.riusciti ?? 0) * presi) / j.run))
+                j.restoRiusciti -= loro
+                usciti += loro
+              }
+            }
+          } else if (j.stato === 'ready' || (j.stato === 'active' && j.fine <= ora)) pronti += presi
         }
         return { fase, pianificati, avviati, pronti, consegnati }
       })
@@ -652,6 +703,35 @@ export function riconcilia(p: PianoSalvato, lavori: LavoroGioco[], ora: number):
         : fasi.some((f) => f.avviati > 0)
           ? 'in-corso'
           : 'da-avviare'
-    return { prodotto: l.prodotto, fasi, stato }
+    const inv = fasi.find((f) => f.fase === 'invenzione')
+    if (l.blueprintT1 === null || !inv) return { prodotto: l.prodotto, fasi, stato }
+    return { prodotto: l.prodotto, fasi, stato, invenzione: esitoInvenzione(l, inv, fasi.find((f) => f.fase === 'produzione'), usciti, copieT2) }
   })
+}
+
+function esitoInvenzione(
+  l: PianoSalvato['lotti'][number],
+  inv: FaseRiconciliata,
+  prod: FaseRiconciliata | undefined,
+  usciti: number | null,
+  copieT2: Map<number, number> | null,
+): EsitoInvenzione {
+  const necessari = l.invenzione?.successiNecessari ?? null
+  const runServono = Math.max(0, (prod?.pianificati ?? l.run) - (prod?.avviati ?? 0))
+  const runDisponibili = copieT2 ? (copieT2.get(l.blueprint) ?? 0) : null
+  const base = { necessari, usciti: inv.consegnati >= inv.pianificati ? usciti : null, runDisponibili, runServono }
+  if (inv.consegnati < inv.pianificati) return { ...base, esito: 'in-attesa', runPossibili: null, verificataDa: null }
+  // 1) Le copie uscite secondo CCP: bastano se sono almeno quelle che servono
+  if (usciti !== null && necessari !== null && l.invenzione) {
+    if (usciti >= necessari) return { ...base, esito: 'riuscita', runPossibili: runServono, verificataDa: 'lavori' }
+    // Run coperti: le copie uscite più quelle che il lotto aveva già, meno la produzione già avviata
+    const coperti = usciti * l.invenzione.runPerCopia + (l.run - l.invenzione.runDaInventare) - (prod?.avviati ?? 0)
+    return { ...base, esito: 'scarsa', runPossibili: Math.max(0, Math.min(runServono, coperti)), verificataDa: 'lavori' }
+  }
+  // 2) Le copie T2 che hai adesso (l'elenco dei blueprint di CCP può essere indietro fino a un'ora)
+  if (runDisponibili !== null) {
+    if (runDisponibili >= runServono) return { ...base, esito: 'riuscita', runPossibili: runServono, verificataDa: 'blueprint' }
+    return { ...base, esito: 'scarsa', runPossibili: runDisponibili, verificataDa: 'blueprint' }
+  }
+  return { ...base, esito: 'da-verificare', runPossibili: null, verificataDa: null }
 }

@@ -1,6 +1,7 @@
 // Il piano di produzione che il giocatore ha scelto di seguire: uno per personaggio, nel suo browser
 // (chiave ta.piano-industria, compresa nella copia di sicurezza), e i lavori letti da CCP per confrontarlo.
 // Leggere il piano non spende né avvia niente.
+import { caricaBlueprintUnoPerUno } from './blueprint'
 import { esiGet } from './esi'
 import { haPermesso } from './eveAuth'
 import { PERMESSO_LAVORI } from './lavori'
@@ -53,6 +54,21 @@ interface LavoroEsiCompleto {
   start_date: string
   end_date: string
   status: string
+  product_type_id?: number
+  successful_runs?: number
+}
+
+/**
+ * I run delle copie di blueprint libere (non in un lavoro), per tipo: servono a verificare che le copie T2
+ * inventate ci siano davvero. null senza il permesso dei blueprint. CCP aggiorna l'elenco fino a ogni ora.
+ */
+export async function copieLibere(characterId: number): Promise<Map<number, number> | null> {
+  const p = caricaBlueprintUnoPerUno(characterId)
+  if (!p) return null
+  const { elenco } = await p
+  const m = new Map<number, number>()
+  for (const x of elenco) if (!x.originale && !x.lavoro) m.set(x.typeId, (m.get(x.typeId) ?? 0) + (x.run ?? 0))
+  return m
 }
 
 /** I lavori del personaggio, anche quelli consegnati (per il confronto con il piano); null senza permesso. */
@@ -67,5 +83,7 @@ export async function lavoriDelGioco(characterId: number): Promise<LavoroGioco[]
     inizio: Date.parse(x.start_date),
     fine: Date.parse(x.end_date),
     stato: x.status,
+    prodottoTipo: x.product_type_id ?? null,
+    riusciti: x.successful_runs ?? null,
   }))
 }

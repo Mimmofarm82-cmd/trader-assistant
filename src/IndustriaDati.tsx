@@ -269,8 +269,6 @@ export function SceltaStruttura({
   useEffect(() => {
     if (!aperto) return
     let vivo = true
-    setElenco(null)
-    setErrore(null)
     luoghiDelSistema(characterId, sistema)
       .then((x) => {
         if (!vivo) return
@@ -282,6 +280,11 @@ export function SceltaStruttura({
       vivo = false
     }
   }, [aperto, characterId, sistema, scelta?.luogoId])
+  const apri = () => {
+    setElenco(null)
+    setErrore(null)
+    setAperto(true)
+  }
   const salva = () => {
     const x = elenco?.find((l) => String(l.luogoId) === valore)
     if (!x) return
@@ -299,7 +302,7 @@ export function SceltaStruttura({
           })}{' '}
       {!aperto ? (
         <span className="azioni">
-          <button onClick={() => setAperto(true)}>{scelta ? t('Cambia struttura') : t('Scegli la struttura')}</button>
+          <button onClick={apri}>{scelta ? t('Cambia struttura') : t('Scegli la struttura')}</button>
           {scelta && <button onClick={() => cambiaImpostazioni({ strutturaIndustria: null })}>{t('Non sceglierla')}</button>}
         </span>
       ) : errore ? (
