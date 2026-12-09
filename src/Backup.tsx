@@ -3,9 +3,10 @@ import { useEffect, useState } from 'react'
 import { cancellaArchivio, leggiArchivio, scriviArchivio } from './lib/archivio'
 import { memoriaCompleta } from './lib/memoria'
 import {
-  applicaRipristino, contieneSegreti, creaBackup, DIMENSIONE_MASSIMA, leggiBackup, personaggioAttivo,
+  applicaRipristino, contieneSegreti, creaBackup, DIMENSIONE_MASSIMA, dividiEccedenze, leggiBackup, personaggioAttivo,
   preparaRipristino, type ContoChiave, type Destinazione, type ErroreBackup, type FileBackup, type Scelte,
 } from './lib/backup'
+import { archivia, FINESTRA } from './lib/storicoEsteso'
 import { formattaData, formattaNumero } from './lib/esi'
 import { locale, t } from './lib/lingua'
 
@@ -162,7 +163,15 @@ export default function Backup() {
         setLavoro(false)
         return setErrore(t('Non riesco a salvare la copia per annullare (memoria del browser piena o bloccata): non ho cambiato niente.'))
       }
-      applicaRipristino(localStorage, anteprima.scritture)
+      // Elenchi più lunghi della finestra di localStorage: la parte vecchia va nell'archivio del personaggio
+      const { scritture, eccedenze } = dividiEccedenze(anteprima.scritture, personaggioAttivo(localStorage), FINESTRA)
+      for (const e of eccedenze) {
+        if ((await archivia(e.tipo, e.id, e.voci).catch(() => null)) === null) {
+          setLavoro(false)
+          return setErrore(t('Il backup contiene più storico di quanto il browser tenga a portata di mano e non riesco a salvarlo nell’archivio (IndexedDB): non ho cambiato niente.'))
+        }
+      }
+      applicaRipristino(localStorage, scritture)
       window.location.reload()
     } catch {
       setLavoro(false)

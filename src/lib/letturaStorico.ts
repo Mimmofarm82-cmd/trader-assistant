@@ -145,3 +145,13 @@ export function coperturaValida(v: unknown): CoperturaStorico | null {
   if (c.transazioni.length > 1000 || c.registro.length > 1000) return null
   return { transazioni: c.transazioni, registro: c.registro, ultimaLettura: c.ultimaLettura as CoperturaStorico['ultimaLettura'] }
 }
+
+// ---------- archivio crescente ----------
+
+/** Unisce due elenchi per ID (a parità di ID vince `nuovi`) e li ordina dal più recente. */
+export function unisciPerId<T>(vecchi: T[], nuovi: T[], id: (x: T) => number, data: (x: T) => string): T[] {
+  const tutte = new Map<number, T>()
+  vecchi.forEach((x) => tutte.set(id(x), x))
+  nuovi.forEach((x) => tutte.set(id(x), x))
+  return [...tutte.values()].sort((a, b) => data(b).localeCompare(data(a)) || id(b) - id(a))
+}

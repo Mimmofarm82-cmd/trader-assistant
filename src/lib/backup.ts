@@ -433,3 +433,47 @@ export function applicaRipristino(mem: Memoria, scritture: Record<string, string
 }
 
 export const personaggioAttivo = (mem: Memoria) => attivo(mem)?.id ?? null
+
+// ---------- storico oltre la finestra di localStorage ----------
+
+const STORICI = { 'ta.transazioni': 'transazioni', 'ta.registro': 'registro' } as const
+export interface Eccedenza {
+  id: number // personaggio
+  tipo: 'transazioni' | 'registro'
+  voci: Record<string, unknown>[] // l'elenco intero: l'archivio lo unisce per ID
+}
+
+/**
+ * Un backup può contenere più voci di quante localStorage ne tenga (le ultime `finestra`). Prima di
+ * scrivere, gli elenchi lunghi si dividono: in localStorage la finestra più recente, l'elenco intero
+ * va nell'archivio del personaggio (IndexedDB). Così il ripristino non perde dati oltre la finestra.
+ */
+export function dividiEccedenze(
+  scritture: Record<string, string | null>,
+  attivoId: number | null,
+  finestra: number,
+): { scritture: Record<string, string | null>; eccedenze: Eccedenza[] } {
+  const fuori: Record<string, string | null> = { ...scritture }
+  const eccedenze: Eccedenza[] = []
+  const taglia = (id: number, k: keyof typeof STORICI, testo: string | null | undefined): string | null | undefined => {
+    const v = typeof testo === 'string' ? json(testo) : undefined
+    if (!Array.isArray(v) || v.length <= finestra) return testo
+    eccedenze.push({ id, tipo: STORICI[k], voci: v as Record<string, unknown>[] })
+    return JSON.stringify(v.slice(0, finestra)) // già ordinati dal più recente
+  }
+  for (const [k, testo] of Object.entries(scritture)) {
+    if (k in STORICI && attivoId !== null) fuori[k] = taglia(attivoId, k as keyof typeof STORICI, testo) ?? null
+    else if (k.startsWith(PREFISSO) && /^\d+$/.test(k.slice(PREFISSO.length)) && typeof testo === 'string') {
+      const p = json(testo) as Parcheggio | undefined
+      if (!p || typeof p !== 'object' || !p.dati || typeof p.dati !== 'object') continue
+      const id = Number(k.slice(PREFISSO.length))
+      const dati = { ...p.dati }
+      for (const s of Object.keys(STORICI) as (keyof typeof STORICI)[]) {
+        const t = taglia(id, s, dati[s])
+        if (typeof t === 'string') dati[s] = t
+      }
+      fuori[k] = JSON.stringify({ ...p, dati })
+    }
+  }
+  return { scritture: fuori, eccedenze }
+}

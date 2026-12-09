@@ -6,8 +6,10 @@
 //    il login (la sessione non viene copiata).
 // Ogni passo si può controllare e annullare: dalla copia si può rimettere ogni chiave in localStorage.
 import { cancellaArchivio, leggiArchivio, scriviArchivio } from './archivio'
-import type { Memoria } from './backup'
+import { personaggioAttivo, type Memoria } from './backup'
+import { unisciPerId } from './letturaStorico'
 import { byteDi, daCopiare, impronta, PREFISSO_PARCHEGGIO, senzaSessione } from './spazio'
+import { leggiStoricoArchiviato, REGOLE_STORICO, type TipoStorico } from './storicoEsteso'
 
 const COPIA = 'copia-locale'
 const SPOSTATO = 'pg:' // + id del personaggio
@@ -197,7 +199,49 @@ export async function memoriaCompleta(): Promise<Memoria> {
   } catch {
     /* IndexedDB non disponibile: il backup contiene solo localStorage */
   }
-  const chiavi = [...chiaviLocali(), ...extra.keys()]
+  // Storico completo: anche le compravendite e il registro oltre le 10.000 voci di localStorage
+  try {
+    const completo = async (tipo: TipoStorico, id: number, testo: string | null | undefined): Promise<string | null> => {
+      const archivio = await leggiStoricoArchiviato<Record<string, unknown>>(tipo, id)
+      if (!archivio?.length) return null
+      let locali: Record<string, unknown>[] = []
+      try {
+        const v = JSON.parse(testo ?? '[]')
+        if (Array.isArray(v)) locali = v
+      } catch {
+        /* finestra rotta: resta l'archivio */
+      }
+      const r = REGOLE_STORICO[tipo]
+      return JSON.stringify(unisciPerId(archivio, locali, r.id, r.data))
+    }
+    const attivo = personaggioAttivo(localStorage)
+    if (attivo !== null)
+      for (const tipo of ['transazioni', 'registro'] as TipoStorico[]) {
+        const k = REGOLE_STORICO[tipo].chiave
+        const v = await completo(tipo, attivo, localStorage.getItem(k))
+        if (v !== null) extra.set(k, v)
+      }
+    for (const k of [...chiaviLocali(), ...extra.keys()]) {
+      if (!k.startsWith(PREFISSO_PARCHEGGIO) || !/^\d+$/.test(k.slice(PREFISSO_PARCHEGGIO.length))) continue
+      const id = Number(k.slice(PREFISSO_PARCHEGGIO.length))
+      if (id === attivo) continue
+      const p = JSON.parse(extra.get(k) ?? localStorage.getItem(k) ?? 'null') as { dati?: Record<string, string> } | null
+      if (!p?.dati || typeof p.dati !== 'object') continue
+      let cambiato = false
+      for (const tipo of ['transazioni', 'registro'] as TipoStorico[]) {
+        const c = REGOLE_STORICO[tipo].chiave
+        const v = await completo(tipo, id, p.dati[c])
+        if (v !== null) {
+          p.dati[c] = v
+          cambiato = true
+        }
+      }
+      if (cambiato) extra.set(k, JSON.stringify(p))
+    }
+  } catch {
+    /* archivio non leggibile: il backup contiene la finestra di localStorage */
+  }
+  const chiavi = [...new Set([...chiaviLocali(), ...extra.keys()])]
   return {
     getItem: (k) => extra.get(k) ?? localStorage.getItem(k),
     setItem: () => {
