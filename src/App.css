@@ -1249,6 +1249,11 @@ select.lingua {
   gap: 12px;
 }
 
+/* Una tabella larga scorre dentro il suo riquadro, invece di allargare tutta la pagina sul telefono */
+.calcolo > * {
+  min-width: 0;
+}
+
 .calcolo h3 {
   margin: 0;
 }

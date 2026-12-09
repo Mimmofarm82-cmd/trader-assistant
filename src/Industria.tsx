@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRiempiUnaVolta } from './lib/riempiUnaVolta'
 import MappaEconomica from './MappaEconomica'
 import { HUB, INDUSTRIA } from './config'
@@ -9,6 +9,7 @@ import {
   calcola,
   caricaRicette,
   cercaDaCostruire,
+  compratoriDelProdotto,
   datacoreNecessari,
   indiciDiCosto,
   listaMultibuy,
@@ -19,15 +20,19 @@ import {
   type Indici,
   type LivelloTech,
   type Proposta,
+  type RisultatoRicerca,
 } from './lib/industria'
+import { leggiSessione } from './lib/eveAuth'
 import { locale, t, tx } from './lib/lingua'
 import { apriNelGioco, testoFinestraInviata } from './lib/mercato'
 import { testoPerIlGioco } from './lib/prezzi'
 import { caricaSkill, type Skill } from './lib/skill'
 import { tasseDelPersonaggio, type Tasse } from './lib/tasse'
 import { registraUso } from './lib/traguardi'
-import { quantitaPossedute } from './lib/magazzino'
-import { costoOpportunita } from './lib/opportunita'
+import { scorteConLuogo } from './lib/magazzino'
+import { luogo } from './lib/liquidazione'
+import { costoOpportunita, scortePerLuogo } from './lib/opportunita'
+import { AvvisiCalcolo, BlueprintUnoPerUno, TassaStruttura, TestoInvenzione } from './IndustriaDati'
 import { contabilitaDi, costoResiduoMedio } from './lib/contabilita'
 import { transazioniSalvate } from './lib/profitti'
 import type { RispostaFuzzwork } from './lib/trasporto'
@@ -81,9 +86,11 @@ function useBase(characterId: number) {
   // Si costruisce nella base, se c'è; altrimenti nel sistema dell'hub.
   const sistema = imp.base?.sistemaId ?? hub.sistema
   const nomeSistema = imp.base?.nome ?? hub.nome
+  // Tassa della struttura scritta dal giocatore per quel sistema (dato dichiarato), se c'è
+  const struttura = imp.struttureIndustria[String(sistema)] ?? null
   // Alpha: qualche skill allenata più in alto di quanto il gioco lascia usare.
   const alpha = skill ? [...skill.values()].some((s) => s.allenato > s.attivo) : false
-  return { characterId, imp, tasse, skill, errore, hub, sistema, nomeSistema, alpha, miei, erroreMiei }
+  return { characterId, imp, tasse, skill, errore, hub, sistema, nomeSistema, struttura, alpha, miei, erroreMiei }
 }
 
 export default function Industria({ characterId, saldo }: { characterId: number; saldo: number | null }) {
@@ -140,6 +147,7 @@ function Parametri({ b }: { b: Base }) {
         {t('ME e TE sono le ricerche fatte sul blueprint. Se lo compri nuovo e non lo ricerchi, metti 0 e 0.')}{' '}
         <StatoMiei b={b} />
       </p>
+      {b.miei && b.miei.size > 0 && <BlueprintUnoPerUno characterId={b.characterId} />}
       <div className="scelta">
         <div>
           <span className="etichetta">{t('Come vendi il prodotto')}</span>
@@ -173,11 +181,19 @@ function StatoMiei({ b }: { b: Base }) {
       </b>
     )
   if (b.miei === undefined) return <>{t('Leggo i tuoi blueprint…')}</>
+  const occupati = [...b.miei.values()].reduce((s, m) => s + (m.occupati ?? 0), 0)
   return (
     <>
       {t('Hai {n} blueprint: per quelli uso i loro ME e TE, questi valori servono per gli altri.', {
         n: formattaNumero(b.miei.size),
       })}
+      {occupati > 0 &&
+        ' ' +
+          (occupati === 1
+            ? t('Uno è in un lavoro non ancora consegnato: lo conto, ma finché il lavoro non finisce non è libero.')
+            : t('{n} sono in lavori non ancora consegnati: li conto, ma finché il lavoro non finisce non sono liberi.', {
+                n: formattaNumero(occupati),
+              }))}
     </>
   )
 }
@@ -198,12 +214,15 @@ function descriviMio(m: MioBlueprint): string {
 
 function DoveCostruisci({ b, indici }: { b: Base; indici: Indici | null }) {
   const indice = indici?.produzione ?? null
+  // Un indice che CCP non pubblica per il sistema non vale zero: lo dico
+  const mostra = (x: number | null) => (x === null ? '…' : Number.isFinite(x) ? percentuale(x) : t('non pubblicato da CCP'))
   return (
-    <p className="stazione-gioco">
+    <div className="stazione-gioco">
+      <p>
       {tx('Costruisci a {sistema}: indice di costo {indice}, invenzione {invenzione}.', {
         sistema: <b>{b.nomeSistema}</b>,
-        indice: <b>{indice === null ? '…' : percentuale(indice)}</b>,
-        invenzione: <b>{indici === null ? '…' : percentuale(indici.invenzione)}</b>,
+        indice: <b>{mostra(indice)}</b>,
+        invenzione: <b>{mostra(indici?.invenzione ?? null)}</b>,
       })}{' '}
       {b.alpha && (
         <span className="tenue piccolo">
@@ -221,7 +240,9 @@ function DoveCostruisci({ b, indici }: { b: Base; indici: Indici | null }) {
           {t("L'indice è alto: in un sistema vicino con meno produzione paghi meno tasse sul lavoro.")}
         </span>
       )}
-    </p>
+      </p>
+      <TassaStruttura sistema={b.sistema} nomeSistema={b.nomeSistema} dichiarata={b.struttura} />
+    </div>
   )
 }
 
@@ -231,9 +252,9 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
   const { imp } = b
   const [budgetMilioni, setBudgetMilioni] = useState('')
   const [erroreBudget, setErroreBudget] = useState(false)
-  const [risultato, setRisultato] = useState<{ proposte: Proposta[]; indici: Indici; nomi: Record<number, string> } | null>(
-    null,
-  )
+  const [risultato, setRisultato] = useState<RisultatoRicerca | null>(null)
+  // Ogni ricerca ha il suo numero: il risultato di una ricerca superata (o di un altro personaggio) non si mostra
+  const ultima = useRef(0)
   const [avanzamento, setAvanzamento] = useState<string | null>(null)
   const [errore, setErrore] = useState<string | null>(null)
 
@@ -254,8 +275,11 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
     setErroreBudget(false)
     setRisultato(null)
     setAvanzamento(t('Avvio la ricerca…'))
+    const numero = ++ultima.current
+    const personaggio = b.characterId
+    const attuale = () => numero === ultima.current && personaggio === leggiSessione()?.characterId
     try {
-      setRisultato(
+      const r =
         await cercaDaCostruire(
           b.hub,
           b.sistema,
@@ -269,18 +293,20 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
             tasse: b.tasse,
             skill: b.skill,
             miei: b.miei,
+            struttura: b.struttura,
           },
           imp.soloConSkill,
           imp.livelloIndustria,
           imp.soloMiei && !!b.miei,
-          setAvanzamento,
-        ),
-      )
+          (s) => attuale() && setAvanzamento(s),
+        )
+      if (!attuale()) return
+      setRisultato(r)
       registraUso('industria')
     } catch (e) {
-      setErrore((e as Error).message)
+      if (attuale()) setErrore((e as Error).message)
     } finally {
-      setAvanzamento(null)
+      if (numero === ultima.current) setAvanzamento(null)
     }
   }
 
@@ -378,6 +404,19 @@ function Classifica({ b, saldo }: { b: Base; saldo: number | null }) {
                 <SchedaProposta key={p.calcolo.ricetta.prodotto} p={p} posizione={i + 1} nomi={risultato.nomi} />
               ))}
             </ol>
+          )}
+          {risultato.incompleti > 0 && (
+            <p className="segnale attenzione" role="status">
+              <span aria-hidden="true">⚠️</span> <span className="visivamente-nascosto">{t('Attenzione:')} </span>
+              {t('{n} oggetti esclusi perché CCP non pubblica un dato che serve (prezzo di riferimento o indice di costo): il loro costo sarebbe sbagliato per difetto. Puoi controllarli uno per uno nel Calcolatore.', {
+                n: formattaNumero(risultato.incompleti),
+              })}
+            </p>
+          )}
+          {imp.venditaIndustria === 'subito' && (
+            <p className="tenue piccolo">
+              {t('Vendita subito: qui uso il miglior compratore dell’hub e il volume in acquisto (stima). Nel Calcolatore leggo i compratori veri da CCP.')}
+            </p>
           )}
           <p className="tenue piccolo">
             {t(
@@ -507,7 +546,7 @@ function Invenzione({ c, nomi }: { c: Calcolo; nomi: Record<number, string> }) {
       <h3>{t('Invenzione')}</h3>
       <p className="piccolo">
         {tx(
-          'Da una copia di {blueprint} con i datacore e {decryptor}. Probabilità di riuscita: {pct}. Ogni copia riuscita dà {run} run con ME {me} e TE {te}, quindi per {richiesti} run servono in media {tentativi} tentativi.',
+          'Da una copia di {blueprint} con i datacore e {decryptor}. Probabilità di riuscita: {pct}. Ogni copia riuscita dà {run} run con ME {me} e TE {te}.',
           {
             blueprint: <b>{nomi[r.blueprintT1]}</b>,
             decryptor: <b>{inv.decryptor ? nomi[inv.decryptor.id] : t('nessun decryptor')}</b>,
@@ -515,11 +554,10 @@ function Invenzione({ c, nomi }: { c: Calcolo; nomi: Record<number, string> }) {
             run: <b>{inv.runPerCopia}</b>,
             me: inv.me,
             te: inv.te,
-            richiesti: c.pezzi / c.ricetta.quantita,
-            tentativi: <b>{new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(inv.tentativi)}</b>,
           },
         )}
       </p>
+      <TestoInvenzione c={c} />
       <div className="tabella-scorre">
         <table className="tabella">
           <thead>
@@ -557,24 +595,50 @@ function Invenzione({ c, nomi }: { c: Calcolo; nomi: Record<number, string> }) {
  * quanto incasseresti vendendoli adesso, quanto li avevi pagati e quanto costerebbe ricomprarli.
  */
 function CostoOpportunita({ c, b, prezzi, nomi }: { c: Calcolo; b: Base; prezzi: RispostaFuzzwork; nomi: Record<number, string> }) {
-  const [posseduti, setPosseduti] = useState<Map<number, number> | null | undefined>(undefined)
+  // Le scorte valgono solo dove costruisci: quelle in altri sistemi richiedono un trasporto
+  const [scorte, setScorte] = useState<{ qui: Map<number, number>; altrove: Map<number, number> } | null | undefined>(undefined)
+  const servono = useMemo(() => c.materiali.map((m) => m.id).join(','), [c.materiali])
   useEffect(() => {
-    const p = quantitaPossedute(b.characterId)
-    if (!p) return setPosseduti(null)
+    const p = scorteConLuogo(b.characterId)
+    if (!p) return setScorte(null)
     let vivo = true
-    p.then((m) => vivo && setPosseduti(m)).catch(() => vivo && setPosseduti(null))
+    const ids = new Set(servono.split(',').map(Number))
+    p.then(async ({ scorte }) => {
+      const utili = scorte.filter((s) => ids.has(s.typeId))
+      const luoghi = [...new Set(utili.map((s) => s.luogo))]
+      const sistemi = await Promise.all(luoghi.map((l) => luogo(l).then((x) => x.sistema, () => null)))
+      const qui = new Set(luoghi.filter((_, i) => sistemi[i] === b.sistema))
+      if (vivo) setScorte(scortePerLuogo(utili, qui))
+    }).catch(() => vivo && setScorte(null))
     return () => {
       vivo = false
     }
-  }, [b.characterId])
+  }, [b.characterId, b.sistema, servono])
   if (!b.tasse) return null
-  if (posseduti === undefined) return <p className="tenue piccolo">{t('Controllo quali materiali hai già…')}</p>
-  if (posseduti === null)
+  if (scorte === undefined) return <p className="tenue piccolo">{t('Controllo quali materiali hai già…')}</p>
+  if (scorte === null)
     return <p className="tenue piccolo">{t('Non posso leggere il tuo magazzino (permesso degli asset): il conto considera tutti i materiali da comprare.')}</p>
+  const altrove = c.materiali.filter((m) => (scorte.altrove.get(m.id) ?? 0) > 0)
+  const notaAltrove = altrove.length > 0 && (
+    <p className="tenue piccolo">
+      {t('Hai anche {elenco} in altri sistemi: per usarli devi portarli a {sistema}, e il trasporto non è contato. Qui conto solo le scorte dove costruisci.', {
+        elenco: altrove.map((m) => `${formattaNumero(scorte.altrove.get(m.id)!)} ${nomi[m.id] ?? m.id}`).join(', '),
+        sistema: b.nomeSistema,
+      })}
+    </p>
+  )
   const acquisto = new Map(c.materiali.map((m) => [m.id, Number(prezzi[m.id]?.buy.max) || 0]))
-  const o = costoOpportunita(c.materiali, posseduti, acquisto, costoResiduoMedio(contabilitaDi(transazioniSalvate())), b.tasse.vendita, c.profitto)
+  const o = costoOpportunita(c.materiali, scorte.qui, acquisto, costoResiduoMedio(contabilitaDi(transazioniSalvate())), b.tasse.vendita, c.profitto)
   const tuoi = o.materiali.filter((m) => m.usati > 0)
-  if (!tuoi.length) return <p className="tenue piccolo">{t('Non hai nessuno di questi materiali: li compri tutti, e il conto sopra è già quello giusto.')}</p>
+  if (!tuoi.length)
+    return (
+      <>
+        <p className="tenue piccolo">
+          {t('Non hai nessuno di questi materiali a {sistema}: li compri tutti, e il conto sopra è già quello giusto.', { sistema: b.nomeSistema })}
+        </p>
+        {notaAltrove}
+      </>
+    )
   const isk = (n: number | null) => (n === null ? '—' : milioni(n))
   return (
     <div className="pannello blocco opportunita">
@@ -621,6 +685,7 @@ function CostoOpportunita({ c, b, prezzi, nomi }: { c: Calcolo; b: Base; prezzi:
       <p className="tenue piccolo">
         {t('Il costo pagato (dallo storico salvato) dice quanto hai speso, non quanto valgono oggi: per decidere conta quanto incasseresti vendendoli adesso, tassa di vendita tolta.')}
       </p>
+      {notaAltrove}
     </div>
   )
 }
@@ -637,6 +702,9 @@ function Calcolatore({ b }: { b: Base }) {
   const [daCorreggere, setDaCorreggere] = useState<'oggetto' | 'run' | null>(null)
   const [inCorso, setInCorso] = useState(false)
   const [messaggio, setMessaggio] = useState<string | null>(null)
+  const [senzaBook, setSenzaBook] = useState(false) // i compratori veri non si sono letti: resta la stima
+  // Il risultato di un calcolo superato (o di un altro personaggio) non sostituisce quello nuovo
+  const ultimo = useRef(0)
 
   useEffect(() => {
     caricaRicette()
@@ -671,15 +739,23 @@ function Calcolatore({ b }: { b: Base }) {
     setDaCorreggere(null)
     cambiaImpostazioni({ prodottoCalcolatore: id })
     setInCorso(true)
+    const numero = ++ultimo.current
+    const personaggio = b.characterId
+    const attuale = () => numero === ultimo.current && personaggio === leggiSessione()?.characterId
     try {
       const r = dati.perProdotto.get(id)!
-      const [prezzi, adjusted, ind] = await Promise.all([
+      const subito = imp.venditaIndustria === 'subito'
+      const [prezzi, adjusted, ind, book] = await Promise.all([
         prezziPerRicette(b.hub, [r]),
         prezziDiRiferimento(),
         indiciDiCosto(b.sistema),
+        // Vendita subito: i compratori veri della regione; se CCP non risponde resta la stima aggregata
+        subito ? compratoriDelProdotto(b.hub, r.prodotto).catch(() => null) : Promise.resolve(null),
       ])
+      if (!attuale()) return
       setIndici(ind)
       setPrezziCalcolo(prezzi)
+      setSenzaBook(subito && !book)
       setCalcolo(
         calcola(
           r,
@@ -694,6 +770,8 @@ function Calcolatore({ b }: { b: Base }) {
             tasse: b.tasse,
             skill: b.skill,
             miei: b.miei,
+            struttura: b.struttura,
+            book,
           },
           prezzi,
           adjusted,
@@ -701,9 +779,9 @@ function Calcolatore({ b }: { b: Base }) {
       )
       registraUso('industria')
     } catch (e) {
-      setErrore((e as Error).message)
+      if (attuale()) setErrore((e as Error).message)
     } finally {
-      setInCorso(false)
+      if (numero === ultimo.current) setInCorso(false)
     }
   }
 
@@ -801,22 +879,12 @@ function Calcolatore({ b }: { b: Base }) {
           {c.mio && (
             <p className="piccolo">
               {descriviMio(c.mio)}
-              {c.ricetta.tech === 2 && ' · ' + t('non serve inventare')}
+              {c.ricetta.tech === 2 && !c.invenzione && ' · ' + t('non serve inventare')}
             </p>
           )}
-          {c.mio && c.pezzi / c.ricetta.quantita > c.mio.run && (
-            <p className="segnale attenzione">
-              <span aria-hidden="true">⚠️</span> <span className="visivamente-nascosto">{t('Attenzione:')} </span>
-              {t('Le tue copie bastano per {n} run: per gli altri ti serve un’altra copia.', {
-                n: formattaNumero(c.mio.run),
-              })}
-            </p>
-          )}
-          {c.prezziMancanti && (
-            <p className="segnale attenzione">
-              <span aria-hidden="true">⚠️</span> <span className="visivamente-nascosto">{t('Attenzione:')} </span>
-              {t('Alcuni prezzi mancano in questo hub: il calcolo è incompleto.')}
-            </p>
+          <AvvisiCalcolo c={c} nomi={dati.nomi} />
+          {senzaBook && (
+            <p className="tenue piccolo">{t('Non sono riuscito a leggere i compratori da CCP: per la vendita subito resta la stima.')}</p>
           )}
           <div className="tabella-scorre">
             <table className="tabella">

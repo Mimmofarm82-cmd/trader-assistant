@@ -83,6 +83,9 @@ export interface Impostazioni {
   soloMiei: boolean // classifica Industria: solo i blueprint che ho (o da cui posso inventare)
   livelloIndustria: 'T1' | 'T2' | 'tutti'
   decryptor: 'auto' | number // 0 = nessuno
+  // Tassa della struttura dove costruisci, per sistema: il valore che il giocatore legge nel gioco,
+  // con la data (dato dichiarato). Senza, vale la tassa della stazione NPC PROVVISORIA di config.ts.
+  struttureIndustria: Record<string, { tassa: number; data: string }>
   prodottoCalcolatore: number | null
   oggettoMappa: number | null // «Mappa economica»: l'oggetto al centro
 }
@@ -130,6 +133,7 @@ const PREDEFINITE: Impostazioni = {
   soloMiei: false,
   livelloIndustria: 'T1',
   decryptor: 'auto',
+  struttureIndustria: {},
   prodottoCalcolatore: null,
   oggettoMappa: null,
 }
