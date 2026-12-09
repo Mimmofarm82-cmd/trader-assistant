@@ -11,9 +11,13 @@ e calcola i tuoi profitti veri.
   pesate per guadagno, rischio, concorrenza e budget, con grafico dei prezzi e allarme trappole.
 - **Trasporto**: cosa conviene comprare in un hub e rivendere in un altro, con il carico consigliato
   per la tua stiva e il tuo budget, i salti e la sicurezza della rotta.
-- **Industria**: cosa conviene costruire (T1 e T2, con il costo dell'invenzione) e calcolatore di produzione con materiali, tasse,
-  tempi e lista da incollare nel «Multibuy» del gioco; usa ME e TE dei tuoi blueprint. Ricette dai dati statici ufficiali di CCP
-  (`node scripts/aggiorna-industria.ts` dopo una patch).
+- **Industria**: cosa conviene costruire con i tuoi blueprint, le tue skill, le scorte dove costruisci e la tua cassa
+  (T1 e T2, con tentativi d'invenzione interi, probabilità e rischio), il lotto possibile e cosa lo limita; calcolatore con materiali,
+  alternative, tasse, tempi e lista per il «Multibuy» del gioco; **piano di produzione** con più lotti su una cassa sola, linee,
+  laboratori e calendario, da seguire e confrontare con i lavori del gioco. Con i **menù dell'industria** (Impostazioni → Menù)
+  il programma segue il lavoro: Oggi, Pianifica, Scorte e logistica, Produzione, Vendite, Mining e Risultati.
+  Come funziona e i limiti: [docs/industria.md](docs/industria.md). Ricette e tempi di copia dai dati statici ufficiali di CCP
+  (`node scripts/aggiorna-industria.ts` e `node scripts/aggiorna-copie.ts` dopo una patch).
 - **Ordini**: ti mostra quali ordini sono stati superati e ti prepara il prezzo giusto da incollare nel gioco,
   rispettando l'attesa di 5 minuti tra una modifica e l'altra.
 - **Profitti**: profitto netto dalle tue transazioni, con tasse e commissioni.

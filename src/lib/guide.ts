@@ -204,7 +204,7 @@ const PASSI_INDUSTRIA: Passo[] = [
     id: 'scegli',
     titolo: () => t('Trova cosa costruire'),
     testo: () => [
-      t('In «Cosa costruire» trovi gli oggetti che rendono di più, già tolti materiali, tasse e costo del lavoro. Con «solo le blueprint che ho» vedi solo quelli che puoi già fare.'),
+      t('In «Cosa costruire» trovi gli oggetti che rendono di più, già tolti materiali, tasse e costo del lavoro, con il lotto che puoi fare davvero: quanti run, la cassa che serve e cosa lo limita (blueprint, linee, cassa, materiali o compratori). Con «solo le blueprint che ho» vedi solo quelli che puoi già fare.'),
       t('All’inizio scegli oggetti che si vendono tanto ogni giorno e con una blueprint economica: munizioni, droni, moduli T1 comuni. Controlla le vendite in «Analisi del mercato».'),
       t('Un guadagno alto su un oggetto che si vende poco resta solo sulla carta.'),
     ],
@@ -275,6 +275,16 @@ const PASSI_INDUSTRIA: Passo[] = [
     vai: { etichetta: () => t('Apri «I miei ordini»'), dove: { gruppo: 'ordini', schedaOrdini: 'ordini' } },
   },
   {
+    id: 'piano',
+    titolo: () => t('Metti in fila più lotti con il piano di produzione'),
+    testo: () => [
+      t('Quando costruisci più cose insieme, il «Piano di produzione» le mette in fila sulle stesse risorse: una cassa sola (i soldi delle vendite future non pagano i lotti di oggi), le scorte dove costruisci usate una volta sola, i tuoi blueprint e le linee e i laboratori liberi nel tempo.'),
+      t('Ogni lotto ha cassa, utile e date; quelli rimasti fuori dicono perché. Il piano è il migliore tra quelli provati, non per forza il migliore possibile.'),
+      t('Con «Segui questo piano» lo salvi nel browser: la pagina «Oggi» dei menù dell’industria ti dice ogni giorno cosa consegnare, cosa avviare e cosa vendere, confrontando il piano con i lavori letti da CCP.'),
+    ],
+    vai: { etichetta: () => t('Apri il piano di produzione'), dove: { gruppo: 'industria', schedaIndustria: 'piano' } },
+  },
+  {
     id: 'ricerca-me',
     parte: PARTE_T2,
     titolo: () => t('Migliora la blueprint con la ricerca (ME e TE)'),
@@ -298,7 +308,8 @@ const PASSI_INDUSTRIA: Passo[] = [
       t('Gli oggetti T2 non hanno blueprint originali in vendita: si inventano. Parti da una copia (BPC) della blueprint T1 e la trasformi in una copia T2 con poche run.'),
       t('Servono due tipi di datacore (si comprano al mercato) e le skill che la blueprint chiede: due skill di scienza e la skill di cifratura della razza (Encryption Methods).'),
       t('L’invenzione può fallire: riesce più o meno una volta su tre, di più con le skill alte. Un decryptor (facoltativo) cambia probabilità, run e ME/TE della copia ottenuta.'),
-      t('Nel calcolatore dell’industria il costo dei T2 include già i tentativi andati male.'),
+      t('Nel calcolatore scegli quanti tentativi fare (senza scelta uso quelli attesi, arrotondati per eccesso): vedi la probabilità di avere le copie che servono, il rischio di restare senza e la cassa per tutti i tentativi, che si pagano anche quando falliscono. Il costo per pezzo usa la media.'),
+      t('Copia e invenzione occupano i laboratori (una linea di ricerca per lavoro): la produzione T2 parte solo quando le copie inventate sono consegnate.'),
     ],
     nelGioco: () => [
       t('Fai prima una copia della blueprint T1: attività «Copying».'),
@@ -358,6 +369,8 @@ const ERRORI_INDUSTRIA: (() => string)[] = [
   () => t('Lasciare le linee di produzione ferme: ogni ora senza lavori è guadagno perso.'),
   () => t('Costruire in un sistema affollato senza guardare l’indice di costo: il lavoro costa molto di più.'),
   () => t('Tenere blueprint e materiali in stazioni diverse: il lavoro non parte.'),
+  () => t('Contare i soldi delle vendite future per pagare i lotti di oggi: finché non vendi non li hai.'),
+  () => t('Fare solo i tentativi d’invenzione «medi»: c’è sempre una probabilità di restare senza copie, e il resto del piano aspetta.'),
 ]
 
 const PASSI_MINING: Passo[] = [
