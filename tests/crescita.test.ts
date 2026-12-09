@@ -69,7 +69,17 @@ test('crescita: rendimento reale solo con dati sufficienti, poi usato con pruden
   const r = rendimentoReale({ profitto: 5 * M, giorniAttivi: 10, giorniCoperti: 14, vendite: 40 }, 100 * M)
   assert.equal(r, 0.005)
   assert.deepEqual(rendimentoConsigliato(100 * M, r), { valore: 0.004, fonte: 'dati' })
-  assert.deepEqual(rendimentoConsigliato(45 * M, null), { valore: 0.008, fonte: 'fase' })
+  // Contratto cambiato con la correzione R04: senza dati non c'è una stima; il valore della fase è solo
+  // uno scenario manuale dichiarato (prima tornava { valore: 0.008, fonte: 'fase' } come se fosse consigliato)
+  assert.deepEqual(rendimentoConsigliato(45 * M, null), { valore: null, fonte: 'non-disponibile', scenarioFase: 0.008 })
+})
+
+test('crescita: zero o una perdita osservata non diventano il rendimento positivo della fase (R04)', () => {
+  assert.deepEqual(rendimentoConsigliato(50 * M, -0.01), { valore: -0.01, fonte: 'perdita' })
+  assert.deepEqual(rendimentoConsigliato(50 * M, 0), { valore: 0, fonte: 'perdita' })
+  const perdita = rendimentoReale({ profitto: -2 * M, giorniAttivi: 10, giorniCoperti: 14, vendite: 40 }, 100 * M)
+  assert.equal(perdita, -0.002)
+  assert.equal(rendimentoConsigliato(100 * M, perdita).fonte, 'perdita')
 })
 
 test('crescita: parametri sbagliati evidenziati, skill mancanti elencate', () => {

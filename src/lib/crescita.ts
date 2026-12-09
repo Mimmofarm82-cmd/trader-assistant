@@ -122,8 +122,9 @@ export function confronta(p: PianoCrescita, oggi: number, patrimonio: number) {
 }
 
 /**
- * Il rendimento che hai avuto davvero: profitto netto diviso per i giorni in cui hai venduto e per il
- * patrimonio. null se i dati sono pochi: allora vale quello consigliato della fase.
+ * Il rendimento che hai avuto davvero: profitto netto di trading (registro FIFO, senza depositi, doni,
+ * trasferimenti o PLEX) diviso per i giorni in cui hai venduto e per il patrimonio. null se i dati sono
+ * pochi: allora la stima non è disponibile.
  */
 export function rendimentoReale(x: { profitto: number; giorniAttivi: number; giorniCoperti: number; vendite: number }, capitale: number): number | null {
   if (!(capitale > 0) || x.giorniCoperti < CRESCITA.giorniDatiMinimi || x.vendite < CRESCITA.venditeMinime || x.giorniAttivi < 3) return null
@@ -131,10 +132,22 @@ export function rendimentoReale(x: { profitto: number; giorniAttivi: number; gio
   return Number.isFinite(r) ? r : null
 }
 
-/** Il rendimento consigliato: il tuo reale con prudenza, altrimenti quello della fase. */
-export function rendimentoConsigliato(capitale: number, reale: number | null): { valore: number; fonte: 'dati' | 'fase' } {
-  if (reale !== null && reale > 0) return { valore: Math.min(0.05, reale * CRESCITA.prudenzaDati), fonte: 'dati' }
-  return { valore: parametriFase(faseDi(capitale)).rendimentoGiorno, fonte: 'fase' }
+export type RendimentoConsigliato =
+  | { fonte: 'dati'; valore: number } // il tuo rendimento reale positivo, usato con prudenza
+  | { fonte: 'perdita'; valore: number } // il tuo rendimento reale è zero o negativo: resta il segnale, niente ipotesi positive
+  | { fonte: 'non-disponibile'; valore: null; scenarioFase: number } // dati insufficienti: nessuna stima
+
+/**
+ * Il rendimento consigliato viene SOLO dai tuoi dati. Zero o una perdita osservata non riattivano il
+ * rendimento positivo della fase; senza dati sufficienti la stima non è disponibile e il valore della
+ * fase resta soltanto uno scenario manuale, da scegliere e dichiarare.
+ */
+export function rendimentoConsigliato(capitale: number, reale: number | null): RendimentoConsigliato {
+  if (reale !== null && Number.isFinite(reale)) {
+    if (reale > 0) return { valore: Math.min(0.05, reale * CRESCITA.prudenzaDati), fonte: 'dati' }
+    return { valore: reale, fonte: 'perdita' }
+  }
+  return { valore: null, fonte: 'non-disponibile', scenarioFase: parametriFase(faseDi(capitale)).rendimentoGiorno }
 }
 
 export type ChiaveSkill = ParametriFase['skill'][number]['chiave']

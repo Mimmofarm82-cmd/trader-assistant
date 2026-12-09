@@ -20,7 +20,7 @@ import type { FaseCrescita } from './configCrescita'
 import { formattaBreve as breve, formattaData, formattaIsk, formattaNumero } from './lib/esi'
 import { cambiaImpostazioni, useImpostazioni } from './lib/impostazioni'
 import { locale, t } from './lib/lingua'
-import { registroSalvato, transazioniSalvate } from './lib/profitti'
+import { storicoPerConti } from './lib/profitti'
 import { profittoPeriodo } from './lib/riassuntoProfitto'
 import { useRevisione } from './lib/revisione'
 import { caricaSkill, livello } from './lib/skill'
@@ -28,8 +28,14 @@ import { calcolaPatrimonio, fotoPatrimonio, type Patrimonio } from './lib/tragua
 
 const GIORNO = 86_400_000
 const M = 1_000_000
+// Un valore diverso da zero ma più piccolo dei decimali mostrati non diventa «0%» o «-0%»
 const percento = (x: number, cifre = 2) =>
-  new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: cifre }).format(x)
+  new Intl.NumberFormat(
+    locale,
+    x !== 0 && Math.abs(x * 100) < 0.5 * 10 ** -cifre
+      ? { style: 'percent', maximumSignificantDigits: 1 }
+      : { style: 'percent', maximumFractionDigits: cifre },
+  ).format(x)
 const numero = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.'))
 const dataBreve = (ms: number) => formattaData(new Date(ms).toISOString())
 
@@ -51,10 +57,10 @@ const NOMI_SKILL: Record<ChiaveSkill, string> = {
 }
 
 /** Il rendimento che hai avuto davvero negli ultimi 14 giorni, dallo storico salvato. */
-function rendimentoDaiDati(capitale: number): { reale: number | null; giorniAttivi: number; vendite: number; giorniCoperti: number } {
-  const tr = transazioniSalvate()
+function rendimentoDaiDati(characterId: number, capitale: number): { reale: number | null; giorniAttivi: number; vendite: number; giorniCoperti: number } {
+  const { transazioni: tr, registro } = storicoPerConti(characterId)
   const da = new Date(Date.now() - CRESCITA.giorniDatiMinimi * GIORNO).toISOString()
-  const p = profittoPeriodo(tr, registroSalvato(), da)
+  const p = profittoPeriodo(tr, registro, da)
   const giorniAttivi = new Set(tr.filter((x) => !x.is_buy && x.date >= da).map((x) => x.date.slice(0, 10))).size
   const piuVecchia = tr.reduce<string | null>((m, x) => (m === null || x.date < m ? x.date : m), null)
   const giorniCoperti = piuVecchia ? (Date.now() - Date.parse(piuVecchia)) / GIORNO : 0
@@ -105,15 +111,18 @@ export default function PianoDiCrescita({ characterId }: { characterId: number }
 
   const capitale = patrimonio?.totale ?? null
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const dati = useMemo(() => (capitale === null ? null : rendimentoDaiDati(capitale)), [capitale, rev.storico])
+  const dati = useMemo(() => (capitale === null ? null : rendimentoDaiDati(characterId, capitale)), [capitale, rev.storico, characterId])
   const consigliato = capitale === null ? null : rendimentoConsigliato(capitale, dati?.reale ?? null)
 
   // ---------- parametri (testi dei campi) ----------
-  const piano: PianoCrescita = salvato ?? { ...PIANO_VUOTO, rendimentoGiorno: consigliato?.valore ?? PIANO_VUOTO.rendimentoGiorno }
+  // Senza un piano salvato il rendimento di partenza viene solo dai tuoi dati positivi: niente valori
+  // predefiniti moltiplicati per il patrimonio. Altrimenti il campo resta vuoto e la stima non c'è.
+  const piano: PianoCrescita = salvato ?? { ...PIANO_VUOTO, rendimentoGiorno: consigliato?.fonte === 'dati' ? consigliato.valore : NaN }
+  const stimabile = Number.isFinite(piano.rendimentoGiorno) && piano.rendimentoGiorno > 0
   const [testi, setTesti] = useState<{ obiettivo: string; rendimento: string; giorni: string; spese: string } | null>(null)
   const valoriTesti = testi ?? {
     obiettivo: imp.traguardoIsk ? String(imp.traguardoIsk / M) : '',
-    rendimento: String(Math.round(piano.rendimentoGiorno * 10000) / 100).replace('.', ','),
+    rendimento: Number.isFinite(piano.rendimentoGiorno) ? String(Math.round(piano.rendimentoGiorno * 10000) / 100).replace('.', ',') : '',
     giorni: String(piano.giorniSettimana),
     spese: String(piano.speseSettimana / M).replace('.', ','),
   }
@@ -149,11 +158,13 @@ export default function PianoDiCrescita({ characterId }: { characterId: number }
     setCalo(null)
     setMostraErrori(false)
   }
+  // I valori consigliati dai tuoi dati, oppure (dichiarato) lo scenario manuale della fase
+  const valoreDaUsare = consigliato?.fonte === 'dati' ? consigliato.valore : consigliato?.fonte === 'non-disponibile' ? consigliato.scenarioFase : null
   const usaConsigliati = () => {
-    if (!consigliato) return
+    if (valoreDaUsare === null) return
     setTesti({
       ...valoriTesti,
-      rendimento: String(Math.round(consigliato.valore * 10000) / 100).replace('.', ','),
+      rendimento: String(Math.round(valoreDaUsare * 10000) / 100).replace('.', ','),
       giorni: String(CRESCITA.giorniSettimana),
       spese: '0',
     })
@@ -167,13 +178,13 @@ export default function PianoDiCrescita({ characterId }: { characterId: number }
   const partenza = avviato ? salvato!.capitaleIniziale! : capitale
   const da = avviato ? Date.parse(salvato!.inizio!) : oggi
   const proiezione = useMemo(
-    () => (partenza !== null && obiettivo ? proietta(partenza, obiettivo, piano, da) : null),
+    () => (stimabile && partenza !== null && obiettivo ? proietta(partenza, obiettivo, piano, da) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [partenza, obiettivo, da, piano.rendimentoGiorno, piano.giorniSettimana, piano.speseSettimana, piano.calo],
   )
   // Da oggi, con il patrimonio di adesso: quando arrivi se tieni il ritmo da qui in avanti
   const daOggi = useMemo(
-    () => (capitale !== null && obiettivo ? proietta(capitale, obiettivo, piano, oggi) : null),
+    () => (stimabile && capitale !== null && obiettivo ? proietta(capitale, obiettivo, piano, oggi) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [capitale, obiettivo, piano.rendimentoGiorno, piano.giorniSettimana, piano.speseSettimana, piano.calo],
   )
@@ -212,15 +223,17 @@ export default function PianoDiCrescita({ characterId }: { characterId: number }
         <div className="riquadro">
           <div className="etichetta">{t('Arrivo previsto')}</div>
           <div className="valore isk-piccolo">
-            {!daOggi || capitale === null
-              ? '—'
-              : obiettivo && capitale >= obiettivo
-                ? t('Obiettivo raggiunto 🎯')
-                : daOggi.arrivo
-                  ? dataBreve(daOggi.arrivo.data)
-                  : daOggi.problema === 'non-cresce'
-                    ? t('non ci arrivi')
-                    : t('oltre 5 anni')}
+            {capitale !== null && obiettivo && capitale >= obiettivo
+              ? t('Obiettivo raggiunto 🎯')
+              : !stimabile
+                ? t('stima non disponibile')
+                : !daOggi || capitale === null
+                  ? '—'
+                  : daOggi.arrivo
+                    ? dataBreve(daOggi.arrivo.data)
+                    : daOggi.problema === 'non-cresce'
+                      ? t('non ci arrivi')
+                      : t('oltre 5 anni')}
           </div>
           {daOggi?.arrivo && (
             <div className="tenue piccolo">
@@ -271,12 +284,18 @@ export default function PianoDiCrescita({ characterId }: { characterId: number }
                   reale: percento(dati!.reale!),
                   vendite: formattaNumero(dati!.vendite),
                 })
-              : t('Rendimento consigliato: {r} per giorno di trading, il valore di partenza della fase «{fase}». Non ho ancora abbastanza tuoi dati: servono {giorni} giorni di storico e almeno {vendite} vendite.', {
-                  r: percento(consigliato.valore),
-                  fase: NOMI_FASE[faseDi(capitale!)](),
-                  giorni: CRESCITA.giorniDatiMinimi,
-                  vendite: CRESCITA.venditeMinime,
-                })}
+              : consigliato.fonte === 'perdita'
+                ? t('Negli ultimi {giorni} giorni il tuo trading ha reso {reale} per giorno ({vendite} vendite): zero o in perdita, quindi non ti propongo un rendimento positivo. Guarda in Profitti cosa ti fa perdere; se vuoi una proiezione, scrivi tu il rendimento: sarà uno scenario manuale, non un dato.', {
+                    giorni: CRESCITA.giorniDatiMinimi,
+                    reale: percento(consigliato.valore),
+                    vendite: formattaNumero(dati!.vendite),
+                  })
+                : t('Stima non disponibile: servono {giorni} giorni di storico e almeno {vendite} vendite. Puoi usare come scenario manuale il valore di partenza della fase «{fase}» ({r} per giorno di trading): è un’ipotesi, non un tuo risultato.', {
+                    r: percento(consigliato.scenarioFase),
+                    fase: NOMI_FASE[faseDi(capitale!)](),
+                    giorni: CRESCITA.giorniDatiMinimi,
+                    vendite: CRESCITA.venditeMinime,
+                  })}
           </p>
         )}
         <div className="filtri campi-crescita">
@@ -295,8 +314,8 @@ export default function PianoDiCrescita({ characterId }: { characterId: number }
           </div>
         )}
         <div className="azioni">
-          <button onClick={usaConsigliati} disabled={!consigliato}>
-            {t('Usa i valori consigliati')}
+          <button onClick={usaConsigliati} disabled={valoreDaUsare === null}>
+            {consigliato?.fonte === 'non-disponibile' ? t('Usa lo scenario della fase') : t('Usa i valori consigliati')}
           </button>
           <button onClick={() => salva(false)} disabled={!modificato && !!salvato}>
             {t('Salva i parametri')}
