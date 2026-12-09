@@ -256,11 +256,15 @@ export const AUTOMAZIONE = {
 // Errori di prezzo (PROVVISORI): un venditore in stazione chiede molto meno del mercato,
 // di solito per uno sbaglio di battitura. Chi se ne accorge per primo compra a poco.
 export const ERRORI_PREZZO = {
-  sconto: 0.3, // almeno il 30% sotto il secondo venditore e sotto il prezzo medio degli ultimi 7 giorni
-  guadagnoMinimo: 1_000_000, // segnalo solo se comprando tutto si guadagnano almeno 1 M ISK
+  sconto: 0.3, // almeno il 30% sotto il prezzo giusto: il più basso fra il primo venditore normale e la media dei 7 giorni
+  guadagnoMinimo: 1_000_000, // segnalo solo se si guadagna almeno 1 M ISK dopo le tasse, rivendendo davvero
   ogniMinuti: 15, // ogni quanto cerco
-  daControllare: 60, // oggetti sospetti da verificare con gli ordini veri di CCP a ogni giro
+  daControllare: 60, // sospetti di Fuzzwork da verificare con gli ordini veri di CCP a ogni giro
+  daControllareMedia: 30, // sospetti in più: molto sotto il prezzo medio di CCP (errori fatti con più ordini)
   tipiValidiOre: 6, // l'elenco degli oggetti in vendita nella regione si rilegge ogni 6 ore
+  giorniConScambiMinimi: 3, // la media dei 7 giorni vale solo con scambi in almeno 3 giorni
+  giorniRivendita: 7, // con un tuo ordine conto solo i pezzi che si vendono in 7 giorni
+  quotaRivendita: 0.1, // del volume della regione: metà passa dalla stazione e tu ne prendi un quinto (scenario prudente del trading)
 }
 
 // «Impara dai tuoi affari» (PROVVISORI): le tue compravendite salvate spostano la classifica.

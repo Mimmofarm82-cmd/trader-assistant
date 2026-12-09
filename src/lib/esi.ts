@@ -68,6 +68,16 @@ export function esiInMemoria<T>(percorso: string, leggi: () => Promise<T>): Prom
   return voce.p as Promise<T>
 }
 
+/** Un oggetto nell'elenco dei prezzi di CCP: medio (di tutto l'universo) e «adjusted» (per le tasse dell'industria). */
+export interface PrezzoCcp {
+  type_id: number
+  adjusted_price?: number
+  average_price?: number
+}
+
+/** L'elenco dei prezzi di CCP, letto una volta e tenuto in memoria finché CCP non lo aggiorna. */
+export const prezziCcp = () => esiInMemoria('/markets/prices', () => esiGet<PrezzoCcp[]>('/markets/prices'))
+
 export async function esiGet<T>(percorso: string, conLogin = false, signal?: AbortSignal): Promise<T> {
   const r = await fetch(BASE + percorso, { headers: await intestazioni(conLogin), signal })
   await controlla(r, percorso)

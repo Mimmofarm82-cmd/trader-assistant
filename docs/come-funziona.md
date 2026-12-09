@@ -243,7 +243,29 @@ non più usate. Numeri e date usano sempre il formato della lingua scelta.
   riempimenti veri.
 - Poi: **`trasporto.ts`** e **`viaggio.ts`** (comprare in un hub e vendere in un altro, con il tempo e
   il rischio del viaggio), **`radar.ts`**, **`preferiti.ts`**, **`strategie.ts`** (regole tue senza
-  codice), **`erroriPrezzo.ts`** (un venditore che chiede molto meno degli altri).
+  codice), **`erroriPrezzo.ts`** e **`analisiErrori.ts`** (errori di prezzo, vedi sotto).
+
+**Errori di prezzo.** Ogni 15 minuti il programma cerca nel tuo hub i venditori che chiedono molto meno del
+prezzo giusto, di solito per uno sbaglio di battitura:
+
+1. *Sospetti*, con un solo giro per tutto l'hub: il più economico molto sotto gli altri pezzi in vendita in
+   stazione (Fuzzwork), oppure molto sotto il prezzo medio di CCP (così si trovano anche gli errori fatti con
+   più ordini insieme).
+2. *Verifica* con gli ordini veri di CCP e lo storico. Il **prezzo giusto** è prudente: il più basso fra il
+   primo venditore a un prezzo normale e la media dei 7 giorni. Sono errori **tutti** gli ordini almeno il 30%
+   sotto, non solo il primo. Non si segnala niente se la media non è affidabile (scambi in meno di 3 giorni
+   su 7), se gli ultimi due giorni sono molto sotto la media (il prezzo sta scendendo) o se tutti i venditori
+   sono molto sotto (il mercato è sceso).
+3. *Guadagno vero*: i pezzi si comprano dal più economico e si abbinano alle uscite migliori. Prima i
+   compratori della stazione che pagano di più (vendita subito, con la tua tassa, rispettando raggio e
+   quantità minima), poi un tuo ordine un tick sotto il prezzo giusto (tassa e commissione), solo per i pezzi
+   che si vendono in 7 giorni (il 10% del volume della regione, come lo scenario prudente del trading).
+   Ci si ferma quando una uscita non copre più il prezzo o finiscono gli ISK del portafoglio. Si segnala solo
+   con almeno 1 M ISK di guadagno **dopo le tasse**.
+
+L'avviso in «Cosa fare adesso» dice quanti pezzi comprare, fino a che prezzo, quanti rivenderne subito e quanti
+con un ordine, e il guadagno dopo le tasse. Ogni errore si calcola con tutto il portafoglio: se ne vedi due,
+non puoi pagarli entrambi per intero. Soglie e quote stanno in `ERRORI_PREZZO` (`src/config.ts`), PROVVISORIE.
 
 ### I miei ordini
 
@@ -319,7 +341,7 @@ Prima di ogni pubblicazione:
 | Controllo | Comando | Cosa verifica |
 |---|---|---|
 | Tipi | `npx tsc -b` | che ogni pezzo riceva i dati nella forma giusta (TypeScript) |
-| Prove automatiche | `node --test tests/*.test.ts tests/*.test.mjs` | 309 prove sui motori: conti, regole, casi limite |
+| Prove automatiche | `node --test tests/*.test.ts tests/*.test.mjs` | 319 prove sui motori: conti, regole, casi limite |
 | Stile del codice | `npm run lint` | errori comuni; oggi 66 avvisi già noti, che non devono aumentare |
 | Traduzioni | `node scripts/controlla-traduzioni.ts` | ogni frase ha l'inglese |
 | Costruzione | `npm run build` | che il sito si possa costruire come su Cloudflare |

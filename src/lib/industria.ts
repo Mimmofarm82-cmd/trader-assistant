@@ -6,7 +6,7 @@
 import type { MieiBlueprint, MioBlueprint } from './blueprint'
 import { INDUSTRIA, RICERCA, SKILL, type Hub } from '../config'
 import { liquida, type OrdineBook } from './capitale'
-import { esiGet, esiGetTutte, esiInMemoria, orariEsi } from './esi'
+import { esiGet, esiGetTutte, esiInMemoria, orariEsi, prezziCcp } from './esi'
 import { t } from './lingua'
 import type { Avanzamento } from './occasioni'
 import { prezzoSotto } from './prezzi'
@@ -124,11 +124,7 @@ export function caricaRicette(): Promise<DatiIndustria> {
  * mappa (non vale zero: il calcolo diventa incompleto). Restano in memoria finché CCP non li aggiorna.
  */
 export function prezziDiRiferimento(): Promise<Map<number, number>> {
-  return esiInMemoria('/markets/prices', () =>
-    esiGet<{ type_id: number; adjusted_price?: number }[]>('/markets/prices').then(
-      (r) => new Map(r.filter((x) => (x.adjusted_price ?? 0) > 0).map((x) => [x.type_id, x.adjusted_price!])),
-    ),
-  )
+  return prezziCcp().then((r) => new Map(r.filter((x) => (x.adjusted_price ?? 0) > 0).map((x) => [x.type_id, x.adjusted_price!])))
 }
 
 /** Quando CCP ha calcolato i prezzi di riferimento e gli indici letti (null se non ancora letti). */

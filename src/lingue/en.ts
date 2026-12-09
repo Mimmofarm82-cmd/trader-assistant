@@ -1755,7 +1755,6 @@ export const INGLESE: Record<string, string> = {
   "Errore di prezzo a {hub}": "Price error in {hub}",
   "{n} errori di prezzo a {hub}": "{n} price errors in {hub}",
   "Errore di prezzo: {nome} a {prezzo} ISK (−{sconto})": "Price error: {nome} at {prezzo} ISK (−{sconto})",
-  "{n} pezzi a {hub}. Il venditore dopo chiede {secondo} ISK, la media degli ultimi 7 giorni è {media} ISK: comprando tutto e rivendendo guadagneresti circa {guadagno} ISK prima delle tasse. Fai presto: chi lo vede per primo compra. Nel gioco lo vedi solo se sei nella regione {regione}: il mercato mostra la regione in cui ti trovi.": "{n} units in {hub}. The next seller asks {secondo} ISK, the 7-day average is {media} ISK: buying everything and reselling you would earn about {guadagno} ISK before taxes. Be quick: whoever sees it first buys it. In the game you only see it if you are in the {regione} region: the market shows the region you're in.",
   "1 errore di prezzo": "1 price error",
   "{n} errori di prezzo": "{n} price errors",
   // ---------- scheda Acquisti ----------
@@ -3073,4 +3072,13 @@ export const INGLESE: Record<string, string> = {
   "Prezzo limite: il prezzo più alto da accettare (in ISK per pezzo) per avere tutti i pezzi coperti, comprando dai venditori più economici di {hub}. Il costo vero conta solo i pezzi coperti.": "Price limit: the highest price to accept (ISK per piece) to get all pieces covered, buying from the cheapest sellers in {hub}. The real cost counts only the covered pieces.",
   "Non si trova tutto: per un oggetto a {hub} ci sono meno pezzi in vendita di quelli che servono. Compra altrove, usa un ordine di acquisto o prepara un piano più piccolo.": "Not everything is available: for one item in {hub} fewer pieces are on sale than needed. Buy elsewhere, use a buy order or prepare a smaller plan.",
   "Costruisci a {sistema}.": "You build in {sistema}.",
+  "{n} pezzi sotto il prezzo giusto a {hub}: il primo venditore normale chiede {riferimento} ISK, la media degli ultimi 7 giorni è {media} ISK.": "{n} units below the fair price in {hub}: the first normal seller asks {riferimento} ISK, the average of the last 7 days is {media} ISK.",
+  "Conviene comprarne {q} pagando al massimo {limite} ISK l’uno: spendi {costo} ISK.": "It's worth buying {q} of them, paying at most {limite} ISK each: you spend {costo} ISK.",
+  "{q} li rivendi subito ai compratori della stazione, senza scendere sotto {minimo} ISK.": "You resell {q} right away to the station's buyers, without going below {minimo} ISK.",
+  "Guadagno dopo le tasse: circa {guadagno} ISK.": "Profit after taxes: about {guadagno} ISK.",
+  "Per gli altri {n} pezzi non ti bastano gli ISK del portafoglio.": "Your wallet isn't enough for the other {n} units.",
+  "Gli altri {n} pezzi non li conto: non si rivendono con guadagno in {giorni} giorni.": "I don't count the other {n} units: they can't be resold at a profit within {giorni} days.",
+  "Portafoglio non letto: non ho controllato se ti bastano gli ISK.": "Wallet not read: I haven't checked whether you have enough ISK.",
+  "Fai presto: chi lo vede per primo compra. Nel gioco lo vedi solo se sei nella regione {regione}: il mercato mostra la regione in cui ti trovi.": "Be quick: whoever sees it first buys. In the game you only see it if you are in the region {regione}: the market shows the region you are in.",
+  "{q} li rivendi con un tuo ordine a {prezzo} ISK: in {giorni} giorni puoi venderne circa {capacita}.": "You resell {q} with your own order at {prezzo} ISK: in {giorni} days you can sell about {capacita}.",
 }
