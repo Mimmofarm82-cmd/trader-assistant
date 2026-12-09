@@ -4,7 +4,8 @@ import { caricaMieiBlueprint } from './blueprint'
 import { esiGet, esiPost } from './esi'
 import { t } from './lingua'
 import { leggiPrevisioni } from './previsioni'
-import { aggiornaStorico, costiMedi, type Transazione, type VoceRegistro } from './profitti'
+import { contabilitaDi, marginiVendite } from './contabilita'
+import { aggiornaStorico, type Transazione, type VoceRegistro } from './profitti'
 
 const CHIAVE_P = 'ta.patrimonio' // fotografie del patrimonio nel tempo
 const CHIAVE_S = 'ta.traguardi' // traguardi sbloccati, con la data
@@ -117,7 +118,7 @@ const giorno = (iso: string) => iso.slice(0, 10)
 const giornoPrima = (d: string) => new Date(Date.parse(d + 'T00:00:00Z') - 86_400_000).toISOString().slice(0, 10)
 
 export function statistiche(transazioni: Transazione[], registro: VoceRegistro[], patrimonioOra: number): Statistiche {
-  const costi = costiMedi(transazioni)
+  const margini = marginiVendite(contabilitaDi(transazioni)) // costo FIFO: pezzi comprati prima della vendita
   const perGiorno = new Map<string, Giorno>()
   const perOggetto = new Map<number, number>()
   const g = (d: string) => {
@@ -130,9 +131,9 @@ export function statistiche(transazioni: Transazione[], registro: VoceRegistro[]
     if (t.is_buy) continue
     const giornata = g(giorno(t.date))
     giornata.vendite++
-    const costo = costi.get(t.type_id)
-    if (costo === undefined) continue
-    const guadagno = t.quantity * (t.unit_price - costo)
+    const m = margini.get(t.transaction_id)
+    if (!m || m.coperti === 0) continue
+    const guadagno = m.incassoCoperto - m.costo
     giornata.profitto += guadagno
     perOggetto.set(t.type_id, (perOggetto.get(t.type_id) ?? 0) + guadagno)
   }

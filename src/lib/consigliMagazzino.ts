@@ -13,7 +13,8 @@ import type { Magazzino } from './magazzino'
 import { prezziFuzzwork } from './magazzino'
 import { prezziMinerale, resa, type DatiMinerale, type Roccia } from './minerale'
 import { prezzoSotto } from './prezzi'
-import { costiMedi, transazioniSalvate } from './profitti'
+import { contabilitaDi, costoResiduoMedio } from './contabilita'
+import { transazioniSalvate } from './profitti'
 import type { Skill } from './skill'
 import type { Tasse } from './tasse'
 import type { ModoVendita } from './industria'
@@ -87,7 +88,8 @@ export async function consigliBase(
   characterId: number,
   par: ParametriConsigli,
 ): Promise<{ consigli: Consigli; depositi: Deposito[]; dati: DatiMinerale | null; prezzi: Map<number, number> }> {
-  const costi = costiMedi(transazioniSalvate())
+  // Costo storico delle scorte: FIFO dei pezzi comprati e non ancora venduti
+  const costi = costoResiduoMedio(contabilitaDi(transazioniSalvate()))
   const dep = await caricaDepositi(characterId)
   const dati = dep?.dati ?? null
   const depositi = dep?.depositi ?? []

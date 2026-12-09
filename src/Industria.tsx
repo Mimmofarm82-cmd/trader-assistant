@@ -28,7 +28,8 @@ import { tasseDelPersonaggio, type Tasse } from './lib/tasse'
 import { registraUso } from './lib/traguardi'
 import { quantitaPossedute } from './lib/magazzino'
 import { costoOpportunita } from './lib/opportunita'
-import { costiMedi, transazioniSalvate } from './lib/profitti'
+import { contabilitaDi, costoResiduoMedio } from './lib/contabilita'
+import { transazioniSalvate } from './lib/profitti'
 import type { RispostaFuzzwork } from './lib/trasporto'
 
 const percentuale = (n: number) =>
@@ -571,7 +572,7 @@ function CostoOpportunita({ c, b, prezzi, nomi }: { c: Calcolo; b: Base; prezzi:
   if (posseduti === null)
     return <p className="tenue piccolo">{t('Non posso leggere il tuo magazzino (permesso degli asset): il conto considera tutti i materiali da comprare.')}</p>
   const acquisto = new Map(c.materiali.map((m) => [m.id, Number(prezzi[m.id]?.buy.max) || 0]))
-  const o = costoOpportunita(c.materiali, posseduti, acquisto, costiMedi(transazioniSalvate()), b.tasse.vendita, c.profitto)
+  const o = costoOpportunita(c.materiali, posseduti, acquisto, costoResiduoMedio(contabilitaDi(transazioniSalvate())), b.tasse.vendita, c.profitto)
   const tuoi = o.materiali.filter((m) => m.usati > 0)
   if (!tuoi.length) return <p className="tenue piccolo">{t('Non hai nessuno di questi materiali: li compri tutti, e il conto sopra è già quello giusto.')}</p>
   const isk = (n: number | null) => (n === null ? '—' : milioni(n))

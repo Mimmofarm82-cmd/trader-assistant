@@ -182,7 +182,7 @@ function Andamento({ a }: { a: Dati['andamento'] }) {
         })}
       </ul>
       <p className="tenue piccolo">
-        {t('Profitto netto: vendite meno il costo medio dei pezzi, meno tasse e commissioni. La data è il lunedì della settimana.')}
+        {t('Profitto netto: vendite meno il costo dei pezzi comprati per primi, prima della vendita (FIFO), meno tasse e commissioni; i pezzi senza acquisto salvato non sono contati. La data è il lunedì della settimana.')}
       </p>
     </div>
   )

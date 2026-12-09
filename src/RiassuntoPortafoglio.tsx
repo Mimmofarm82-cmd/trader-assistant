@@ -6,9 +6,11 @@ import { formattaIsk, formattaNumero } from './lib/esi'
 import { cambiaImpostazioni } from './lib/impostazioni'
 import { t } from './lib/lingua'
 import { riassunto, useMieiOrdini } from './lib/mieiOrdini'
-import { aggiornaStorico, registroSalvato, transazioniSalvate } from './lib/profitti'
+import { costruisciLotti } from './lib/lotti'
+import { leggiOrigini } from './lib/origini'
+import { aggiornaStorico, storicoPerConti } from './lib/profitti'
 import { useRevisione } from './lib/revisione'
-import { costoMedioPerOggetto, profittoPeriodo } from './lib/riassuntoProfitto'
+import { profittoPeriodo } from './lib/riassuntoProfitto'
 
 const PERIODI = [
   { giorni: 1, nome: () => t('24 ore') },
@@ -28,11 +30,11 @@ export default function RiassuntoPortafoglio({ characterId }: { characterId: num
   }, [characterId, rev.storico])
 
   const profitti = useMemo(() => {
-    const tr = transazioniSalvate()
-    const reg = registroSalvato()
-    const costi = costoMedioPerOggetto(tr)
+    const { transazioni: tr, registro: reg } = storicoPerConti(characterId)
+    // Stesso registro FIFO della pagina Profitti, calcolato una volta per i tre periodi
+    const c = costruisciLotti(tr, reg, leggiOrigini())
     const ora = Date.now()
-    return PERIODI.map((p) => profittoPeriodo(tr, reg, new Date(ora - p.giorni * 86_400_000).toISOString(), costi))
+    return PERIODI.map((p) => profittoPeriodo(tr, reg, new Date(ora - p.giorni * 86_400_000).toISOString(), c))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rev.storico, characterId])
 
@@ -65,7 +67,7 @@ export default function RiassuntoPortafoglio({ characterId }: { characterId: num
             : p.vendite === 1
               ? t('1 vendita')
               : t('{n} vendite', { n: formattaNumero(p.vendite) })}
-          {p.senzaCosto > 0 && ' · ' + t('{n} senza prezzo d’acquisto, non contate', { n: p.senzaCosto })}
+          {p.senzaCosto > 0 && ' · ' + t('{n} con pezzi senza prezzo d’acquisto: quei pezzi non sono contati', { n: p.senzaCosto })}
           {' · '}
           <button className="collegamento" onClick={() => cambiaImpostazioni({ gruppo: 'risultati', schedaRisultati: 'profitti' })}>
             {t('Dettagli')}

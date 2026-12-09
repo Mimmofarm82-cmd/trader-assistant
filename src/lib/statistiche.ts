@@ -2,7 +2,8 @@
 // e peggiori, ordini chiusi e ore in cui vendi. Solo lettura, dai dati che CCP già dà.
 import { esiGetTutte, esiPost } from './esi'
 import { t } from './lingua'
-import { aggiornaStorico, costiMedi, type Transazione, type VoceRegistro } from './profitti'
+import { contabilitaDi, marginiVendite } from './contabilita'
+import { aggiornaStorico, type Transazione, type VoceRegistro } from './profitti'
 import { statistiche as statisticheTraguardi } from './traguardi'
 
 const GIORNO = 86_400_000
@@ -12,7 +13,7 @@ const SETTIMANE = 12
 
 export interface Settimana {
   inizio: string // lunedì, AAAA-MM-GG (ora di EVE)
-  profitto: number // netto: vendite − costo medio − tasse − commissioni
+  profitto: number // netto: vendite − costo FIFO dei pezzi coperti − tasse − commissioni
   costi: number // tasse + commissioni pagate
   giorniInAttivo: number
   giorniInPerdita: number
@@ -121,22 +122,17 @@ export function costi(transazioni: Transazione[], registro: VoceRegistro[]): Cos
 }
 
 export function oggetti(transazioni: Transazione[]): StatOggetto[] {
-  const costo = costiMedi(transazioni)
-  const m = new Map<number, StatOggetto>()
-  for (const x of transazioni) {
-    const c = costo.get(x.type_id)
-    if (x.is_buy || c === undefined) continue
-    const o = m.get(x.type_id) ?? { typeId: x.type_id, nome: '', pezzi: 0, profitto: 0, perPezzo: 0, margine: 0 }
-    o.pezzi += x.quantity
-    o.profitto += x.quantity * (x.unit_price - c)
-    m.set(x.type_id, o)
+  // Solo i pezzi con un acquisto documentato prima della vendita, al loro costo FIFO
+  const m = new Map<number, StatOggetto & { spesa: number }>()
+  for (const v of marginiVendite(contabilitaDi(transazioni)).values()) {
+    if (v.coperti === 0) continue
+    const o = m.get(v.typeId) ?? { typeId: v.typeId, nome: '', pezzi: 0, profitto: 0, perPezzo: 0, margine: 0, spesa: 0 }
+    o.pezzi += v.coperti
+    o.profitto += v.incassoCoperto - v.costo
+    o.spesa += v.costo
+    m.set(v.typeId, o)
   }
-  for (const o of m.values()) {
-    o.perPezzo = o.profitto / o.pezzi
-    const spesa = o.pezzi * costo.get(o.typeId)!
-    o.margine = spesa > 0 ? o.profitto / spesa : 0
-  }
-  return [...m.values()]
+  return [...m.values()].map(({ spesa, ...o }) => ({ ...o, perPezzo: o.profitto / o.pezzi, margine: spesa > 0 ? o.profitto / spesa : 0 }))
 }
 
 export interface OrdineStorico {

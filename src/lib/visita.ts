@@ -2,7 +2,8 @@
 // fotografia (ora, portafoglio, ordini aperti) e la confronto con quella di adesso.
 import { esiGet } from './esi'
 import { nomiOggetti } from './esporta'
-import { aggiornaStorico, costiMedi } from './profitti'
+import { contabilitaDi, marginiVendite } from './contabilita'
+import { aggiornaStorico } from './profitti'
 
 const CHIAVE = 'ta.visita' // per personaggio (vedi personaggi.ts)
 const GIORNO = 86_400_000
@@ -28,7 +29,7 @@ export interface Riepilogo {
   da: number // ora dell'ultima visita
   vendite: number // pezzi venduti
   incasso: number
-  guadagno: number // sul costo medio, prima di tasse
+  guadagno: number // sul costo FIFO dei pezzi comprati prima della vendita, prima di tasse
   acquisti: number // ISK spesi
   saldo: number // variazione del portafoglio
   chiusi: number // ordini che non ci sono più (venduti tutti, scaduti o annullati)
@@ -67,7 +68,7 @@ export async function caricaRiepilogo(characterId: number): Promise<Riepilogo | 
 
   const da = new Date(prima.quando).toISOString()
   const nuove = transazioni.filter((x) => x.date > da)
-  const costo = costiMedi(transazioni)
+  const margini = marginiVendite(contabilitaDi(transazioni))
   const perOggetto = new Map<number, number>()
   let vendite = 0
   let incasso = 0
@@ -80,9 +81,9 @@ export async function caricaRiepilogo(characterId: number): Promise<Riepilogo | 
     }
     vendite += x.quantity
     incasso += x.quantity * x.unit_price
-    const c = costo.get(x.type_id)
-    if (c !== undefined) {
-      const g = x.quantity * (x.unit_price - c)
+    const m = margini.get(x.transaction_id)
+    if (m && m.coperti > 0) {
+      const g = m.incassoCoperto - m.costo
       guadagno += g
       perOggetto.set(x.type_id, (perOggetto.get(x.type_id) ?? 0) + g)
     }

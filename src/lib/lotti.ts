@@ -88,6 +88,16 @@ export interface Contabilita {
   utileCompleto: boolean // false: l'utile realizzato non comprende tutte le tasse
   venditeTassaNonTrovata: number // tassa né assegnata né fra quelle non assegnate: manca anche dal totale
   transazioniDoppie: number // già viste: scartate
+  // Voci del registro non attribuibili a una vendita (commissioni del broker e tasse senza riferimento):
+  // restano in questo conto esplicito, con la loro data, e non vengono assegnate a caso a un ordine
+  speseNonAssegnate: SpesaNonAssegnata[]
+}
+
+export interface SpesaNonAssegnata {
+  id: number // voce del registro
+  data: string
+  tipo: 'tassa' | 'commissione'
+  importo: number // ISK pagati (positivo)
 }
 
 const cent = (isk: number) => Math.round(isk * 100)
@@ -148,10 +158,12 @@ export function costruisciLotti(
   const secondiNonAssegnati = new Set<string>() // tasse trovate ma non attribuibili a una sola vendita
   let tasseNonAssegnateCent = 0
   let commissioniCent = 0
+  const speseNonAssegnate: SpesaNonAssegnata[] = []
   for (const v of voci) {
     const importo = -cent(v.amount ?? 0) // le uscite nel registro sono negative
     if (v.ref_type === 'brokers_fee') {
       commissioniCent += importo
+      speseNonAssegnate.push({ id: v.id, data: v.date, tipo: 'commissione', importo: isk(importo) })
       continue
     }
     if (v.ref_type !== 'transaction_tax') continue
@@ -169,6 +181,7 @@ export function costruisciLotti(
     if (vendita === undefined) {
       tasseNonAssegnateCent += importo
       secondiNonAssegnati.add(v.date.slice(0, 19))
+      speseNonAssegnate.push({ id: v.id, data: v.date, tipo: 'tassa', importo: isk(importo) })
       continue
     }
     const prima = tassaDi.get(vendita)
@@ -338,5 +351,6 @@ export function costruisciLotti(
     utileCompleto: senzaTassa.size === 0,
     venditeTassaNonTrovata: nonTrovata.size,
     transazioniDoppie: doppie,
+    speseNonAssegnate: speseNonAssegnate.sort((a, b) => a.data.localeCompare(b.data) || a.id - b.id),
   }
 }

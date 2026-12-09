@@ -2,7 +2,8 @@
 // come separatore e la virgola nei decimali; in inglese la virgola e il punto.
 import { esiPost } from './esi'
 import { lingua, locale, t } from './lingua'
-import { aggiornaStorico, costiMedi } from './profitti'
+import { contabilitaDi, marginiVendite } from './contabilita'
+import { aggiornaStorico } from './profitti'
 import { statistiche } from './traguardi'
 
 const SEP = lingua === 'it' ? ';' : ','
@@ -50,11 +51,11 @@ const oggi = () => new Date().toISOString().slice(0, 10)
 export async function esportaCompravendite(characterId: number) {
   const { transazioni } = await aggiornaStorico(characterId)
   const nomi = await nomiOggetti(transazioni.map((x) => x.type_id))
-  const costo = costiMedi(transazioni)
+  const margini = marginiVendite(contabilitaDi(transazioni))
   const righe = [...transazioni]
     .sort((a, b) => a.date.localeCompare(b.date))
     .map((x) => {
-      const c = costo.get(x.type_id)
+      const m = x.is_buy ? undefined : margini.get(x.transaction_id)
       return [
         dataOra(x.date),
         x.is_buy ? t('Acquisto') : t('Vendita'),
@@ -62,12 +63,16 @@ export async function esportaCompravendite(characterId: number) {
         x.quantity,
         x.unit_price,
         x.quantity * x.unit_price,
-        !x.is_buy && c !== undefined ? x.quantity * (x.unit_price - c) : null,
+        m && m.coperti > 0 ? m.incassoCoperto - m.costo : null,
+        m ? m.quantita - m.coperti : null,
       ]
     })
   scaricaCsv(
     `compravendite-${oggi()}.csv`,
-    [t('Data (ora di EVE)'), t('Tipo'), t('Oggetto'), t('Pezzi'), t('Prezzo (ISK)'), t('Totale (ISK)'), t('Guadagno sul costo medio (ISK)')],
+    [
+      t('Data (ora di EVE)'), t('Tipo'), t('Oggetto'), t('Pezzi'), t('Prezzo (ISK)'), t('Totale (ISK)'),
+      t('Guadagno sul costo FIFO, prima delle tasse (ISK)'), t('Pezzi senza costo d’acquisto'),
+    ],
     righe,
   )
 }

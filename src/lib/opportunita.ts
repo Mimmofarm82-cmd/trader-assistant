@@ -9,7 +9,7 @@ export interface MaterialeOpportunita {
   hai: number
   usati: number // min(servono, hai)
   seLiVendi: number | null // usati × miglior acquisto × (1 − tassa); null se nessun compratore
-  costoStorico: number | null // usati × prezzo medio pagato; null se non li hai comprati (o non è salvato)
+  costoStorico: number | null // usati × costo FIFO dei pezzi ancora in magazzino; null se non li hai comprati (o non è salvato)
   riacquisto: number | null // usati × prezzo per comprarli subito; null se non in vendita
 }
 
@@ -28,7 +28,7 @@ export function costoOpportunita(
   materiali: { id: number; quantita: number; prezzo: number }[], // prezzo = per comprarli subito
   posseduti: Map<number, number>,
   migliorAcquisto: Map<number, number>, // prezzo che i compratori pagano adesso
-  prezzoPagato: Map<number, number>, // prezzo medio dei tuoi acquisti salvati
+  prezzoPagato: Map<number, number>, // costo FIFO medio dei pezzi comprati e non ancora venduti (contabilita.ts)
   tassaVendita: number,
   profittoComprandoTutto: number, // il profitto del calcolatore, materiali tutti comprati
 ): Opportunita {

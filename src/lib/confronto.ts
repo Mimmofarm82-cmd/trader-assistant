@@ -2,7 +2,8 @@
 // quanto il programma prevedeva di farti guadagnare e quanto hai guadagnato davvero
 // con quell'oggetto nei 7 giorni dopo (tasse e commissioni stimate tolte).
 import { leggiPrevisioni, type Previsione } from './previsioni'
-import { aggiornaStorico, costiMedi, type Transazione } from './profitti'
+import { contabilitaDi, marginiVendite } from './contabilita'
+import { aggiornaStorico, type Transazione } from './profitti'
 import { tasseDelPersonaggio, type Tasse } from './tasse'
 
 const GIORNO = 86_400_000
@@ -28,7 +29,8 @@ export interface Confronto {
 }
 
 export function confronta(previsioni: Previsione[], transazioni: Transazione[], tasse: Tasse, adesso = Date.now()): Confronto {
-  const costo = costiMedi(transazioni)
+  // Costo FIFO dei pezzi venduti (comprati prima della vendita); senza acquisto documentato vale il prezzo previsto
+  const margini = marginiVendite(contabilitaDi(transazioni))
   const ordinate = [...previsioni].sort((a, b) => a.quando - b.quando)
   const ultimaPerTipo = new Map<number, number>()
   const righe: Riga[] = []
@@ -49,12 +51,16 @@ export function confronta(previsioni: Previsione[], transazioni: Transazione[], 
     if (!comprato) esito = giorni < 2 ? 'in corso' : 'non comprato'
     else if (giorni < 1) esito = 'in corso'
 
-    const c = costo.get(p.typeId) ?? p.prezzoAcquisto
     let reale = 0
     for (const x of mie) {
       const valore = x.quantity * x.unit_price
       if (x.is_buy) reale -= valore * tasse.broker
-      else reale += x.quantity * (x.unit_price - c) - valore * (tasse.vendita + tasse.broker)
+      else {
+        const m = margini.get(x.transaction_id)
+        const coperti = m?.coperti ?? 0
+        const margine = (m ? m.incassoCoperto - m.costo : 0) + (x.quantity - coperti) * (x.unit_price - p.prezzoAcquisto)
+        reale += margine - valore * (tasse.vendita + tasse.broker)
+      }
     }
     righe.push({ p, esito, giorni, previsto: p.profittoAtteso * giorni, reale })
   }
