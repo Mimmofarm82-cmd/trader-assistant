@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { analizzaErrore, type DatiErrore, type ParametriErrori } from '../src/lib/analisiErrori.ts'
+import { analizzaErrore, leggiStorico, puoEssereErrore, type DatiErrore, type ParametriErrori } from '../src/lib/analisiErrori.ts'
 
 const HUB = { stazione: 60003760, sistema: 30000142, regione: 10000002 }
 const ALTRA_STAZIONE = 60003466
 const ADESSO = Date.UTC(2026, 11, 9, 12)
-const PAR: ParametriErrori = { sconto: 0.3, guadagnoMinimo: 1000, giorniConScambiMinimi: 3, giorniRivendita: 7, quotaRivendita: 0.1 }
+const PAR: ParametriErrori = { sconto: 0.3, guadagnoMinimo: 1000, giorniConScambiMinimi: 3, giorniRivendita: 7, quotaRivendita: 0.1, variazioneMassima: 3 }
 const TASSE = { vendita: 0.05, broker: 0.02 }
 
 const vende = (id: number, prezzo: number, pezzi: number, luogo = HUB.stazione) => ({
@@ -153,4 +153,42 @@ test('Il prezzo giusto è prudente: con il primo venditore normale sotto la medi
   assert.equal(e.giusto, 80)
   assert.equal(e.conOrdine.prezzo, 79.99)
   vicino(e.sconto, 1 - 50 / 80)
+})
+
+test('Mercato che salta di continuo: la media non vale e non si segnala niente (prima: errore segnalato)', () => {
+  // Prezzi medi dei giorni fra 30 e 120: nessun prezzo giusto
+  const storia = [30, 120, 40, 110, 35, 100, 90].map((media, i) => ({
+    date: new Date(ADESSO - (7 - i) * 86_400_000).toISOString().slice(0, 10),
+    volume: 1000,
+    average: media,
+  }))
+  assert.deepEqual(analizzaErrore(dati([vende(1, 20, 100), vende(2, 100, 500)], { storia }), PAR), { motivo: 'prezzo-instabile' })
+})
+
+test('Prezzo crollato ieri, con un venditore caro rimasto indietro: non è un errore (prima: errore segnalato)', () => {
+  // Media dei 7 giorni circa 100, ma l'ultimo giorno si è scambiato a 55 e quasi tutti vendono lì
+  const storia = [100, 100, 100, 100, 100, 85, 55].map((media, i) => ({
+    date: new Date(ADESSO - (7 - i) * 86_400_000).toISOString().slice(0, 10),
+    volume: 1000,
+    average: media,
+  }))
+  const ordini = [vende(1, 52, 300), vende(2, 54, 200), vende(3, 55, 500), vende(4, 150, 2)]
+  assert.deepEqual(analizzaErrore(dati(ordini, { storia }), PAR), { motivo: 'nessun-errore' })
+  // Con il prezzo dell'ultimo giorno a 100 invece l'errore c'è
+  const stabile = storia.map((g) => ({ ...g, average: 100 }))
+  assert.ok('errore' in analizzaErrore(dati([vende(1, 52, 300), vende(4, 100, 2)], { storia: stabile }), PAR))
+})
+
+test('Controllo senza ordini: si scarta solo quello che non può essere un errore che vale la pena', () => {
+  const r = leggiStorico(storia(1000, 10_000), ADESSO, PAR)
+  assert.ok('riassunto' in r)
+  const { riassunto } = r
+  assert.equal(riassunto.tetto, 1000)
+  const tasse = { vendita: 0.05 }
+  const par = { ...PAR, guadagnoMinimo: 1_000_000 }
+  assert.equal(puoEssereErrore(800, 100_000, 0, riassunto, par, tasse, null), false) // non abbastanza sotto
+  assert.equal(puoEssereErrore(600, 10, 0, riassunto, par, tasse, null), false) // troppo pochi pezzi: al massimo 3.500 ISK
+  assert.equal(puoEssereErrore(600, 10_000, 0, riassunto, par, tasse, null), true)
+  assert.equal(puoEssereErrore(600, 10_000, 0, riassunto, par, tasse, 600_000), false) // la cassa ne paga 1.000: 350.000 ISK
+  assert.equal(puoEssereErrore(600, 10, 200_000, riassunto, par, tasse, null), true) // un compratore che paga molto
 })

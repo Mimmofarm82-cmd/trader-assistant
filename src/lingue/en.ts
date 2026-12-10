@@ -3081,4 +3081,5 @@ export const INGLESE: Record<string, string> = {
   "Portafoglio non letto: non ho controllato se ti bastano gli ISK.": "Wallet not read: I haven't checked whether you have enough ISK.",
   "Fai presto: chi lo vede per primo compra. Nel gioco lo vedi solo se sei nella regione {regione}: il mercato mostra la regione in cui ti trovi.": "Be quick: whoever sees it first buys. In the game you only see it if you are in the region {regione}: the market shows the region you are in.",
   "{q} li rivendi con un tuo ordine a {prezzo} ISK: in {giorni} giorni puoi venderne circa {capacita}.": "You resell {q} with your own order at {prezzo} ISK: in {giorni} days you can sell about {capacita}.",
+  "L’ultimo giorno di scambi si è venduto a {ultimo} ISK: per prudenza il prezzo giusto è questo.": "On the last trading day it sold at {ultimo} ISK: to be safe, that's the fair price.",
 }

@@ -1,17 +1,16 @@
 // Errori di prezzo: un venditore nel tuo hub chiede molto meno del prezzo giusto, di solito per uno
 // sbaglio di battitura. Il programma li cerca e te li segnala; comprare lo fai tu, nel gioco.
 //
-// 1. Sospetti, con un solo giro di richieste per tutto l'hub: Fuzzwork Market (servizio gratuito della
-//    community) dà per ogni oggetto il venditore più economico e il prezzo medio del 5% più economico dei
-//    pezzi in vendita in stazione; il prezzo medio di CCP serve per gli errori fatti con più ordini insieme.
-// 2. Ogni sospetto si verifica con gli ordini veri di CCP (vendita e acquisto) e con lo storico: il calcolo
-//    sta in analisiErrori.ts (prezzo giusto prudente, rivendita vera, tasse, cassa).
+// Qui ci sono le letture vere: Fuzzwork Market (servizio gratuito della community: per ogni oggetto il venditore
+// più economico in stazione e il prezzo medio del 5% più economico dei pezzi in vendita), il prezzo medio di CCP,
+// lo storico e gli ordini di CCP. Quali oggetti controllare e quando sta in ricercaErrori.ts; il calcolo
+// dell'errore (prezzo giusto prudente, rivendita vera, tasse, cassa) in analisiErrori.ts.
 import { ERRORI_PREZZO, type Hub } from '../config'
-import { analizzaErrore, type AnalisiErrore, type GiornoStorico } from './analisiErrori'
+import type { AnalisiErrore, GiornoStorico } from './analisiErrori'
 import type { OrdineBook } from './capitale'
-import { esiGet, esiGetTutte, esiPost, formattaBreve, formattaIsk, formattaNumero, prezziCcp } from './esi'
+import { esiGet, esiGetTutte, esiPost, formattaBreve, formattaIsk, formattaNumero, orariEsi, prezziCcp } from './esi'
 import { t } from './lingua'
-import { inParallelo } from './mercato'
+import { creaRicerca, type FontiErrori, type RigaFuzzwork } from './ricercaErrori'
 
 export interface ErrorePrezzo extends AnalisiErrore {
   nome: string
@@ -21,13 +20,6 @@ export interface OpzioniErrori {
   tasse: { vendita: number; broker: number } // le tue: la tassa di vendita e la commissione dell'hub
   cassa: number | null // ISK nel portafoglio (null = non letto)
 }
-
-interface LatoFuzzwork {
-  min: string
-  percentile: string // prezzo medio del 5% più economico dei pezzi in vendita
-  orderCount: string
-}
-type RispostaFuzzwork = Record<string, { sell: LatoFuzzwork }>
 
 const tipiCache = new Map<number, { quando: number; tipi: number[] }>()
 
@@ -50,76 +42,46 @@ export async function mediaSettimana(regione: number, typeId: number): Promise<n
   return pezzi > 0 ? ultimi.reduce((s, g) => s + g.average * g.volume, 0) / pezzi : null
 }
 
+/** CCP aggiorna gli storici una volta al giorno, verso le 11:05 ora del server. */
+function prossimoStorico(adesso: number): number {
+  const d = new Date(adesso)
+  const oggi = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 11, 5)
+  return oggi > adesso ? oggi : oggi + 86_400_000
+}
+
+const fonti: FontiErrori = {
+  tipi: tipiDellaRegione,
+  prezziMedi: () =>
+    prezziCcp().then((r) => new Map(r.filter((x) => (x.average_price ?? 0) > 0).map((x) => [x.type_id, x.average_price!]))),
+  async riassunti(stazione, tipi) {
+    const r = await fetch(`https://market.fuzzwork.co.uk/aggregates/?station=${stazione}&types=${tipi.join(',')}`)
+    if (!r.ok) throw new Error(t('Il servizio prezzi (Fuzzwork) ha risposto {stato}', { stato: r.status }))
+    return (await r.json()) as Record<string, RigaFuzzwork>
+  },
+  async storia(regione, typeId) {
+    const percorso = `/markets/${regione}/history?type_id=${typeId}`
+    const giorni = await esiGet<GiornoStorico[]>(percorso).catch((e: Error & { stato?: number }) => {
+      if (e.stato === 404) return [] // oggetto che CCP non conosce più: niente storico fino a domani
+      throw e
+    })
+    const prossimi = orariEsi(percorso)?.prossimi.getTime() ?? NaN
+    return { giorni, scade: Number.isFinite(prossimi) && prossimi > Date.now() ? prossimi : prossimoStorico(Date.now()) }
+  },
+  ordini: (regione, typeId) =>
+    esiGetTutte<OrdineBook>(`/markets/${regione}/orders?type_id=${typeId}&order_type=all`).then((o) =>
+      o.map((x) => ({ ...x, regione })),
+    ),
+}
+
+const ricerca = creaRicerca(fonti, ERRORI_PREZZO)
+
 /** Cerca gli errori di prezzo nell'hub. I più convenienti (guadagno dopo le tasse) per primi. */
 export async function cercaErroriPrezzo(hub: Hub, opzioni: OpzioniErrori): Promise<ErrorePrezzo[]> {
-  const [tipi, medi] = await Promise.all([
-    tipiDellaRegione(hub.regione),
-    prezziCcp()
-      .then((r) => new Map(r.filter((x) => (x.average_price ?? 0) > 0).map((x) => [x.type_id, x.average_price!])))
-      .catch(() => new Map<number, number>()), // senza, restano i sospetti di Fuzzwork
-  ])
-  const blocchi: number[][] = []
-  for (let i = 0; i < tipi.length; i += 1000) blocchi.push(tipi.slice(i, i + 1000))
-  const riassunto: RispostaFuzzwork = {}
-  await inParallelo(blocchi, 3, async (b) => {
-    const r = await fetch(`https://market.fuzzwork.co.uk/aggregates/?station=${hub.stazione}&types=${b.join(',')}`)
-    if (!r.ok)
-      throw new Error(
-        t('Il servizio prezzi (Fuzzwork) ha risposto {stato}', {
-          stato: r.status,
-        }),
-      )
-    Object.assign(riassunto, await r.json())
-  })
-
-  // Sospetti: il più economico è molto sotto gli altri pezzi in vendita in stazione (un ordine sbagliato),
-  // oppure molto sotto il prezzo medio di CCP (anche più ordini sbagliati insieme)
-  const righe = Object.entries(riassunto)
-    .map(([id, p]) => {
-      const min = Number(p.sell.min)
-      const medio = medi.get(Number(id))
-      return {
-        typeId: Number(id),
-        quota: min / Number(p.sell.percentile),
-        quotaMedia: medio ? min / medio : Infinity,
-        ordini: Number(p.sell.orderCount),
-      }
-    })
-    .filter((s) => s.ordini >= 2 && s.quota > 0)
-  const soglia = 1 - ERRORI_PREZZO.sconto
-  const perStazione = righe
-    .filter((s) => s.quota <= soglia)
-    .sort((a, b) => a.quota - b.quota)
-    .slice(0, ERRORI_PREZZO.daControllare)
-  const giaPresi = new Set(perStazione.map((s) => s.typeId))
-  const perMedia = righe
-    .filter((s) => !giaPresi.has(s.typeId) && s.quotaMedia <= soglia)
-    .sort((a, b) => a.quotaMedia - b.quotaMedia)
-    .slice(0, ERRORI_PREZZO.daControllareMedia)
-
-  const trovati: AnalisiErrore[] = []
-  await inParallelo([...perStazione, ...perMedia], 4, async (s) => {
-    try {
-      const [ordini, storia] = await Promise.all([
-        esiGetTutte<OrdineBook>(`/markets/${hub.regione}/orders?type_id=${s.typeId}&order_type=all`),
-        esiGet<GiornoStorico[]>(`/markets/${hub.regione}/history?type_id=${s.typeId}`),
-      ])
-      const esito = analizzaErrore(
-        { typeId: s.typeId, hub, ordini: ordini.map((o) => ({ ...o, regione: hub.regione })), storia, tasse: opzioni.tasse, cassa: opzioni.cassa, adesso: Date.now() },
-        ERRORI_PREZZO,
-      )
-      if ('errore' in esito) trovati.push(esito.errore)
-    } catch {
-      /* un oggetto che non risponde non ferma gli altri */
-    }
-  })
-  if (!trovati.length) return []
-
-  const nomi = await esiPost<{ id: number; name: string }[]>('/universe/names', [
-    ...new Set(trovati.map((e) => e.typeId)),
-  ])
+  const { errori } = await ricerca.giro(hub, opzioni.tasse, opzioni.cassa)
+  if (!errori.length) return []
+  const nomi = await esiPost<{ id: number; name: string }[]>('/universe/names', [...new Set(errori.map((e) => e.typeId))])
   const nome = new Map(nomi.map((n) => [n.id, n.name]))
-  return trovati
+  return errori
     .map((e) => ({ ...e, nome: nome.get(e.typeId) ?? `#${e.typeId}` }))
     .sort((a, b) => b.guadagno - a.guadagno)
 }
@@ -135,12 +97,18 @@ export function dettaglioErrore(e: ErrorePrezzo, hub: Hub): string {
       riferimento: senzaIsk(e.riferimento),
       media: senzaIsk(e.media),
     }),
+  ]
+  if (e.ultimo < Math.min(e.riferimento, e.media))
+    parti.push(
+      t('L’ultimo giorno di scambi si è venduto a {ultimo} ISK: per prudenza il prezzo giusto è questo.', { ultimo: senzaIsk(e.ultimo) }),
+    )
+  parti.push(
     t('Conviene comprarne {q} pagando al massimo {limite} ISK l’uno: spendi {costo} ISK.', {
       q: formattaNumero(e.daComprare),
       limite: senzaIsk(e.prezzoLimite),
       costo: formattaBreve(e.costo),
     }),
-  ]
+  )
   if (e.subito.pezzi > 0 && e.subito.prezzoMinimo !== null)
     parti.push(
       t('{q} li rivendi subito ai compratori della stazione, senza scendere sotto {minimo} ISK.', {

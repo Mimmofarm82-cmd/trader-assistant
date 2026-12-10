@@ -258,11 +258,13 @@ export const AUTOMAZIONE = {
 export const ERRORI_PREZZO = {
   sconto: 0.3, // almeno il 30% sotto il prezzo giusto: il più basso fra il primo venditore normale e la media dei 7 giorni
   guadagnoMinimo: 1_000_000, // segnalo solo se si guadagna almeno 1 M ISK dopo le tasse, rivendendo davvero
-  ogniMinuti: 15, // ogni quanto cerco
-  daControllare: 60, // sospetti di Fuzzwork da verificare con gli ordini veri di CCP a ogni giro
-  daControllareMedia: 30, // sospetti in più: molto sotto il prezzo medio di CCP (errori fatti con più ordini)
+  ogniMinuti: 5, // ogni quanto guardo se Fuzzwork ha dati nuovi (una richiesta piccola); l'hub intero lo riscarico solo allora
+  scansioneMassimaMinuti: 60, // e comunque ogni ora
+  storiePerGiro: 300, // storici nuovi letti al massimo in un giro (CCP li aggiorna una volta al giorno: poi restano in memoria)
+  ricontrolloMinuti: 60, // un sospetto già verificato senza novità in stazione si riverifica comunque dopo un'ora
   tipiValidiOre: 6, // l'elenco degli oggetti in vendita nella regione si rilegge ogni 6 ore
   giorniConScambiMinimi: 3, // la media dei 7 giorni vale solo con scambi in almeno 3 giorni
+  variazioneMassima: 3, // e solo se nessun giorno ha un prezzo medio più del triplo di un altro (mercato che salta)
   giorniRivendita: 7, // con un tuo ordine conto solo i pezzi che si vendono in 7 giorni
   quotaRivendita: 0.1, // del volume della regione: metà passa dalla stazione e tu ne prendi un quinto (scenario prudente del trading)
 }

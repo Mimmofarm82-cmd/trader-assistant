@@ -103,7 +103,7 @@ Ogni chiamata a ESI legge anche quando CCP ha preparato il dato e quando ne avr�
 |---|---|---|
 | Saldo del portafoglio | chiede ogni 30 secondi | il browser risponde dalla sua memoria finché il dato di CCP non scade; con la pagina nascosta si ferma |
 | I tuoi ordini | ogni 5 minuti | CCP li rinnova circa ogni 20 minuti: più spesso non serve |
-| Errori di prezzo nell'hub | ogni 15 minuti | |
+| Errori di prezzo nell'hub | ogni 5 minuti (l'hub intero solo quando Fuzzwork ha dati nuovi) | |
 | Contratti | ogni 30 minuti | |
 | Magazzino | ogni 60 minuti | |
 
@@ -243,25 +243,41 @@ non più usate. Numeri e date usano sempre il formato della lingua scelta.
   riempimenti veri.
 - Poi: **`trasporto.ts`** e **`viaggio.ts`** (comprare in un hub e vendere in un altro, con il tempo e
   il rischio del viaggio), **`radar.ts`**, **`preferiti.ts`**, **`strategie.ts`** (regole tue senza
-  codice), **`erroriPrezzo.ts`** e **`analisiErrori.ts`** (errori di prezzo, vedi sotto).
+  codice), **`erroriPrezzo.ts`**, **`ricercaErrori.ts`** e **`analisiErrori.ts`** (errori di prezzo, vedi sotto).
 
-**Errori di prezzo.** Ogni 15 minuti il programma cerca nel tuo hub i venditori che chiedono molto meno del
-prezzo giusto, di solito per uno sbaglio di battitura:
+**Errori di prezzo.** Ogni 5 minuti il programma cerca nel tuo hub i venditori che chiedono molto meno del
+prezzo giusto, di solito per uno sbaglio di battitura. La ricerca (`ricercaErrori.ts`) non riscarica quello che
+non è cambiato:
 
-1. *Sospetti*, con un solo giro per tutto l'hub: il più economico molto sotto gli altri pezzi in vendita in
-   stazione (Fuzzwork), oppure molto sotto il prezzo medio di CCP (così si trovano anche gli errori fatti con
-   più ordini insieme).
-2. *Verifica* con gli ordini veri di CCP e lo storico. Il **prezzo giusto** è prudente: il più basso fra il
-   primo venditore a un prezzo normale e la media dei 7 giorni. Sono errori **tutti** gli ordini almeno il 30%
-   sotto, non solo il primo. Non si segnala niente se la media non è affidabile (scambi in meno di 3 giorni
-   su 7), se gli ultimi due giorni sono molto sotto la media (il prezzo sta scendendo) o se tutti i venditori
-   sono molto sotto (il mercato è sceso).
-3. *Guadagno vero*: i pezzi si comprano dal più economico e si abbinano alle uscite migliori. Prima i
+1. *Sonda*: una richiesta piccola a Fuzzwork con pochi oggetti molto scambiati. Se sono uguali al giro prima,
+   Fuzzwork non ha dati nuovi e si riusa la scansione di prima; altrimenti si riscarica tutto l'hub, a blocchi
+   di 1000 oggetti, e comunque ogni ora. Ogni blocco contiene anche gli oggetti della sonda: se non coincidono,
+   la cache di Fuzzwork ha dato un blocco vecchio e si riscarica al giro dopo.
+2. *Sospetti*: **tutti** quelli con il più economico molto sotto gli altri pezzi in vendita in stazione, oppure
+   molto sotto il prezzo medio di CCP (errori fatti con più ordini insieme); prima si controllavano solo i primi
+   90 per sconto, quasi sempre gli stessi falsi allarmi. Si comincia dai più promettenti (ISK in gioco).
+3. *Storico*: letto una volta al giorno per oggetto (CCP lo aggiorna verso le 11:05 ora del server), al massimo
+   300 nuovi per giro: al primo avvio servono circa tre giri. Un oggetto che CCP non conosce più non si richiede
+   fino al giorno dopo; una lettura fallita si riprova dopo un quarto d'ora. Lo storico scarta già molti
+   sospetti: scambi in meno di 3 giorni su 7, prezzi dei giorni troppo diversi fra loro (uno più del triplo di
+   un altro), forte calo negli ultimi due giorni. E senza leggere gli ordini si scarta chi non può essere un
+   errore che vale la pena: il più economico non è abbastanza sotto il tetto del prezzo giusto, o comprando tutto
+   (o tutto quello che la cassa paga) non si arriva a 1 M ISK.
+4. *Verifica* con gli ordini veri di CCP, solo per chi resta e solo se in stazione è cambiato qualcosa da
+   Fuzzwork (o è passata un'ora, o hai più ISK di prima per chi era scartato per la cassa). Gli errori trovati
+   si riverificano a ogni giro. Il **prezzo giusto** è prudente: il più basso fra il primo venditore a un prezzo
+   normale, la media dei 7 giorni e l'ultimo giorno di scambi (se ieri si è venduto a metà, il prezzo è sceso:
+   non è uno sbaglio). Sono errori **tutti** gli ordini almeno il 30% sotto, non solo il primo.
+5. *Guadagno vero*: i pezzi si comprano dal più economico e si abbinano alle uscite migliori. Prima i
    compratori della stazione che pagano di più (vendita subito, con la tua tassa, rispettando raggio e
    quantità minima), poi un tuo ordine un tick sotto il prezzo giusto (tassa e commissione), solo per i pezzi
    che si vendono in 7 giorni (il 10% del volume della regione, come lo scenario prudente del trading).
    Ci si ferma quando una uscita non copre più il prezzo o finiscono gli ISK del portafoglio. Si segnala solo
    con almeno 1 M ISK di guadagno **dopo le tasse**.
+
+Misura su Jita del 10/12/2026, stessi dati: prima ogni giro faceva 221 richieste (12,4 MB, 13 secondi) e non
+trovava nessun errore; ora, dopo i primi tre giri, un giro senza dati nuovi da Fuzzwork fa 4 richieste (0,3
+secondi) e ne trova 3.
 
 L'avviso in «Cosa fare adesso» dice quanti pezzi comprare, fino a che prezzo, quanti rivenderne subito e quanti
 con un ordine, e il guadagno dopo le tasse. Ogni errore si calcola con tutto il portafoglio: se ne vedi due,
@@ -341,7 +357,7 @@ Prima di ogni pubblicazione:
 | Controllo | Comando | Cosa verifica |
 |---|---|---|
 | Tipi | `npx tsc -b` | che ogni pezzo riceva i dati nella forma giusta (TypeScript) |
-| Prove automatiche | `node --test tests/*.test.ts tests/*.test.mjs` | 319 prove sui motori: conti, regole, casi limite |
+| Prove automatiche | `node --test tests/*.test.ts tests/*.test.mjs` | 331 prove sui motori: conti, regole, casi limite |
 | Stile del codice | `npm run lint` | errori comuni; oggi 66 avvisi già noti, che non devono aumentare |
 | Traduzioni | `node scripts/controlla-traduzioni.ts` | ogni frase ha l'inglese |
 | Costruzione | `npm run build` | che il sito si possa costruire come su Cloudflare |
