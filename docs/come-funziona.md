@@ -236,8 +236,9 @@ non più usate. Numeri e date usano sempre il formato della lingua scelta.
      aver ricaricato la pagina fino all'aggiornamento di CCP delle 11:05 UTC). Restano gli oggetti con
      almeno **50 compravendite al giorno** nella regione (il valore più basso fra media di 30 giorni,
      media di 7 giorni e mediana: un giorno di fiammata non basta);
-  3. fra questi, i 300 che possono far girare più ISK al giorno passano al controllo degli ordini veri
-     e al motore (`motoreOccasioni.ts`), che ripete il controllo della frequenza e accetta solo lotti
+  3. fra questi, i 300 **più scambiati** passano al controllo degli ordini veri (fino alla sera del
+     10/12/2026 si sceglievano quelli che fanno girare più ISK, e restavano fuori oggetti da 600 scambi
+     al giorno ma economici) e al motore (`motoreOccasioni.ts`), che ripete il controllo della frequenza e accetta solo lotti
      che si comprano e rivendono, nello scenario lento, entro **2, 3 o 5 giorni** (stile prudente,
      equilibrato, aggressivo; prima erano 5, 10 e 15);
   4. **da che lato si scambia**: con una forbice larga (almeno il 25% del prezzo di vendita) il prezzo
@@ -247,7 +248,17 @@ non più usate. Numeri e date usano sempre il formato della lingua scelta.
      milioni); altrimenti quella quota può solo rallentare i tempi stimati, mai accelerarli. Con una
      forbice stretta non si usa: il prezzo che si muove nei giorni confonderebbe la stima.
 
+  5. la classifica segue l'obiettivo scelto. Il predefinito è **«Più scambiati»**: prima la fascia di
+     scambi al giorno più alta (le fasce raddoppiano: 50–100, 100–200, 200–400, 400–800, 800–1.600…),
+     nella stessa fascia chi guadagna di più, così un oggetto da 750 scambi e 4.700 ISK al giorno non
+     passa davanti a uno da 470 scambi e 2,8 milioni. Con questo obiettivo «Come dividere il budget»
+     usa solo le occasioni mostrate. Chi aveva il vecchio predefinito («Rendimento sul capitale») passa
+     una volta sola a «Più scambiati» (`versioneObiettivo` nelle impostazioni); chi aveva scelto un
+     altro obiettivo lo tiene.
+
   Ogni scheda dice quante volte al giorno si scambia l'oggetto e, con una forbice larga, da che lato.
+  Misura su Jita con «Più scambiati», stessi dati: le prime 10 si scambiano da 401 a 1.295 volte al
+  giorno (metà oltre 527); con «Rendimento» e la scelta per ISK erano da 58 a 754 (metà oltre 127).
   Misura su Jita, stessi dati, 500 M di capitale, stile equilibrato: prima la metà delle occasioni
   ammesse si scambiava meno di 15 volte al giorno (alcune 4 o 5) e 6 delle prime 10 avevano un ordine di
   acquisto che quasi nessuno avrebbe riempito; ora la metà si scambia almeno 127 volte al giorno
@@ -383,7 +394,7 @@ Prima di ogni pubblicazione:
 | Controllo | Comando | Cosa verifica |
 |---|---|---|
 | Tipi | `npx tsc -b` | che ogni pezzo riceva i dati nella forma giusta (TypeScript) |
-| Prove automatiche | `node --test tests/*.test.ts tests/*.test.mjs` | 340 prove sui motori: conti, regole, casi limite |
+| Prove automatiche | `node --test tests/*.test.ts tests/*.test.mjs` | 342 prove sui motori: conti, regole, casi limite |
 | Stile del codice | `npm run lint` | errori comuni; oggi 66 avvisi già noti, che non devono aumentare |
 | Traduzioni | `node scripts/controlla-traduzioni.ts` | ogni frase ha l'inglese |
 | Costruzione | `npm run build` | che il sito si possa costruire come su Cloudflare |

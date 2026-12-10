@@ -4,6 +4,7 @@ import {
   AUTOMAZIONE,
   INDUSTRIA,
   MOTORE_INDUSTRIA,
+  OBIETTIVI,
   RAFFINAZIONE,
   SCENARI_TRADING,
   SCENARIO_RIFERIMENTO,
@@ -48,6 +49,7 @@ export interface Impostazioni {
   scenarioTrading: ScenarioTrading // scenario dei volumi (provvisorio) usato per le occasioni
   fondiPersonali: Record<string, number> // per personaggio: ISK per ricomprare nave e fitting, mai investiti
   obiettivo: Obiettivo
+  versioneObiettivo: number // 2 = già passato una volta a «Più scambiati» (10/12/2026)
   tempoTrading: TempoDisponibile // «Poco lavoro»: tempo di oggi, accessi, oggetti e cambi che accetti
   traguardoIsk: number | null // patrimonio da raggiungere (scheda «Traguardi»)
   lingua?: Lingua // la legge e la cambia src/lib/lingua.ts
@@ -113,7 +115,8 @@ const PREDEFINITE: Impostazioni = {
   profilo: 'equilibrato',
   scenarioTrading: SCENARIO_RIFERIMENTO,
   fondiPersonali: {},
-  obiettivo: 'rendimento', // con un budget piccolo conta quanto rende ogni ISK
+  obiettivo: 'scambi', // dal 10/12/2026: prima i più scambiati, perché gli ordini non restino fermi
+  versioneObiettivo: 2,
   tempoTrading: TEMPO_PREDEFINITO,
   traguardoIsk: null,
   trasportoDa: 0, // Jita
@@ -179,6 +182,13 @@ function migra(v: Record<string, unknown>): Partial<Impostazioni> {
   }
   // 06/12/2026: menù Trading, Patrimonio, Personaggio e Impostazioni in alto (vedi navigazione.ts)
   migraMenu(x)
+  // 10/12/2026: nuovo obiettivo «Più scambiati», il predefinito. Chi aveva il vecchio predefinito (rendimento)
+  // passa una volta sola al nuovo; chi aveva scelto un altro obiettivo lo tiene, e può sempre cambiarlo.
+  if (x.versioneObiettivo !== 2) {
+    if (x.obiettivo === undefined || x.obiettivo === 'rendimento') x.obiettivo = 'scambi'
+    x.versioneObiettivo = 2
+  }
+  if (x.obiettivo !== undefined && !Object.hasOwn(OBIETTIVI, String(x.obiettivo))) delete x.obiettivo
   if (x.oggettoMappa !== undefined && !(Number.isInteger(x.oggettoMappa) && (x.oggettoMappa as number) > 0)) delete x.oggettoMappa
   if (x.scenarioTrading !== undefined && !(String(x.scenarioTrading) in SCENARI_TRADING)) delete x.scenarioTrading
   if (x.tempoTrading !== undefined) x.tempoTrading = tempoValido(x.tempoTrading)

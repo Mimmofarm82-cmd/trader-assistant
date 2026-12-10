@@ -332,9 +332,13 @@ export const PROFILI: Record<NomeProfilo, { etichetta: string; descrizione: stri
   },
 }
 
-export type Obiettivo = 'profitto' | 'rendimento' | 'pocoLavoro' | 'velocita'
+export type Obiettivo = 'scambi' | 'profitto' | 'rendimento' | 'pocoLavoro' | 'velocita'
 
 export const OBIETTIVI: Record<Obiettivo, { etichetta: string; descrizione: string }> = {
+  scambi: {
+    etichetta: t('Più scambiati'),
+    descrizione: t('Prima gli oggetti che si scambiano più volte al giorno (a fasce: oltre 1.600, da 800 a 1.600, da 400 a 800…), nella stessa fascia chi guadagna di più: i tuoi ordini si riempiono in fretta.'),
+  },
   profitto: { etichetta: t('Profitto al giorno'), descrizione: t('Più ISK possibili ogni giorno.') },
   rendimento: {
     etichetta: t('Rendimento sul capitale'),

@@ -1,7 +1,8 @@
 // Ricerca delle occasioni, la scelta dei candidati (puro, senza rete): quali oggetti meritano lo storico e gli
 // ordini veri di CCP. Prima i più attivi in stazione (più ordini su entrambi i lati: misurato su Jita il
 // 10/12/2026, prevede gli scambi al giorno meglio di margine e prezzo); poi, fra quelli che lo storico conferma
-// scambiati spesso, chi può far girare più ISK al giorno.
+// scambiati spesso, i più scambiati. (Prima di sera del 10/12/2026 si sceglievano quelli che fanno girare più
+// ISK: restavano fuori oggetti da 600 scambi al giorno ma economici.)
 import { prezzoSopra, prezzoSotto } from './prezzi.ts'
 
 interface LatoRiassunto {
@@ -61,6 +62,17 @@ export function preliminari(
     const ordini = (Number(p.buy?.orderCount) || 0) + (Number(p.sell?.orderCount) || 0)
     return [{ typeId, acquisto, vendita, margine, liquidita, isk, ordini }]
   })
+}
+
+export interface Frequente {
+  p: Preliminare
+  scambi: number // compravendite al giorno nella regione (storico di CCP)
+  valore: number // ISK al giorno possibili (potenziale)
+}
+
+/** I più scambiati per primi; a parità chi può far girare più ISK al giorno. */
+export function perScambi(f: readonly Frequente[]): Frequente[] {
+  return [...f].sort((a, b) => b.scambi - a.scambi || b.valore - a.valore || a.p.typeId - b.p.typeId)
 }
 
 /** I più attivi in stazione per primi: a loro si legge lo storico. */

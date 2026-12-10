@@ -3088,4 +3088,7 @@ export const INGLESE: Record<string, string> = {
   "Pochi ordini in stazione: storico non letto": "Few orders in the station: history not read",
   "Negli ultimi 7 giorni circa il {a}% dei pezzi è stato venduto agli ordini di acquisto (come il tuo) e il {v}% comprato dagli ordini di vendita.": "In the last 7 days about {a}% of the units were sold to buy orders (like yours) and {v}% bought from sell orders.",
   "Quasi nessuno scambia al tuo prezzo di acquisto o di vendita": "Almost nobody trades at your buy or sell price",
+  "Più scambiati": "Most traded",
+  "Prima gli oggetti che si scambiano più volte al giorno (a fasce: oltre 1.600, da 800 a 1.600, da 400 a 800…), nella stessa fascia chi guadagna di più: i tuoi ordini si riempiono in fretta.": "Items that trade most times a day first (in bands: over 1,600, 800 to 1,600, 400 to 800…), and within a band the most profitable: your orders fill quickly.",
+  "scambi al giorno nella regione": "trades a day in the region",
 }

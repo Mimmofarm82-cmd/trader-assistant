@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { perAttivita, potenziale, preliminari } from '../src/lib/candidatiOccasioni.ts'
+import { perAttivita, perScambi, potenziale, preliminari } from '../src/lib/candidatiOccasioni.ts'
 
 const TASSE = { vendita: 0.05, broker: 0.02 }
 const riga = (buy: number, sell: number, ordiniAcquisto: number, ordiniVendita: number, pezzi = 1000) => ({
@@ -41,4 +41,19 @@ test('Candidati: ISK al giorno possibili, senza superare il capitale per oggetto
   assert.ok(Math.abs(potenziale(p, 10_000, 0.05, 1e9, 0.6) - p.margine * p.acquisto * 500) < 1e-6)
   // Con 20.001 ISK ne compri solo 200
   assert.ok(Math.abs(potenziale(p, 10_000, 0.05, 20_002, 0.6) - p.margine * p.acquisto * (20_002 / p.acquisto)) < 1e-6)
+})
+
+test('Candidati: agli ordini veri vanno i più scambiati, non quelli che fanno girare più ISK (prima: per ISK)', () => {
+  const p = preliminari({ 1: riga(100, 130, 10, 10), 2: riga(1e6, 1.3e6, 10, 10), 3: riga(1000, 1300, 10, 10) }, TASSE, 1e9, opzioni, () => {})
+  const per = (id: number) => p.find((x) => x.typeId === id)!
+  // L'oggetto economico da 1.200 scambi al giorno passa davanti a quello caro da 60
+  const f = [
+    { p: per(2), scambi: 60, valore: 9e6 },
+    { p: per(1), scambi: 1200, valore: 1e4 },
+    { p: per(3), scambi: 1200, valore: 5e4 },
+  ]
+  assert.deepEqual(
+    perScambi(f).map((x) => x.p.typeId),
+    [3, 1, 2],
+  )
 })

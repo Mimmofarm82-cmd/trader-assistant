@@ -7,7 +7,7 @@
 // Fonti: ESI (elenco oggetti, storico vendite, nomi) e Fuzzwork Market
 // (riassunto dei prezzi per stazione, servizio gratuito della community).
 import { LOGICA_TRADING, MOTORE_OCCASIONI, RICERCA, SCENARI_TRADING, SCENARIO_RIFERIMENTO, type Hub, type ScenarioTrading } from '../config'
-import { perAttivita, potenziale, preliminari, type Preliminare } from './candidatiOccasioni'
+import { perAttivita, perScambi, potenziale, preliminari, type Frequente, type Preliminare } from './candidatiOccasioni'
 import { storiaMercato } from './storiaMercato'
 import { esiGet, esiGetTutte, esiPost, orariEsi } from './esi'
 import { normalizzaStoria, type GiornoTrading, type ValutazioneTrading, type TariffeTrading } from './logicaTrading'
@@ -27,7 +27,7 @@ import type { Tasse } from './tasse'
 import { salti } from './impostazioni'
 import { chiaveCalibrazione } from './apprendimento'
 import { leggiCalibrazioni } from './osservazioni'
-import { misureStorico, valutaMotore, scegliLottoMotore, valutazioneCompatibile, valoreMotore, type DecisioneMotore, type ProfiloMotore, type ObiettivoMotore } from './motoreOccasioni'
+import { misureStorico, ordineMotore, valutaMotore, scegliLottoMotore, valutazioneCompatibile, type DecisioneMotore, type ProfiloMotore, type ObiettivoMotore } from './motoreOccasioni'
 import type { Punteggio } from './punteggio'
 import type { Strategia } from './strategie'
 
@@ -178,7 +178,7 @@ export async function cercaOccasioni(
     for(let i=daLeggere.length;i<tutti.length;i++)scarta('attivita')
     avanza(t('2/5 · Leggo quanto si scambia ogni oggetto…'))
     const quota=LOGICA_TRADING.quotaStazione*LOGICA_TRADING.quotaPersonale*(1-LOGICA_TRADING.quotaFlussoAcquisto)
-    const frequenti:{p:Preliminare;valore:number}[]=[]
+    const frequenti:Frequente[]=[]
     let letti=0
     await inParallelo(daLeggere,8,async x=>{
       attivo()
@@ -187,13 +187,14 @@ export async function cercaOccasioni(
         if(m.attivi.length<LOGICA_TRADING.giorniAttiviMinimi)scarta('storico')
         else if(m.scambiRegione!==null&&m.scambiRegione<MOTORE_OCCASIONI.frequenza.scambiMinimi)scarta('frequenza')
         else if(m.volumeRegione<(filtri.pezziGiornoMin??0))scarta('filtri')
-        else frequenti.push({p:x,valore:potenziale(x,m.volumeRegione,quota,budget,RICERCA.margineMassimo)})
+        else frequenti.push({p:x,scambi:m.scambiRegione??0,valore:potenziale(x,m.volumeRegione,quota,budget,RICERCA.margineMassimo)})
       }catch(e){attivo();rapporto.erroriRete++;scarta('lettura-fallita');if(e instanceof DOMException&&e.name==='AbortError')throw e}
       finally{letti++;if(letti%50===0||letti===daLeggere.length)avanza(t('Letti {fatti}/{totale} storici',{fatti:letti,totale:daLeggere.length}))}
     })
     attivo()
-    // 2. Fra questi, prima chi può far girare più ISK al giorno; poi il filtro per categoria, a blocchi
-    const ordine=frequenti.sort((a,b)=>b.valore-a.valore||a.p.typeId-b.p.typeId).map(x=>x.p)
+    // 2. Fra questi, i più scambiati (a parità chi può far girare più ISK al giorno); poi il filtro per
+    //    categoria, a blocchi
+    const ordine=perScambi(frequenti).map(x=>x.p)
     const selezionati:Preliminare[]=[]
     for(let i=0;i<ordine.length&&selezionati.length<RICERCA.candidatiDaVerificare;i+=24){
       const blocco=ordine.slice(i,i+24)
@@ -302,7 +303,7 @@ export function punteggioMotore(o:Occasione):Punteggio {
     perIntervento:interventi>0?atteso/interventi:0,fattori:[],bonus:null}
 }
 export function confrontaMotore(a:Occasione,b:Occasione,obiettivo:ObiettivoMotore):number {
-  return (a.motore?.lotto&&b.motore?.lotto?valoreMotore(b.motore.lotto,obiettivo)-valoreMotore(a.motore.lotto,obiettivo):b.profittoAtteso-a.profittoAtteso)||a.typeId-b.typeId
+  return (a.motore?.lotto&&b.motore?.lotto?ordineMotore(a.motore,b.motore,obiettivo):b.profittoAtteso-a.profittoAtteso)||a.typeId-b.typeId
 }
 
 // ---------- prezzi in tempo reale ----------

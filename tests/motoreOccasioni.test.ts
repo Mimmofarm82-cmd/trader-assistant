@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { valutaMotore, calcolaLotto, scegliLottoMotore, valoreMotore, latiScambi, POLITICHE_MOTORE,
+import { valutaMotore, calcolaLotto, scegliLottoMotore, valoreMotore, latiScambi, ordineMotore, fasciaScambi, POLITICHE_MOTORE,
   type InputMotore, type ObiettivoMotore } from '../src/lib/motoreOccasioni.ts'
 import { pianoMotore, valorePiano, type PartePiano, type CandidatoPiano } from '../src/lib/portafoglioMotore.ts'
 
@@ -294,4 +294,18 @@ test('lati: con una forbice stretta il prezzo che si muove confonderebbe la stim
   const d=dec(conMedia(input(100000,130000),130500)) // forbice del 23%
   assert.equal(d.lati,null)
   assert.ok(d.ammissibile)
+})
+
+test('più scambiati: prima chi si scambia più volte al giorno, anche se guadagna meno (con «Profitto» l’ordine è l’opposto)',()=>{
+  const conta=(n:number,buy:number,sell:number)=>valutaMotore(conScambi(input(buy,sell,1e9),()=>n),{profilo:'equilibrato',obiettivo:'scambi'},ORA)
+  const tanti=conta(900,10000,15000),pochi=conta(120,100000,150000)
+  assert.ok(tanti.ammissibile&&pochi.ammissibile)
+  assert.ok(pochi.lotto!.alGiorno.prudente>tanti.lotto!.alGiorno.prudente)
+  assert.ok(ordineMotore(tanti,pochi,'scambi')<0)
+  assert.ok(ordineMotore(tanti,pochi,'profitto')>0)
+  // Nella stessa fascia (400–800 scambi) decide il profitto: 470 scambi che rendono di più prima di 750
+  const fascia=conta(470,100000,150000),fasciaPoco=conta(750,10000,15000)
+  assert.ok(fascia.lotto!.alGiorno.prudente>fasciaPoco.lotto!.alGiorno.prudente)
+  assert.ok(ordineMotore(fascia,fasciaPoco,'scambi')<0)
+  assert.deepEqual([49,50,99,100,399,400,800,1600].map(fasciaScambi),[-1,0,0,1,2,3,4,5])
 })

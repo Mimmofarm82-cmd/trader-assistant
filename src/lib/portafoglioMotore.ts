@@ -102,7 +102,7 @@ export function pianoMotore(candidati:CandidatoPiano[], cash:number, esposizioni
     if(avanza&&passi%2000===0)avanza(passi,passiMassimi)
     if(selezione.length&&meglioDi(selezione,migliore))migliore=[...selezione]
     if(i===ordine.length||selezione.length===massimoParti)return
-    if(obiettivo==='profitto'&&somma(selezione,l=>l.alGiorno.prudente)+coda[i]<somma(migliore,l=>l.alGiorno.prudente)-1e-8)return
+    if((obiettivo==='profitto'||obiettivo==='scambi')&&somma(selezione,l=>l.alGiorno.prudente)+coda[i]<somma(migliore,l=>l.alGiorno.prudente)-1e-8)return
     const lista=opzioni.get(ordine[i].typeId)!
     for(let k=lista.length-1;k>=0;k--)if(fattibile(selezione,lista[k])){
       selezione.push(lista[k]);cerca(i+1);selezione.pop()

@@ -589,7 +589,7 @@ export default function Occasioni({
           {(MOTIVI_RICERCA[motivo]??MOTIVI_RICERCA.dati)()}: {formattaNumero(n)}</li>)}</ul>
       </details>}
 
-      {visibili && visibili.length > 0 && <Divisione characterId={characterId} saldo={saldo} occasioni={valutate} capitaleRicerca={capitaleRicerca} />}
+      {visibili && visibili.length > 0 && <Divisione characterId={characterId} saldo={saldo} occasioni={imp.obiettivo==='scambi'?visibili:valutate} capitaleRicerca={capitaleRicerca} />}
 
       <ol className="elenco">
         {visibili?.map(({ o, p }, i) => (
@@ -802,6 +802,12 @@ export function Scheda({
         </div>
         <strong className="nome">{o.nome}</strong>
         {o.motore && <DettaglioMotore decisione={o.motore} />}
+        {obiettivo === 'scambi' && typeof o.motore?.scambiRegione === 'number' && (
+          <div className="metrica">
+            {formattaNumero(Math.round(o.motore.scambiRegione))}{' '}
+            <span className="tenue piccolo">{t('scambi al giorno nella regione')}</span>
+          </div>
+        )}
         {obiettivo === 'rendimento' && (
           <div className="metrica">
             {percentuale(p.rendimento)}{' '}

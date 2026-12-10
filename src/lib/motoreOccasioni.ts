@@ -8,7 +8,7 @@ import { applica, eCondizione, type Campo, type Gruppo, type Strategia, type Val
 import { MOTORE_OCCASIONI } from '../configMotore.ts'
 
 export type ProfiloMotore = 'prudente' | 'equilibrato' | 'aggressivo'
-export type ObiettivoMotore = 'profitto' | 'rendimento' | 'pocoLavoro' | 'velocita'
+export type ObiettivoMotore = 'scambi' | 'profitto' | 'rendimento' | 'pocoLavoro' | 'velocita'
 export type FiduciaMotore = 'bassa' | 'media' | 'alta'
 
 // Limiti di decisione PROVVISORI (in config.ts). Lo stile non aumenta la domanda ipotizzata.
@@ -131,7 +131,7 @@ export function valutaMotore(input: InputMotore, contesto: ContestoMotore, ora =
     volumeRegione: 0, scambiRegione: null, lati: null, flussi: { acquisto: 0, vendita: 0, lento: bande[0], rapido: bande[1] },
     parametriCosti, minimoEconomico: 0, massimo: 0, lotto: null }
   const scarta = (m: DecisioneMotore['motivi'][number]) => { r.motivi.push(m); return r }
-  if (!politica || !['profitto','rendimento','pocoLavoro','velocita'].includes(contesto.obiettivo) ||
+  if (!politica || !['scambi','profitto','rendimento','pocoLavoro','velocita'].includes(contesto.obiettivo) ||
       !parametriValidi(p) || !positivo(d.budget) || !Number.isFinite(ora) ||
       !positivo(fattoreTempo) || fattoreTempo > 1 ||
       !Number.isFinite(d.tasse.broker) || d.tasse.broker < 0 || !Number.isFinite(d.tasse.vendita) || d.tasse.vendita < 0 ||
@@ -267,6 +267,28 @@ export function quantitaCandidate(d:DecisioneMotore,massimo=d.massimo):number[] 
   return [...qs].filter(q=>Number.isSafeInteger(q)&&q>=min&&q<=massimo).sort((a,b)=>a-b)
 }
 
+/**
+ * Fascia di scambi al giorno: 0 sotto il doppio del minimo (50–100), poi 1 (100–200), 2 (200–400), 3 (400–800),
+ * 4 (800–1.600)… Ogni fascia raddoppia: 900 e 1.200 scambi al giorno sono «tanti» allo stesso modo.
+ */
+export function fasciaScambi(scambi: number | null): number {
+  const minimo = MOTORE_OCCASIONI.frequenza.scambiMinimi
+  return scambi !== null && scambi >= minimo ? Math.floor(Math.log2(scambi/minimo)) : -1
+}
+
+/**
+ * Ordine della classifica fra due decisioni con un lotto (negativo = a prima). «Più scambiati»: prima la fascia
+ * di scambi al giorno più alta, nella stessa fascia il profitto (così un oggetto da 750 scambi e 4.700 ISK al
+ * giorno non passa davanti a uno da 470 scambi e 2,8 milioni); gli altri obiettivi con il loro valore.
+ */
+export function ordineMotore(a: DecisioneMotore, b: DecisioneMotore, obiettivo: ObiettivoMotore): number {
+  if (!a.lotto || !b.lotto) return 0
+  if (obiettivo === 'scambi') return fasciaScambi(b.scambiRegione ?? null)-fasciaScambi(a.scambiRegione ?? null) ||
+    b.lotto.alGiorno.prudente-a.lotto.alGiorno.prudente
+  return valoreMotore(b.lotto,obiettivo)-valoreMotore(a.lotto,obiettivo)
+}
+
+/** Valore di un lotto per l'obiettivo; «Più scambiati» sceglie la quantità come «Profitto al giorno». */
 export function valoreMotore(l: LottoMotore, obiettivo: ObiettivoMotore): number {
   if (obiettivo==='rendimento') return l.alGiorno.prudente/l.costi.capitaleNecessario
   if (obiettivo==='velocita') return -l.giorni.lento
