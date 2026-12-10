@@ -338,8 +338,21 @@ test('guadagno minimo: sotto lo 0,05% al giorno del capitale per oggetto l’occ
   const ok=dec()
   assert.ok(ok.ammissibile)
   assert.ok(ok.lotto!.alGiorno.prudente>=10000000*.0005)
-  // Lo stesso mercato con 100 miliardi per oggetto: il minimo diventa 50 M al giorno
-  assert.deepEqual(dec(input(100000,150000,1e11)).motivi,['poco'])
+  // 1.000 pezzi al giorno: circa 28.000 ISK al giorno. Con 10 M per oggetto (minimo 5.000) passa
+  const piccolo=dec(input(100000,150000,1e7,1000))
+  assert.ok(piccolo.ammissibile)
+  assert.ok(piccolo.lotto!.alGiorno.prudente<50000)
+  // con 400 M per oggetto il minimo arriva al tetto di 50.000 ISK al giorno: non vale il lavoro
+  assert.deepEqual(dec(input(100000,150000,4e8,1000)).motivi,['poco'])
+})
+
+test('guadagno minimo con un tetto: con molto capitale non sale oltre 50.000 ISK al giorno (prima: «poco»)',()=>{
+  // 3.000 pezzi al giorno: circa 83.000 ISK al giorno. Senza tetto, con 400 M per oggetto il minimo era 200.000
+  const d=dec(input(100000,150000,4e8,3000))
+  assert.ok(d.ammissibile)
+  assert.ok(d.lotto!.alGiorno.prudente>50000&&d.lotto!.alGiorno.prudente<4e8*.0005)
+  // anche con 100 miliardi per oggetto il minimo resta 50.000
+  assert.ok(dec(input(100000,150000,1e11,3000)).ammissibile)
 })
 
 test('soglia di scambi della ricerca: negli hub piccoli un oggetto da 30 scambi al giorno passa (prima: «frequenza»)',()=>{

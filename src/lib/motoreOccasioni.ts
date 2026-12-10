@@ -218,8 +218,10 @@ export function valutaMotore(input: InputMotore, contesto: ContestoMotore, ora =
   return r
 }
 
-/** ISK al giorno (scenario prudente) sotto i quali un lotto non vale il lavoro: una parte del capitale per oggetto. */
-export const profittoMinimo = (d: DecisioneMotore) => d.input.dati.budget*MOTORE_OCCASIONI.profittoMinimo
+/** ISK al giorno (scenario prudente) sotto i quali un lotto non vale il lavoro: una parte del capitale per oggetto,
+ *  fino a un tetto (il lavoro di un ordine non cresce col capitale). */
+export const profittoMinimo = (d: DecisioneMotore) =>
+  Math.min(d.input.dati.budget*MOTORE_OCCASIONI.profittoMinimo.quota, MOTORE_OCCASIONI.profittoMinimo.massimo)
 
 export function costoLotto(d: DecisioneMotore, q: number): CostiGiro {
   return costiGiro(d.input.dati.acquisto,d.input.dati.vendita,q,d.input.dati.tasse,d.parametriCosti)

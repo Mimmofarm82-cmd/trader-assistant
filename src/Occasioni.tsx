@@ -119,7 +119,7 @@ const MOTIVI_RICERCA:Record<string,()=>string>={
   frequenza:()=>t('Si scambia poco: l’ordine resterebbe fermo'),
   lato:()=>t('Quasi nessuno scambia al tuo prezzo di acquisto o di vendita'),
   lontano:()=>t('Da giorni nessuno scambia ai prezzi degli ordini in stazione'),
-  poco:()=>t('Guadagno troppo piccolo per il capitale per oggetto'),
+  poco:()=>t('Guadagno al giorno troppo piccolo per valere il lavoro'),
   attivita:()=>t('Pochi ordini in stazione: storico non letto'),
 }
 

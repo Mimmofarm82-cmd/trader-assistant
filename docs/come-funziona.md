@@ -259,8 +259,10 @@ non più usate. Numeri e date usano sempre il formato della lingua scelta.
      stimato è solo quella parte dei giorni. Esempio: Magnetic Field Stabilizer II a Dodixie, acquisto a
      451.200 ISK mentre da una settimana si scambiava fra 650.000 e 830.000. Infine il lotto deve
      guadagnare, nello scenario prudente, almeno lo 0,05% al giorno del capitale per oggetto (50.000 ISK
-     con 100 M; motivo «poco»): prima comparivano schede da 1 pezzo e 3.000 ISK al giorno. Valori
-     PROVVISORI in `MOTORE_OCCASIONI.raggiunti` e `profittoMinimo`.
+     con 100 M; motivo «poco»): prima comparivano schede da 1 pezzo e 3.000 ISK al giorno. Il minimo non
+     supera mai 50.000 ISK al giorno, perché il lavoro di un ordine non cresce col capitale: senza tetto,
+     con 2 miliardi spendibili (400 M per oggetto) il minimo saliva a 200.000 ISK al giorno e a Dodixie
+     non restava nessuna occasione. Valori PROVVISORI in `MOTORE_OCCASIONI.raggiunti` e `profittoMinimo`.
 
   5. la classifica segue l'obiettivo scelto. Il predefinito è **«Più scambiati»**: prima la fascia di
      scambi al giorno più alta (le fasce raddoppiano: 50–100, 100–200, 200–400, 400–800, 800–1.600…),
@@ -417,7 +419,7 @@ Prima di ogni pubblicazione:
 | Controllo | Comando | Cosa verifica |
 |---|---|---|
 | Tipi | `npx tsc -b` | che ogni pezzo riceva i dati nella forma giusta (TypeScript) |
-| Prove automatiche | `node --test tests/*.test.ts tests/*.test.mjs` | 347 prove sui motori: conti, regole, casi limite |
+| Prove automatiche | `node --test tests/*.test.ts tests/*.test.mjs` | 348 prove sui motori: conti, regole, casi limite |
 | Stile del codice | `npm run lint` | errori comuni; oggi 66 avvisi già noti, che non devono aumentare |
 | Traduzioni | `node scripts/controlla-traduzioni.ts` | ogni frase ha l'inglese |
 | Costruzione | `npm run build` | che il sito si possa costruire come su Cloudflare |
