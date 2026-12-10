@@ -52,6 +52,7 @@ export interface DatiTrading {
   prezziConfermati: boolean
   oraPrezzi: number
   ora?: number
+  scambiMinimi?: number // scambi al giorno minimi di questa ricerca (più bassi negli hub piccoli); senza, MOTORE_OCCASIONI.frequenza.scambiMinimi
 }
 
 export type MotivoScarto = 'dati' | 'prezzi' | 'storico' | 'frequenza' | 'bolla' | 'lato' | 'lontano' | 'flusso' | 'budget' | 'margine' | 'stress' | 'poco'

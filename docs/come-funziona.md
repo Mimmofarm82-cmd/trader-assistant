@@ -235,7 +235,12 @@ non più usate. Numeri e date usano sempre il formato della lingua scelta.
      per oggetto, poi in memoria, condiviso con gli errori di prezzo; il browser lo tiene anche dopo
      aver ricaricato la pagina fino all'aggiornamento di CCP delle 11:05 UTC). Restano gli oggetti con
      almeno **50 compravendite al giorno** nella regione (il valore più basso fra media di 30 giorni,
-     media di 7 giorni e mediana: un giorno di fiammata non basta);
+     media di 7 giorni e mediana: un giorno di fiammata non basta). Negli **hub piccoli**, dove meno di
+     250 oggetti arrivano a 50, la soglia scende quanto basta a far entrare i 250 più scambiati, mai
+     sotto 20 (`sogliaScambi` in `candidatiOccasioni.ts`, dalla sera del 10/12/2026; valori PROVVISORI
+     in `MOTORE_OCCASIONI.frequenza`); la soglia usata va al motore con i dati dell'oggetto
+     (`scambiMinimi`) e la pagina la dice. Cercando un oggetto per nome la soglia è 20. Se un hub non dà
+     niente, la pagina propone di passare a Jita;
   3. fra questi, i 300 **più scambiati** passano al controllo degli ordini veri (fino alla sera del
      10/12/2026 si sceglievano quelli che fanno girare più ISK, e restavano fuori oggetti da 600 scambi
      al giorno ma economici) e al motore (`motoreOccasioni.ts`), che ripete il controllo della frequenza e accetta solo lotti
@@ -278,6 +283,9 @@ non più usate. Numeri e date usano sempre il formato della lingua scelta.
   molto sotto i prezzi a cui si scambiava o guadagnavano poche migliaia di ISK al giorno; a Jita da 51 a
   12, fuori per esempio Hornet EC-300 (acquisto a 7.711 ISK, nessuno ha venduto sotto 8.262 in 7 giorni)
   e Datacore - High Energy Physics (vendita a 129.900 ISK, scambi mai sopra 112.900).
+  Soglia degli hub piccoli, stessa sera e stessi dati, occasioni ammesse con 50 e con la soglia nuova:
+  Jita 12 e 12 (soglia 50), Amarr 2 e 7 (soglia 30), Dodixie 2 e 9 (soglia 21), Hek 0 e 1, Rens 0 e 0
+  (soglia 20): Rens e Hek restano troppo piccoli per lo station trading.
   Il prezzo più basso e più alto del giorno nello storico di CCP non sono gli estremi veri degli
   scambi: non servono a dire se il tuo prezzo si riempie, e il programma non li usa per questo.
 - **`punteggio.ts`**: mette in classifica. Parte dal profitto al giorno (margine netto × pezzi che
@@ -409,7 +417,7 @@ Prima di ogni pubblicazione:
 | Controllo | Comando | Cosa verifica |
 |---|---|---|
 | Tipi | `npx tsc -b` | che ogni pezzo riceva i dati nella forma giusta (TypeScript) |
-| Prove automatiche | `node --test tests/*.test.ts tests/*.test.mjs` | 345 prove sui motori: conti, regole, casi limite |
+| Prove automatiche | `node --test tests/*.test.ts tests/*.test.mjs` | 347 prove sui motori: conti, regole, casi limite |
 | Stile del codice | `npm run lint` | errori comuni; oggi 66 avvisi già noti, che non devono aumentare |
 | Traduzioni | `node scripts/controlla-traduzioni.ts` | ogni frase ha l'inglese |
 | Costruzione | `npm run build` | che il sito si possa costruire come su Cloudflare |

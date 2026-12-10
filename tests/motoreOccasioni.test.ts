@@ -341,3 +341,16 @@ test('guadagno minimo: sotto lo 0,05% al giorno del capitale per oggetto l’occ
   // Lo stesso mercato con 100 miliardi per oggetto: il minimo diventa 50 M al giorno
   assert.deepEqual(dec(input(100000,150000,1e11)).motivi,['poco'])
 })
+
+test('soglia di scambi della ricerca: negli hub piccoli un oggetto da 30 scambi al giorno passa (prima: «frequenza»)',()=>{
+  const da30=()=>conScambi(input(),()=>30)
+  assert.deepEqual(dec(da30()).motivi,['frequenza'])
+  const i=da30();i.dati.scambiMinimi=20
+  assert.ok(dec(i).ammissibile)
+  const j=da30();j.dati.scambiMinimi=40
+  assert.deepEqual(dec(j).motivi,['frequenza'])
+  for(const x of [-1,NaN]){const k=da30();k.dati.scambiMinimi=x;assert.deepEqual(dec(k).motivi,['dati'])}
+  // Le fasce continuano sotto 50: 25-50 e 12,5-25, così fra i meno scambiati vince ancora chi si scambia di più
+  assert.deepEqual([20,30,49,50,0].map(fasciaScambi),[-2,-1,-1,0,-99])
+  assert.equal(fasciaScambi(null),-99)
+})

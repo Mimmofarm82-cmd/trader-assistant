@@ -15,6 +15,12 @@ export const MOTORE_OCCASIONI = {
   // Solo oggetti che si scambiano spesso (10/12/2026): con pochi scambi al giorno un ordine resta fermo.
   frequenza: {
     scambiMinimi: 50, // compravendite al giorno nella regione (storico di CCP), come per i pezzi: il valore più basso fra media 30 giorni, media 7 giorni e mediana
+    // Hub piccoli (10/12/2026, sera): se meno di `oggetti` oggetti arrivano a 50 scambi al giorno, la soglia scende
+    // quanto basta a far entrare i `oggetti` più scambiati, mai sotto `scambiMinimiHubPiccoli`. A Dodixie solo 60
+    // oggetti arrivavano a 50 e uscivano 2 occasioni, spesso nessuna; con 20 ne escono 10. A Jita resta 50.
+    // Il controllo che il lotto si compri e rivenda entro 2, 3 o 5 giorni resta uguale.
+    scambiMinimiHubPiccoli: 20,
+    oggetti: 250,
   },
   // Da che lato si scambia (10/12/2026). Con una forbice larga il prezzo medio dei giorni dice quanti scambi
   // avvengono con i compratori (chi vende subito, che riempie il tuo ordine di acquisto) e quanti con i venditori:

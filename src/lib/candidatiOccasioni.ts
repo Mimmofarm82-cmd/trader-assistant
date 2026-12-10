@@ -64,6 +64,15 @@ export function preliminari(
   })
 }
 
+/**
+ * Scambi al giorno minimi per questa ricerca: la soglia normale se almeno `oggetti` oggetti la raggiungono (gli
+ * hub grandi), altrimenti quanto basta a far entrare i `oggetti` più scambiati, mai sotto la minima.
+ */
+export function sogliaScambi(scambi: readonly number[], normale: number, minima: number, oggetti: number): number {
+  const ordinati = scambi.filter(Number.isFinite).sort((a, b) => b - a)
+  return Math.max(minima, Math.min(normale, Math.floor(ordinati[oggetti-1] ?? 0)))
+}
+
 export interface Frequente {
   p: Preliminare
   scambi: number // compravendite al giorno nella regione (storico di CCP)

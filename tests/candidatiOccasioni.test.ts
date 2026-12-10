@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { perAttivita, perScambi, potenziale, preliminari } from '../src/lib/candidatiOccasioni.ts'
+import { perAttivita, perScambi, potenziale, preliminari, sogliaScambi } from '../src/lib/candidatiOccasioni.ts'
 
 const TASSE = { vendita: 0.05, broker: 0.02 }
 const riga = (buy: number, sell: number, ordiniAcquisto: number, ordiniVendita: number, pezzi = 1000) => ({
@@ -56,4 +56,19 @@ test('Candidati: agli ordini veri vanno i più scambiati, non quelli che fanno g
     perScambi(f).map((x) => x.p.typeId),
     [3, 1, 2],
   )
+})
+
+test('soglia di scambi: 50 negli hub grandi, negli hub piccoli quanto basta per i 250 più scambiati, mai sotto 20 (prima: sempre 50)',()=>{
+  const serie=(n:number,da:number,passo:number)=>Array.from({length:n},(_,i)=>da-i*passo)
+  // Come Jita: più di 500 oggetti oltre 50 scambi al giorno
+  assert.equal(sogliaScambi(serie(1200,1500,1),50,20,250),50)
+  // Come Dodixie: il 250° più scambiato si scambia 23 volte al giorno (solo 60 oggetti arrivano a 50)
+  const dodixie=serie(1200,272,1)
+  assert.equal(dodixie[249],23)
+  assert.equal(sogliaScambi(dodixie,50,20,250),23)
+  // Mercato piccolissimo, o meno di 250 oggetti con lo storico: la minima
+  assert.equal(sogliaScambi(serie(1200,100,.5),50,20,250),20)
+  assert.equal(sogliaScambi([900,800,700],50,20,250),20)
+  // I valori non numerici non contano
+  assert.equal(sogliaScambi([...serie(250,300,1),NaN],50,20,250),50)
 })

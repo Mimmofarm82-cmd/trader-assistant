@@ -7,7 +7,7 @@
 // Fonti: ESI (elenco oggetti, storico vendite, nomi) e Fuzzwork Market
 // (riassunto dei prezzi per stazione, servizio gratuito della community).
 import { LOGICA_TRADING, MOTORE_OCCASIONI, RICERCA, SCENARI_TRADING, SCENARIO_RIFERIMENTO, type Hub, type ScenarioTrading } from '../config'
-import { perAttivita, perScambi, potenziale, preliminari, type Frequente, type Preliminare } from './candidatiOccasioni'
+import { perAttivita, perScambi, potenziale, preliminari, sogliaScambi, type Frequente, type Preliminare } from './candidatiOccasioni'
 import { storiaMercato } from './storiaMercato'
 import { esiGet, esiGetTutte, esiPost, orariEsi } from './esi'
 import { normalizzaStoria, type GiornoTrading, type ValutazioneTrading, type TariffeTrading } from './logicaTrading'
@@ -127,6 +127,7 @@ const DIECI_MINUTI = 10 * 60_000
 export interface RapportoRicerca {
   universo: number; candidati: number; verificati: number; risultati: number
   esclusi: Record<string, number>; erroriRete: number; limiteRaggiunto: boolean
+  sogliaScambi: number // scambi al giorno minimi usati (più bassi negli hub piccoli)
 }
 export interface OpzioniRicerca { signal?: AbortSignal; rapporto?: (r: RapportoRicerca) => void }
 
@@ -140,10 +141,13 @@ export async function cercaOccasioni(
   attivo()
   if (!Number.isFinite(budget)||budget<=0) throw new RangeError(t('Inserisci un capitale valido.'))
   const calibrazioni=leggiCalibrazioni()
-  const chiave=`v3:${hub.stazione}:${budget}:${tasse.vendita}:${tasse.broker}:${JSON.stringify(filtri)}:${[...tipiGiaImpegnati].sort().join(',')}:${JSON.stringify([...calibrazioni])}`
+  const chiave=`v4:${hub.stazione}:${budget}:${tasse.vendita}:${tasse.broker}:${JSON.stringify(filtri)}:${[...tipiGiaImpegnati].sort().join(',')}:${JSON.stringify([...calibrazioni])}`
   const c=cache.get(chiave)
   if (!forza&&c&&Date.now()-c.quando<DIECI_MINUTI) return c.dati
-  const rapporto:RapportoRicerca={universo:0,candidati:0,verificati:0,risultati:0,esclusi:{},erroriRete:0,limiteRaggiunto:false}
+  const fr=MOTORE_OCCASIONI.frequenza
+  const rapporto:RapportoRicerca={universo:0,candidati:0,verificati:0,risultati:0,esclusi:{},erroriRete:0,limiteRaggiunto:false,
+    // Cercando per nome si guarda l'oggetto scelto anche se si scambia meno: la soglia è la più bassa
+    sogliaScambi:filtri.tipi?fr.scambiMinimiHubPiccoli:fr.scambiMinimi}
   const scarta=(motivo:string)=>{rapporto.esclusi[motivo]=(rapporto.esclusi[motivo]??0)+1}
   avanza(t('1/5 · Leggo gli oggetti della regione…'))
   const tipi=filtri.tipi??await esiGetTutte<number>(`/markets/${hub.regione}/types`,false,signal)
@@ -178,20 +182,27 @@ export async function cercaOccasioni(
     for(let i=daLeggere.length;i<tutti.length;i++)scarta('attivita')
     avanza(t('2/5 · Leggo quanto si scambia ogni oggetto…'))
     const quota=LOGICA_TRADING.quotaStazione*LOGICA_TRADING.quotaPersonale*(1-LOGICA_TRADING.quotaFlussoAcquisto)
-    const frequenti:Frequente[]=[]
+    const misurati:{x:Preliminare;m:ReturnType<typeof misureStorico>}[]=[]
     let letti=0
     await inParallelo(daLeggere,8,async x=>{
       attivo()
       try{
         const m=misureStorico(await leggiStoria(x.typeId),ora)
         if(m.attivi.length<LOGICA_TRADING.giorniAttiviMinimi)scarta('storico')
-        else if(m.scambiRegione!==null&&m.scambiRegione<MOTORE_OCCASIONI.frequenza.scambiMinimi)scarta('frequenza')
-        else if(m.volumeRegione<(filtri.pezziGiornoMin??0))scarta('filtri')
-        else frequenti.push({p:x,scambi:m.scambiRegione??0,valore:potenziale(x,m.volumeRegione,quota,budget,RICERCA.margineMassimo)})
+        else misurati.push({x,m})
       }catch(e){attivo();rapporto.erroriRete++;scarta('lettura-fallita');if(e instanceof DOMException&&e.name==='AbortError')throw e}
       finally{letti++;if(letti%50===0||letti===daLeggere.length)avanza(t('Letti {fatti}/{totale} storici',{fatti:letti,totale:daLeggere.length}))}
     })
     attivo()
+    // Negli hub piccoli pochi oggetti arrivano a 50 scambi al giorno: la soglia scende fino a far entrare i più scambiati
+    rapporto.sogliaScambi=sogliaScambi(misurati.flatMap(({m})=>m.scambiRegione===null?[]:[m.scambiRegione]),
+      fr.scambiMinimi,fr.scambiMinimiHubPiccoli,fr.oggetti)
+    const frequenti:Frequente[]=[]
+    for(const {x,m} of misurati){
+      if(m.scambiRegione!==null&&m.scambiRegione<rapporto.sogliaScambi)scarta('frequenza')
+      else if(m.volumeRegione<(filtri.pezziGiornoMin??0))scarta('filtri')
+      else frequenti.push({p:x,scambi:m.scambiRegione??0,valore:potenziale(x,m.volumeRegione,quota,budget,RICERCA.margineMassimo)})
+    }
     // 2. Fra questi, i più scambiati (a parità chi può far girare più ISK al giorno); poi il filtro per
     //    categoria, a blocchi
     const ordine=perScambi(frequenti).map(x=>x.p)
@@ -232,7 +243,8 @@ export async function cercaOccasioni(
         const x=calibrazioni.get(chiaveCalibrazione(k.typeId,hub.stazione,acquisto))
         return x&&x.affidabilita!=='bassa'?[{acquisto,fattore:x.fattore,affidabilita:x.affidabilita,ordini:x.ordini,giorni:x.giorni}]:[]
       })
-      const input={dati:{acquisto,vendita,budget,tasse,storia,prezziConfermati:true,oraPrezzi:orariEsi(percorso)?.dati.getTime()??0},parametri:parametriScenario('prudente'),evidenza}
+      const input={dati:{acquisto,vendita,budget,tasse,storia,prezziConfermati:true,oraPrezzi:orariEsi(percorso)?.dati.getTime()??0,
+        scambiMinimi:rapporto.sogliaScambi},parametri:parametriScenario('prudente'),evidenza}
       // Mantengo la materia prima anche se un profilo più stretto la scarterà nella pagina.
       const motore=valutaMotore(input,{profilo:'aggressivo',obiettivo:'profitto'})
       if(!motore.ammissibile||!motore.lotto){scarta(motore.motivi[0]??'non-valutabile');return}

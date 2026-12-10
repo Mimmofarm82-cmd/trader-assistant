@@ -8,7 +8,7 @@ e calcola i tuoi profitti veri.
 
 ## Cosa fa
 - **Occasioni**: le 10 migliori occasioni di compravendita nell'hub che scegli (Jita, Amarr, Dodixie, Rens, Hek),
-  solo fra gli oggetti che si scambiano spesso (almeno 50 volte al giorno), perché gli ordini non restino fermi,
+  solo fra gli oggetti che si scambiano spesso (almeno 50 volte al giorno; negli hub piccoli fino a 20), perché gli ordini non restino fermi,
   solo se ai prezzi degli ordini si è scambiato davvero negli ultimi giorni e il guadagno vale il lavoro,
   e in cima i più scambiati (obiettivo «Più scambiati», il predefinito);
   pesate per guadagno, rischio, concorrenza e budget, con grafico dei prezzi e allarme trappole.

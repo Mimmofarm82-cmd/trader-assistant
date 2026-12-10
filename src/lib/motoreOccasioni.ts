@@ -150,6 +150,7 @@ export function valutaMotore(input: InputMotore, contesto: ContestoMotore, ora =
   const scarta = (m: DecisioneMotore['motivi'][number]) => { r.motivi.push(m); return r }
   if (!politica || !['scambi','profitto','rendimento','pocoLavoro','velocita'].includes(contesto.obiettivo) ||
       !parametriValidi(p) || !positivo(d.budget) || !Number.isFinite(ora) ||
+      (d.scambiMinimi !== undefined && !(d.scambiMinimi >= 0)) ||
       !positivo(fattoreTempo) || fattoreTempo > 1 ||
       !Number.isFinite(d.tasse.broker) || d.tasse.broker < 0 || !Number.isFinite(d.tasse.vendita) || d.tasse.vendita < 0 ||
       d.tasse.broker+d.tasse.vendita >= 1) return scarta('dati')
@@ -164,7 +165,7 @@ export function valutaMotore(input: InputMotore, contesto: ContestoMotore, ora =
   // Divisori di calendario; la mediana limita una fiammata isolata, senza inventare scambi locali.
   r.volumeRegione = volumeRegione
   r.scambiRegione = scambiRegione
-  if (scambiRegione !== null && scambiRegione < MOTORE_OCCASIONI.frequenza.scambiMinimi) return scarta('frequenza')
+  if (scambiRegione !== null && scambiRegione < (d.scambiMinimi ?? MOTORE_OCCASIONI.frequenza.scambiMinimi)) return scarta('frequenza')
   if (d.vendita > mediana(attivi.map(g=>g.alto))*p.massimoPrezzoSuStorico ||
       d.vendita > Math.max(...attivi.map(g=>g.alto))) return scarta('bolla')
 
@@ -299,8 +300,9 @@ export function quantitaCandidate(d:DecisioneMotore,massimo=d.massimo):number[] 
  * 4 (800–1.600)… Ogni fascia raddoppia: 900 e 1.200 scambi al giorno sono «tanti» allo stesso modo.
  */
 export function fasciaScambi(scambi: number | null): number {
-  const minimo = MOTORE_OCCASIONI.frequenza.scambiMinimi
-  return scambi !== null && scambi >= minimo ? Math.floor(Math.log2(scambi/minimo)) : -1
+  // Fasce che raddoppiano attorno a 50 scambi al giorno: … 12,5-25 (-2), 25-50 (-1), 50-100 (0), 100-200 (1) …
+  const base = MOTORE_OCCASIONI.frequenza.scambiMinimi
+  return scambi !== null && scambi > 0 ? Math.floor(Math.log2(scambi/base)) : -99
 }
 
 /**

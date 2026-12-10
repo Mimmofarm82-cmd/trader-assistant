@@ -364,8 +364,8 @@ export default function Occasioni({
       <h2>{t('Cerca occasioni')}</h2>
       <p className="tenue">
         {tx(
-          'Station trading: compri con un ordine di acquisto e rivendi con un ordine di vendita nella stessa stazione. Ti mostro le {quanti} occasioni migliori per l’obiettivo scelto, calcolate sul {prudente}: tempi più lenti e un ribasso di prova. Solo prodotti normali del mercato che si scambiano spesso (almeno {scambi} volte al giorno nella regione), perché i tuoi ordini non restino fermi, con prezzi verificati sugli ordini veri di CCP: niente SKIN, oggetti da evento o legacy.',
-          { quanti: RICERCA.quanti, scambi: MOTORE_OCCASIONI.frequenza.scambiMinimi, prudente: <b>{t('risultato prudente')}</b> },
+          'Station trading: compri con un ordine di acquisto e rivendi con un ordine di vendita nella stessa stazione. Ti mostro le {quanti} occasioni migliori per l’obiettivo scelto, calcolate sul {prudente}: tempi più lenti e un ribasso di prova. Solo prodotti normali del mercato che si scambiano spesso (almeno {scambi} volte al giorno nella regione; negli hub piccoli, dove pochi oggetti ci arrivano, fino a {minimo}), perché i tuoi ordini non restino fermi, con prezzi verificati sugli ordini veri di CCP: niente SKIN, oggetti da evento o legacy.',
+          { quanti: RICERCA.quanti, scambi: MOTORE_OCCASIONI.frequenza.scambiMinimi, minimo: MOTORE_OCCASIONI.frequenza.scambiMinimiHubPiccoli, prudente: <b>{t('risultato prudente')}</b> },
         )}
       </p>
 
@@ -551,6 +551,8 @@ export default function Occasioni({
       {rapporto && <p className="tenue piccolo" role="status">{t('Universo: {universo}; candidati verificati: {verificati}; dati validi: {risultati}; esclusi dai limiti attuali: {esclusi}.',{
         universo:rapporto.universo,verificati:rapporto.verificati,risultati:rapporto.risultati,esclusi:esclusiMotore})}{' '}
         {rapporto.limiteRaggiunto&&t('Ricerca limitata a un campione di candidati: non è una scansione completa del mercato.')}{' '}
+        {rapporto.sogliaScambi<MOTORE_OCCASIONI.frequenza.scambiMinimi&&!perNome&&t('In questo hub pochi oggetti si scambiano almeno {normale} volte al giorno: ho cercato fra quelli che si scambiano almeno {soglia} volte.',
+          {normale:MOTORE_OCCASIONI.frequenza.scambiMinimi,soglia:rapporto.sogliaScambi})}{' '}
         {rapporto.erroriRete>0&&t('Letture fallite: {n}. Copertura parziale.',{n:rapporto.erroriRete})}</p>}
       {avanzamento && (
         <div className="avanzamento" role="status">
@@ -585,6 +587,10 @@ export default function Occasioni({
         </p>
       )}
       {visibili?.length===0 && prezziScaduti===0 && <p className="tenue" role="status">{t('Nessuna operazione supera i controlli attuali. Controlla copertura, costi e vincoli prima di cambiare i filtri.')}</p>}
+      {visibili?.length===0 && prezziScaduti===0 && !perNome && hubIndice!==0 && (
+        <p className="tenue">{t('In questo hub oggi niente supera i controlli. A Jita si scambia molto di più: prova a cercare lì.')}{' '}
+          <button onClick={()=>setHubIndice(0)}>{t('Passa a Jita')}</button></p>
+      )}
       {rapporto&&Object.keys(rapporto.esclusi).length>0&&<details className="pannello">
         <summary>{t('Perché alcuni candidati sono stati esclusi?')}</summary>
         <ul>{Object.entries(rapporto.esclusi).sort(([a],[b])=>a.localeCompare(b)).map(([motivo,n])=><li key={motivo}>
