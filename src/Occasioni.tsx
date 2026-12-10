@@ -117,6 +117,7 @@ const MOTIVI_RICERCA:Record<string,()=>string>={
   prefiltro:()=>t('Prefiltro sui prezzi'),esposizione:()=>t('Ordini già aperti'),
   'lettura-fallita':()=>t('Letture non riuscite'),book:()=>t('Book incompleto o senza entrambi i lati'),
   frequenza:()=>t('Si scambia poco: l’ordine resterebbe fermo'),
+  lato:()=>t('Quasi nessuno scambia al tuo prezzo di acquisto o di vendita'),
   attivita:()=>t('Pochi ordini in stazione: storico non letto'),
 }
 

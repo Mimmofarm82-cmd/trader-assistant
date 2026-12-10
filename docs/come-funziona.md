@@ -239,12 +239,19 @@ non più usate. Numeri e date usano sempre il formato della lingua scelta.
   3. fra questi, i 300 che possono far girare più ISK al giorno passano al controllo degli ordini veri
      e al motore (`motoreOccasioni.ts`), che ripete il controllo della frequenza e accetta solo lotti
      che si comprano e rivendono, nello scenario lento, entro **2, 3 o 5 giorni** (stile prudente,
-     equilibrato, aggressivo; prima erano 5, 10 e 15).
+     equilibrato, aggressivo; prima erano 5, 10 e 15);
+  4. **da che lato si scambia**: con una forbice larga (almeno il 25% del prezzo di vendita) il prezzo
+     medio degli ultimi 7 giorni dice quanti pezzi sono stati venduti agli ordini di acquisto e quanti
+     comprati dagli ordini di vendita. Se meno del 10% passa dal lato del tuo ordine, l'occasione è
+     scartata (motivo «lato»: per esempio acquisto a 504.400 ISK di un oggetto che si scambia a 4,8
+     milioni); altrimenti quella quota può solo rallentare i tempi stimati, mai accelerarli. Con una
+     forbice stretta non si usa: il prezzo che si muove nei giorni confonderebbe la stima.
 
-  Ogni scheda dice quante volte al giorno si scambia l'oggetto. Misura su Jita, stessi dati, 500 M
-  di capitale, stile equilibrato: prima la metà delle occasioni ammesse si scambiava meno di 15 volte
-  al giorno (alcune 4 o 5) e nelle prime 10 il lotto più lento rientrava in 4,2 giorni; ora la metà si
-  scambia almeno 115 volte al giorno (nessuna sotto 50) e le prime 10 rientrano tutte in un giorno.
+  Ogni scheda dice quante volte al giorno si scambia l'oggetto e, con una forbice larga, da che lato.
+  Misura su Jita, stessi dati, 500 M di capitale, stile equilibrato: prima la metà delle occasioni
+  ammesse si scambiava meno di 15 volte al giorno (alcune 4 o 5) e 6 delle prime 10 avevano un ordine di
+  acquisto che quasi nessuno avrebbe riempito; ora la metà si scambia almeno 127 volte al giorno
+  (nessuna sotto 50), nessuna delle prime 10 ha quel problema e tutte rientrano in un giorno.
   Il prezzo più basso e più alto del giorno nello storico di CCP non sono gli estremi veri degli
   scambi: non servono a dire se il tuo prezzo si riempie, e il programma non li usa per questo.
 - **`punteggio.ts`**: mette in classifica. Parte dal profitto al giorno (margine netto × pezzi che
@@ -376,7 +383,7 @@ Prima di ogni pubblicazione:
 | Controllo | Comando | Cosa verifica |
 |---|---|---|
 | Tipi | `npx tsc -b` | che ogni pezzo riceva i dati nella forma giusta (TypeScript) |
-| Prove automatiche | `node --test tests/*.test.ts tests/*.test.mjs` | 337 prove sui motori: conti, regole, casi limite |
+| Prove automatiche | `node --test tests/*.test.ts tests/*.test.mjs` | 340 prove sui motori: conti, regole, casi limite |
 | Stile del codice | `npm run lint` | errori comuni; oggi 66 avvisi già noti, che non devono aumentare |
 | Traduzioni | `node scripts/controlla-traduzioni.ts` | ogni frase ha l'inglese |
 | Costruzione | `npm run build` | che il sito si possa costruire come su Cloudflare |

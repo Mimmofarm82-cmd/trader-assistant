@@ -13,7 +13,9 @@ export default function DettaglioMotore({decisione:d}:{decisione:DecisioneMotore
       <div><span>{t('Riferimento')}</span><strong>{formattaIsk(l.alGiorno.riferimento)}</strong><small>{t('ISK al giorno, scenario')}</small></div>
       <div><span>{t('Favorevole: flusso più rapido')}</span><strong>{formattaIsk(l.alGiorno.favorevole)}</strong><small>{t('ISK al giorno, scenario')}</small></div>
     </div>
-    {typeof d.scambiRegione==='number'&&<p className="piccolo">{t('Si scambia circa {n} volte al giorno nella regione.',{n:formattaNumero(Math.round(d.scambiRegione))})}</p>}
+    {typeof d.scambiRegione==='number'&&<p className="piccolo">{t('Si scambia circa {n} volte al giorno nella regione.',{n:formattaNumero(Math.round(d.scambiRegione))})}{' '}
+      {d.lati&&t('Negli ultimi 7 giorni circa il {a}% dei pezzi è stato venduto agli ordini di acquisto (come il tuo) e il {v}% comprato dagli ordini di vendita.',
+        {a:Math.round(d.lati.acquisto*100),v:Math.round(d.lati.vendita*100)})}</p>}
     <p className="piccolo">{t('Fiducia nei tempi: {fiducia}. Rientro ipotizzato: {rapido} – {lento}.',{
       fiducia:d.fiducia==='alta'?t('alta'):d.fiducia==='media'?t('media'):t('bassa'),rapido:testoTempo(l.giorni.rapido),lento:testoTempo(l.giorni.lento)})}</p>
     <details>

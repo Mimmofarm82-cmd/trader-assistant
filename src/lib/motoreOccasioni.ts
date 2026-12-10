@@ -48,11 +48,12 @@ export interface DecisioneMotore {
   input: InputMotore
   contesto: ContestoMotore
   ammissibile: boolean
-  motivi: ('dati' | 'prezzi' | 'storico' | 'frequenza' | 'bolla' | 'flusso' | 'budget' | 'margine' | 'stress')[]
+  motivi: ('dati' | 'prezzi' | 'storico' | 'frequenza' | 'bolla' | 'lato' | 'flusso' | 'budget' | 'margine' | 'stress')[]
   fiducia: FiduciaMotore
   origineFlussi: { acquisto: 'ipotesi' | 'calibrato'; vendita: 'ipotesi' | 'calibrato' }
   volumeRegione: number
   scambiRegione: number | null // compravendite al giorno nella regione; null = storico senza questo dato
+  lati: LatiScambi | null // quanti scambi con i compratori e quanti con i venditori; null = forbice troppo stretta per dirlo
   flussi: { acquisto: number; vendita: number; lento: number; rapido: number }
   parametriCosti: ParametriTrading
   minimoEconomico: number
@@ -96,6 +97,23 @@ export function misureStorico(storiaGrezza: GiornoTrading[], ora: number): Misur
   return { storia, attivi, recente, volumeRegione, scambiRegione }
 }
 
+/** Quota degli scambi con i compratori (riempiono il tuo ordine di acquisto) e con i venditori (il tuo di vendita). */
+export interface LatiScambi { acquisto: number; vendita: number }
+
+/**
+ * Da che lato si è scambiato negli ultimi 7 giorni: dove cade il prezzo medio (pesato sui pezzi) fra il tuo
+ * prezzo di acquisto e quello di vendita. Vicino alla vendita: quasi tutti comprano dai venditori e pochi vendono
+ * ai compratori. Solo con una forbice larga: se è stretta, il prezzo che si muove nei giorni confonde la stima.
+ */
+export function latiScambi(recente: GiornoTrading[], acquisto: number, vendita: number, forbiceMinima: number): LatiScambi | null {
+  if (!(vendita > acquisto) || (vendita-acquisto)/vendita < forbiceMinima) return null
+  const pezzi = recente.reduce((s,g)=>s+g.volume,0)
+  if (!(pezzi > 0)) return null
+  const media = recente.reduce((s,g)=>s+g.media*g.volume,0)/pezzi
+  const lato = Math.min(1, Math.max(0, (media-acquisto)/(vendita-acquisto)))
+  return { acquisto: 1-lato, vendita: lato }
+}
+
 /** Controlli di integrità invarianti rispetto a stile, obiettivo e strategia personale. */
 export function valutaMotore(input: InputMotore, contesto: ContestoMotore, ora = Date.now()): DecisioneMotore {
   const { dati: d, parametri: p, evidenza } = input
@@ -110,7 +128,7 @@ export function valutaMotore(input: InputMotore, contesto: ContestoMotore, ora =
     ribassoStress: Math.max(p.ribassoStress, politica?.ribasso ?? 1) }
   const r: DecisioneMotore = { versione: 2, input, contesto, ammissibile: false, motivi: [], fiducia,
     origineFlussi: { acquisto: buy ? 'calibrato' : 'ipotesi', vendita: sell ? 'calibrato' : 'ipotesi' },
-    volumeRegione: 0, scambiRegione: null, flussi: { acquisto: 0, vendita: 0, lento: bande[0], rapido: bande[1] },
+    volumeRegione: 0, scambiRegione: null, lati: null, flussi: { acquisto: 0, vendita: 0, lento: bande[0], rapido: bande[1] },
     parametriCosti, minimoEconomico: 0, massimo: 0, lotto: null }
   const scarta = (m: DecisioneMotore['motivi'][number]) => { r.motivi.push(m); return r }
   if (!politica || !['profitto','rendimento','pocoLavoro','velocita'].includes(contesto.obiettivo) ||
@@ -123,7 +141,7 @@ export function valutaMotore(input: InputMotore, contesto: ContestoMotore, ora =
   if (!positivo(d.acquisto) || !positivo(d.vendita) || d.vendita <= d.acquisto ||
       !prezzoValido(d.acquisto) || !prezzoValido(d.vendita)) return scarta('prezzi')
   const ieri = Math.floor(ora/GIORNO)*GIORNO-GIORNO
-  const { storia, attivi, volumeRegione, scambiRegione } = misureStorico(d.storia, ora)
+  const { storia, attivi, recente, volumeRegione, scambiRegione } = misureStorico(d.storia, ora)
   if (attivi.length < p.giorniAttiviMinimi || !storia.length ||
       ieri-Date.parse(storia.at(-1)!.data) > p.massimoRitardoStoricoGiorni*GIORNO) return scarta('storico')
   // Divisori di calendario; la mediana limita una fiammata isolata, senza inventare scambi locali.
@@ -133,10 +151,18 @@ export function valutaMotore(input: InputMotore, contesto: ContestoMotore, ora =
   if (d.vendita > mediana(attivi.map(g=>g.alto))*p.massimoPrezzoSuStorico ||
       d.vendita > Math.max(...attivi.map(g=>g.alto))) return scarta('bolla')
 
+  // Con una forbice larga, quanti scambi riempiono il tuo ordine di acquisto e quanti quello di vendita
+  const { forbiceMinima, quotaMinima } = MOTORE_OCCASIONI.lati
+  r.lati = latiScambi(recente, d.acquisto, d.vendita, forbiceMinima)
+  if (r.lati && Math.min(r.lati.acquisto, r.lati.vendita) < quotaMinima) return scarta('lato')
+
   // Gli estremi giornalieri non misurano il volume al tuo prezzo: NON diventano probabilità di fill.
+  // La quota del lato stimata può solo rallentare il flusso, mai accelerarlo.
   const quota = (e: EvidenzaLato | undefined) => Math.min(1, p.quotaPersonale*(e?.fattore ?? 1))
-  r.flussi.acquisto = r.volumeRegione*p.quotaStazione*p.quotaFlussoAcquisto*quota(buy)*fattoreTempo
-  r.flussi.vendita = r.volumeRegione*p.quotaStazione*(1-p.quotaFlussoAcquisto)*quota(sell)*fattoreTempo
+  const latoAcquisto = Math.min(p.quotaFlussoAcquisto, r.lati?.acquisto ?? 1)
+  const latoVendita = Math.min(1-p.quotaFlussoAcquisto, r.lati?.vendita ?? 1)
+  r.flussi.acquisto = r.volumeRegione*p.quotaStazione*latoAcquisto*quota(buy)*fattoreTempo
+  r.flussi.vendita = r.volumeRegione*p.quotaStazione*latoVendita*quota(sell)*fattoreTempo
   const perPezzoLento = 1/(r.flussi.acquisto*bande[0])+1/(r.flussi.vendita*bande[0])
   const maxFlusso = Math.floor(politica.giorniLenti/perPezzoLento)
   if (!Number.isSafeInteger(maxFlusso) || maxFlusso < 1) return scarta('flusso')

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { valutaMotore, calcolaLotto, scegliLottoMotore, valoreMotore, POLITICHE_MOTORE,
+import { valutaMotore, calcolaLotto, scegliLottoMotore, valoreMotore, latiScambi, POLITICHE_MOTORE,
   type InputMotore, type ObiettivoMotore } from '../src/lib/motoreOccasioni.ts'
 import { pianoMotore, valorePiano, type PartePiano, type CandidatoPiano } from '../src/lib/portafoglioMotore.ts'
 
@@ -265,4 +265,33 @@ test('giri brevi: il lotto si compra e rivende al massimo in 2, 3 o 5 giorni sec
     assert.ok(d.ammissibile,profilo)
     assert.ok(d.lotto!.giorni.lento<=POLITICHE_MOTORE[profilo].giorniLenti+1e-9,profilo)
   }
+})
+
+const conMedia=(i:InputMotore,media:number)=>{i.dati.storia=i.dati.storia.map(g=>({...g,media,alto:Math.max(g.alto,media),basso:Math.min(g.basso,media)}));return i}
+
+test('lati: se tutti si scambiano vicino al prezzo di vendita, il tuo ordine di acquisto non si riempie (prima: ammesso)',()=>{
+  // Come su Jita il 10/12/2026: acquisto a 504.400, vendita a 4.590.000, scambi a 4,8 milioni
+  const d=dec(conMedia(input(504400,4590000,1e9),4800000))
+  assert.deepEqual(d.motivi,['lato'])
+  assert.deepEqual(d.lati,{acquisto:0,vendita:1})
+  // E al contrario: tutti vendono ai compratori, nessuno compra al tuo prezzo di vendita
+  assert.deepEqual(dec(conMedia(input(100000,150000),100500)).motivi,['lato'])
+})
+
+test('lati: la quota stimata rallenta il flusso, non lo accelera mai',()=>{
+  const base=dec(),meta=base.flussi.acquisto
+  assert.deepEqual(base.lati,{acquisto:.5,vendita:.5})
+  // Prezzo medio a tre quarti della forbice: un quarto dei pezzi va ai compratori, metà flusso di acquisto
+  const d=dec(conMedia(input(),137500))
+  assert.deepEqual(d.lati,{acquisto:.25,vendita:.75})
+  assert.ok(Math.abs(d.flussi.acquisto-meta/2)<1e-9)
+  assert.ok(Math.abs(d.flussi.vendita-base.flussi.vendita)<1e-9)
+})
+
+test('lati: con una forbice stretta il prezzo che si muove confonderebbe la stima, e non si usa',()=>{
+  // Come il Tritanium: acquisto 3,74, vendita 3,88, scambi a 3,89 perché il prezzo sta scendendo
+  assert.equal(latiScambi([{data:'2026-12-05',media:3.89,alto:3.91,basso:3.84,volume:1e9}],3.74,3.88,.25),null)
+  const d=dec(conMedia(input(100000,130000),130500)) // forbice del 23%
+  assert.equal(d.lati,null)
+  assert.ok(d.ammissibile)
 })

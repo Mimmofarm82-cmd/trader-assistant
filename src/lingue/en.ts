@@ -3086,4 +3086,6 @@ export const INGLESE: Record<string, string> = {
   "5/5 · Ricerca completata.": "5/5 · Search complete.",
   "Si scambia poco: l’ordine resterebbe fermo": "Trades rarely: the order would sit still",
   "Pochi ordini in stazione: storico non letto": "Few orders in the station: history not read",
+  "Negli ultimi 7 giorni circa il {a}% dei pezzi è stato venduto agli ordini di acquisto (come il tuo) e il {v}% comprato dagli ordini di vendita.": "In the last 7 days about {a}% of the units were sold to buy orders (like yours) and {v}% bought from sell orders.",
+  "Quasi nessuno scambia al tuo prezzo di acquisto o di vendita": "Almost nobody trades at your buy or sell price",
 }

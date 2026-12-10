@@ -18,6 +18,14 @@ export const MOTORE_OCCASIONI = {
   frequenza: {
     scambiMinimi: 50, // compravendite al giorno nella regione (storico di CCP), come per i pezzi: il valore più basso fra media 30 giorni, media 7 giorni e mediana
   },
+  // Da che lato si scambia (10/12/2026). Con una forbice larga il prezzo medio dei giorni dice quanti scambi
+  // avvengono con i compratori (chi vende subito, che riempie il tuo ordine di acquisto) e quanti con i venditori:
+  // se tutti si scambiano vicino al prezzo di vendita, nessuno vende al tuo prezzo di acquisto e l'ordine resta fermo.
+  // Misura su Jita: in cima c'erano oggetti con acquisto a 504.400 ISK e scambi a 4,8 milioni. PROVVISORI.
+  lati: {
+    forbiceMinima: 0.25, // la stima vale solo con una forbice di almeno il 25% del prezzo di vendita: se è stretta, il prezzo che si muove nei giorni la confonde
+    quotaMinima: 0.1, // almeno il 10% degli scambi dal lato del tuo ordine, altrimenti l'occasione è scartata
+  },
   // fattori del flusso: [lento, rapido] secondo la fiducia nei tuoi riempimenti
   // 06/12/2026: «bassa» da 0,25 a 0,5. Senza tuoi riempimenti lo scenario lento divideva per 4 un
   // flusso già prudente; resta il più cauto dei tre e la fiducia sale da sola con i tuoi dati.
