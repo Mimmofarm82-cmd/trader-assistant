@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { valutaMotore, calcolaLotto, scegliLottoMotore, valoreMotore, latiScambi, ordineMotore, fasciaScambi, POLITICHE_MOTORE,
+import { valutaMotore, calcolaLotto, scegliLottoMotore, valoreMotore, latiScambi, ordineMotore, fasciaScambi, giorniRaggiunti, POLITICHE_MOTORE,
   type InputMotore, type ObiettivoMotore } from '../src/lib/motoreOccasioni.ts'
 import { pianoMotore, valorePiano, type PartePiano, type CandidatoPiano } from '../src/lib/portafoglioMotore.ts'
 
@@ -259,7 +259,7 @@ test('frequenza: un giorno di fiammata non basta, e uno storico senza il dato (d
 
 test('giri brevi: il lotto si compra e rivende al massimo in 2, 3 o 5 giorni secondo lo stile (prima 5, 10, 15)',()=>{
   assert.deepEqual((['prudente','equilibrato','aggressivo'] as const).map(p=>POLITICHE_MOTORE[p].giorniLenti),[2,3,5])
-  const i=conScambi(input(100000,150000,1e9,2000),()=>200)
+  const i=conScambi(input(100000,150000,2e7,2000),()=>200)
   for(const profilo of ['prudente','equilibrato','aggressivo'] as const){
     const d=valutaMotore(i,{profilo,obiettivo:'profitto'},ORA)
     assert.ok(d.ammissibile,profilo)
@@ -297,7 +297,7 @@ test('lati: con una forbice stretta il prezzo che si muove confonderebbe la stim
 })
 
 test('più scambiati: prima chi si scambia più volte al giorno, anche se guadagna meno (con «Profitto» l’ordine è l’opposto)',()=>{
-  const conta=(n:number,buy:number,sell:number)=>valutaMotore(conScambi(input(buy,sell,1e9),()=>n),{profilo:'equilibrato',obiettivo:'scambi'},ORA)
+  const conta=(n:number,buy:number,sell:number)=>valutaMotore(conScambi(input(buy,sell,1e7),()=>n),{profilo:'equilibrato',obiettivo:'scambi'},ORA)
   const tanti=conta(900,10000,15000),pochi=conta(120,100000,150000)
   assert.ok(tanti.ammissibile&&pochi.ammissibile)
   assert.ok(pochi.lotto!.alGiorno.prudente>tanti.lotto!.alGiorno.prudente)
@@ -308,4 +308,36 @@ test('più scambiati: prima chi si scambia più volte al giorno, anche se guadag
   assert.ok(fascia.lotto!.alGiorno.prudente>fasciaPoco.lotto!.alGiorno.prudente)
   assert.ok(ordineMotore(fascia,fasciaPoco,'scambi')<0)
   assert.deepEqual([49,50,99,100,399,400,800,1600].map(fasciaScambi),[-1,0,0,1,2,3,4,5])
+})
+
+test('prezzi raggiunti: se da giorni nessuno scambia vicino al tuo prezzo di acquisto, niente occasione (prima: ammessa)',()=>{
+  // Come Magnetic Field Stabilizer II a Dodixie il 10/12/2026: acquisto a 451.200, vendita a 855.400, scambi a 746.000
+  const i=input(451200,855400,1e8)
+  i.dati.storia=i.dati.storia.map((g,k)=>k<50?{...g,media:800000,basso:740000,alto:870000}:{...g,media:746000,basso:745900,alto:748000})
+  const d=dec(i)
+  assert.deepEqual(d.motivi,['lontano'])
+  assert.deepEqual(d.raggiunti,{acquisto:0,vendita:0,giorni:7})
+  // La stima dei lati da sola lo lasciava passare: il 27% dei pezzi «venduto agli ordini di acquisto»
+  assert.ok(d.lati!.acquisto>.1)
+})
+
+test('prezzi raggiunti: se si scambia ai tuoi prezzi solo in 2 giorni su 7, il flusso è 2/7',()=>{
+  const base=dec()
+  assert.deepEqual(base.raggiunti,{acquisto:7,vendita:7,giorni:7})
+  const i=input()
+  i.dati.storia=i.dati.storia.map((g,k)=>k>=53&&k<58?{...g,basso:120000}:g)
+  const d=dec(i)
+  assert.deepEqual(d.raggiunti,{acquisto:2,vendita:7,giorni:7})
+  assert.ok(Math.abs(d.flussi.acquisto-base.flussi.acquisto*2/7)<1e-9)
+  assert.ok(Math.abs(d.flussi.vendita-base.flussi.vendita)<1e-9)
+  // Con una forbice stretta il controllo non si fa
+  assert.equal(giorniRaggiunti([{data:'2026-12-05',media:3.89,alto:3.91,basso:3.84,volume:1e9}],3.74,3.88,.1,.25),null)
+})
+
+test('guadagno minimo: sotto lo 0,05% al giorno del capitale per oggetto l’occasione non vale il lavoro',()=>{
+  const ok=dec()
+  assert.ok(ok.ammissibile)
+  assert.ok(ok.lotto!.alGiorno.prudente>=10000000*.0005)
+  // Lo stesso mercato con 100 miliardi per oggetto: il minimo diventa 50 M al giorno
+  assert.deepEqual(dec(input(100000,150000,1e11)).motivi,['poco'])
 })

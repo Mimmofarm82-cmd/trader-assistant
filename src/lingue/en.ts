@@ -3091,4 +3091,8 @@ export const INGLESE: Record<string, string> = {
   "Più scambiati": "Most traded",
   "Prima gli oggetti che si scambiano più volte al giorno (a fasce: oltre 1.600, da 800 a 1.600, da 400 a 800…), nella stessa fascia chi guadagna di più: i tuoi ordini si riempiono in fretta.": "Items that trade most times a day first (in bands: over 1,600, 800 to 1,600, 400 to 800…), and within a band the most profitable: your orders fill quickly.",
   "scambi al giorno nella regione": "trades a day in the region",
+  "Da giorni nessuno scambia ai prezzi degli ordini in stazione": "For days nobody has traded at the station's order prices",
+  "Guadagno troppo piccolo per il capitale per oggetto": "Profit too small for the capital per item",
+  "Su {g} giorni di scambi si è scambiato vicino al tuo prezzo di acquisto in {a} e vicino a quello di vendita in {v}: i tempi ne tengono conto.": "Out of {g} trading days it traded near your buy price on {a} and near your sell price on {v}: the timings take this into account.",
+  "In tutti gli ultimi {g} giorni di scambi si è scambiato vicino ai tuoi prezzi di acquisto e di vendita.": "On every one of the last {g} trading days it traded near your buy and sell prices.",
 }

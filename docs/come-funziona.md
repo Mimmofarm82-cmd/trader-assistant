@@ -247,6 +247,15 @@ non più usate. Numeri e date usano sempre il formato della lingua scelta.
      scartata (motivo «lato»: per esempio acquisto a 504.400 ISK di un oggetto che si scambia a 4,8
      milioni); altrimenti quella quota può solo rallentare i tempi stimati, mai accelerarli. Con una
      forbice stretta non si usa: il prezzo che si muove nei giorni confonderebbe la stima.
+     Serve anche che ai tuoi prezzi si sia **scambiato davvero** (dal 10/12/2026, sera): con una forbice
+     di almeno il 10%, negli ultimi 7 giorni il prezzo più basso del giorno (storico di CCP) deve arrivare
+     entro un quarto della forbice dal tuo prezzo di acquisto, e il più alto vicino al tuo prezzo di
+     vendita, in almeno 2 giorni ciascuno (motivo «lontano»); se succede solo in alcuni giorni, il flusso
+     stimato è solo quella parte dei giorni. Esempio: Magnetic Field Stabilizer II a Dodixie, acquisto a
+     451.200 ISK mentre da una settimana si scambiava fra 650.000 e 830.000. Infine il lotto deve
+     guadagnare, nello scenario prudente, almeno lo 0,05% al giorno del capitale per oggetto (50.000 ISK
+     con 100 M; motivo «poco»): prima comparivano schede da 1 pezzo e 3.000 ISK al giorno. Valori
+     PROVVISORI in `MOTORE_OCCASIONI.raggiunti` e `profittoMinimo`.
 
   5. la classifica segue l'obiettivo scelto. Il predefinito è **«Più scambiati»**: prima la fascia di
      scambi al giorno più alta (le fasce raddoppiano: 50–100, 100–200, 200–400, 400–800, 800–1.600…),
@@ -263,6 +272,12 @@ non più usate. Numeri e date usano sempre il formato della lingua scelta.
   ammesse si scambiava meno di 15 volte al giorno (alcune 4 o 5) e 6 delle prime 10 avevano un ordine di
   acquisto che quasi nessuno avrebbe riempito; ora la metà si scambia almeno 127 volte al giorno
   (nessuna sotto 50), nessuna delle prime 10 ha quel problema e tutte rientrano in un giorno.
+  Misura del 10/12/2026 (sera) sui dati di quel momento, 500 M, equilibrato, «Più scambiati», prima e
+  dopo i prezzi raggiunti e il guadagno minimo: a Dodixie le ammesse passano da 12 a 2 (5MN Y-T8 Compact
+  Microwarpdrive, 146 scambi al giorno, e Covert Ops Cloaking Device II, 66), perché le altre compravano
+  molto sotto i prezzi a cui si scambiava o guadagnavano poche migliaia di ISK al giorno; a Jita da 51 a
+  12, fuori per esempio Hornet EC-300 (acquisto a 7.711 ISK, nessuno ha venduto sotto 8.262 in 7 giorni)
+  e Datacore - High Energy Physics (vendita a 129.900 ISK, scambi mai sopra 112.900).
   Il prezzo più basso e più alto del giorno nello storico di CCP non sono gli estremi veri degli
   scambi: non servono a dire se il tuo prezzo si riempie, e il programma non li usa per questo.
 - **`punteggio.ts`**: mette in classifica. Parte dal profitto al giorno (margine netto × pezzi che
@@ -394,7 +409,7 @@ Prima di ogni pubblicazione:
 | Controllo | Comando | Cosa verifica |
 |---|---|---|
 | Tipi | `npx tsc -b` | che ogni pezzo riceva i dati nella forma giusta (TypeScript) |
-| Prove automatiche | `node --test tests/*.test.ts tests/*.test.mjs` | 342 prove sui motori: conti, regole, casi limite |
+| Prove automatiche | `node --test tests/*.test.ts tests/*.test.mjs` | 345 prove sui motori: conti, regole, casi limite |
 | Stile del codice | `npm run lint` | errori comuni; oggi 66 avvisi già noti, che non devono aumentare |
 | Traduzioni | `node scripts/controlla-traduzioni.ts` | ogni frase ha l'inglese |
 | Costruzione | `npm run build` | che il sito si possa costruire come su Cloudflare |

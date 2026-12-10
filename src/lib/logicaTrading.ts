@@ -54,7 +54,7 @@ export interface DatiTrading {
   ora?: number
 }
 
-export type MotivoScarto = 'dati' | 'prezzi' | 'storico' | 'frequenza' | 'bolla' | 'lato' | 'flusso' | 'budget' | 'margine' | 'stress'
+export type MotivoScarto = 'dati' | 'prezzi' | 'storico' | 'frequenza' | 'bolla' | 'lato' | 'lontano' | 'flusso' | 'budget' | 'margine' | 'stress' | 'poco'
 export interface ValutazioneTrading {
   ammissibile: boolean
   motivi: MotivoScarto[]

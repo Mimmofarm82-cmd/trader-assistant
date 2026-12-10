@@ -118,6 +118,8 @@ const MOTIVI_RICERCA:Record<string,()=>string>={
   'lettura-fallita':()=>t('Letture non riuscite'),book:()=>t('Book incompleto o senza entrambi i lati'),
   frequenza:()=>t('Si scambia poco: l’ordine resterebbe fermo'),
   lato:()=>t('Quasi nessuno scambia al tuo prezzo di acquisto o di vendita'),
+  lontano:()=>t('Da giorni nessuno scambia ai prezzi degli ordini in stazione'),
+  poco:()=>t('Guadagno troppo piccolo per il capitale per oggetto'),
   attivita:()=>t('Pochi ordini in stazione: storico non letto'),
 }
 

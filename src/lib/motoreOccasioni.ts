@@ -48,12 +48,13 @@ export interface DecisioneMotore {
   input: InputMotore
   contesto: ContestoMotore
   ammissibile: boolean
-  motivi: ('dati' | 'prezzi' | 'storico' | 'frequenza' | 'bolla' | 'lato' | 'flusso' | 'budget' | 'margine' | 'stress')[]
+  motivi: ('dati' | 'prezzi' | 'storico' | 'frequenza' | 'bolla' | 'lato' | 'lontano' | 'flusso' | 'budget' | 'margine' | 'stress' | 'poco')[]
   fiducia: FiduciaMotore
   origineFlussi: { acquisto: 'ipotesi' | 'calibrato'; vendita: 'ipotesi' | 'calibrato' }
   volumeRegione: number
   scambiRegione: number | null // compravendite al giorno nella regione; null = storico senza questo dato
   lati: LatiScambi | null // quanti scambi con i compratori e quanti con i venditori; null = forbice troppo stretta per dirlo
+  raggiunti?: Raggiunti | null // giorni con scambi vicino ai tuoi prezzi; null = forbice stretta, controllo non fatto
   flussi: { acquisto: number; vendita: number; lento: number; rapido: number }
   parametriCosti: ParametriTrading
   minimoEconomico: number
@@ -114,6 +115,22 @@ export function latiScambi(recente: GiornoTrading[], acquisto: number, vendita: 
   return { acquisto: 1-lato, vendita: lato }
 }
 
+/**
+ * In quanti degli ultimi 7 giorni si è scambiato vicino ai tuoi prezzi: il prezzo più basso del giorno entro un
+ * quarto della forbice dal tuo prezzo di acquisto (qualcuno ha venduto così in basso), il più alto entro un quarto
+ * dal tuo di vendita. null con una forbice stretta, dove conta di più il prezzo che si muove nei giorni.
+ */
+export function giorniRaggiunti(recente: GiornoTrading[], acquisto: number, vendita: number, forbiceMinima: number,
+  tolleranza: number): Raggiunti | null {
+  if (!(vendita > acquisto) || (vendita-acquisto)/vendita < forbiceMinima) return null
+  const margine = (vendita-acquisto)*tolleranza, attivi = recente.filter(g => g.volume > 0)
+  return { acquisto: attivi.filter(g => g.basso <= acquisto+margine).length,
+    vendita: attivi.filter(g => g.alto >= vendita-margine).length, giorni: attivi.length }
+}
+
+/** Giorni (fra gli ultimi 7 con scambi) in cui si è scambiato vicino al tuo prezzo di acquisto e a quello di vendita. */
+export interface Raggiunti { acquisto: number; vendita: number; giorni: number }
+
 /** Controlli di integrità invarianti rispetto a stile, obiettivo e strategia personale. */
 export function valutaMotore(input: InputMotore, contesto: ContestoMotore, ora = Date.now()): DecisioneMotore {
   const { dati: d, parametri: p, evidenza } = input
@@ -128,7 +145,7 @@ export function valutaMotore(input: InputMotore, contesto: ContestoMotore, ora =
     ribassoStress: Math.max(p.ribassoStress, politica?.ribasso ?? 1) }
   const r: DecisioneMotore = { versione: 2, input, contesto, ammissibile: false, motivi: [], fiducia,
     origineFlussi: { acquisto: buy ? 'calibrato' : 'ipotesi', vendita: sell ? 'calibrato' : 'ipotesi' },
-    volumeRegione: 0, scambiRegione: null, lati: null, flussi: { acquisto: 0, vendita: 0, lento: bande[0], rapido: bande[1] },
+    volumeRegione: 0, scambiRegione: null, lati: null, raggiunti: null, flussi: { acquisto: 0, vendita: 0, lento: bande[0], rapido: bande[1] },
     parametriCosti, minimoEconomico: 0, massimo: 0, lotto: null }
   const scarta = (m: DecisioneMotore['motivi'][number]) => { r.motivi.push(m); return r }
   if (!politica || !['scambi','profitto','rendimento','pocoLavoro','velocita'].includes(contesto.obiettivo) ||
@@ -155,12 +172,17 @@ export function valutaMotore(input: InputMotore, contesto: ContestoMotore, ora =
   const { forbiceMinima, quotaMinima } = MOTORE_OCCASIONI.lati
   r.lati = latiScambi(recente, d.acquisto, d.vendita, forbiceMinima)
   if (r.lati && Math.min(r.lati.acquisto, r.lati.vendita) < quotaMinima) return scarta('lato')
+  const pr = MOTORE_OCCASIONI.raggiunti
+  r.raggiunti = giorniRaggiunti(recente, d.acquisto, d.vendita, pr.forbiceMinima, pr.tolleranza)
+  if (r.raggiunti && Math.min(r.raggiunti.acquisto, r.raggiunti.vendita) < pr.giorniMinimi) return scarta('lontano')
 
   // Gli estremi giornalieri non misurano il volume al tuo prezzo: NON diventano probabilità di fill.
   // La quota del lato stimata può solo rallentare il flusso, mai accelerarlo.
   const quota = (e: EvidenzaLato | undefined) => Math.min(1, p.quotaPersonale*(e?.fattore ?? 1))
-  const latoAcquisto = Math.min(p.quotaFlussoAcquisto, r.lati?.acquisto ?? 1)
-  const latoVendita = Math.min(1-p.quotaFlussoAcquisto, r.lati?.vendita ?? 1)
+  // Se ai tuoi prezzi si scambia solo in alcuni giorni, il flusso è solo quella parte dei giorni
+  const parteGiorni = (n: number | undefined) => r.raggiunti && r.raggiunti.giorni > 0 ? Math.min(1, (n ?? 0)/r.raggiunti.giorni) : 1
+  const latoAcquisto = Math.min(p.quotaFlussoAcquisto, r.lati?.acquisto ?? 1)*parteGiorni(r.raggiunti?.acquisto)
+  const latoVendita = Math.min(1-p.quotaFlussoAcquisto, r.lati?.vendita ?? 1)*parteGiorni(r.raggiunti?.vendita)
   r.flussi.acquisto = r.volumeRegione*p.quotaStazione*latoAcquisto*quota(buy)*fattoreTempo
   r.flussi.vendita = r.volumeRegione*p.quotaStazione*latoVendita*quota(sell)*fattoreTempo
   const perPezzoLento = 1/(r.flussi.acquisto*bande[0])+1/(r.flussi.vendita*bande[0])
@@ -188,10 +210,15 @@ export function valutaMotore(input: InputMotore, contesto: ContestoMotore, ora =
     if (calcolaLotto(r,q)) massimo=q; else minimo=q+1
   }
   r.minimoEconomico=minimo
+  // Il lotto più grande è quello che guadagna di più al giorno: se nemmeno lui arriva al minimo, non vale il lavoro
+  if (grande.alGiorno.prudente < profittoMinimo(r)) return scarta('poco')
   r.lotto=grande
   r.ammissibile=true
   return r
 }
+
+/** ISK al giorno (scenario prudente) sotto i quali un lotto non vale il lavoro: una parte del capitale per oggetto. */
+export const profittoMinimo = (d: DecisioneMotore) => d.input.dati.budget*MOTORE_OCCASIONI.profittoMinimo
 
 export function costoLotto(d: DecisioneMotore, q: number): CostiGiro {
   return costiGiro(d.input.dati.acquisto,d.input.dati.vendita,q,d.input.dati.tasse,d.parametriCosti)
@@ -302,7 +329,7 @@ export function scegliLottoMotore(d: DecisioneMotore): LottoMotore | null {
   let migliore:LottoMotore|null=null
   for(const q of quantitaCandidate(d)){
     const l=calcolaLotto(d,q)
-    if(!l)continue
+    if(!l||l.alGiorno.prudente<profittoMinimo(d))continue
     if(!migliore){migliore=l;continue}
     const a=valoreMotore(l,d.contesto.obiettivo),b=valoreMotore(migliore,d.contesto.obiettivo)
     if(a>b+1e-12 || (Math.abs(a-b)<=1e-12&&l.alGiorno.prudente>migliore.alGiorno.prudente+1e-8))migliore=l

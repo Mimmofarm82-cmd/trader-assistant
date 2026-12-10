@@ -13,8 +13,6 @@ export const MOTORE_OCCASIONI = {
     aggressivo: { margine: 0.03, ribasso: 0.03, giorniLenti: 5, quotaOggetto: 0.25, quotaGruppo: 0.5 },
   },
   // Solo oggetti che si scambiano spesso (10/12/2026): con pochi scambi al giorno un ordine resta fermo.
-  // (Il prezzo più basso e più alto del giorno nello storico di CCP non sono gli estremi veri degli scambi:
-  // non servono a dire se il tuo prezzo si riempie.)
   frequenza: {
     scambiMinimi: 50, // compravendite al giorno nella regione (storico di CCP), come per i pezzi: il valore più basso fra media 30 giorni, media 7 giorni e mediana
   },
@@ -26,6 +24,21 @@ export const MOTORE_OCCASIONI = {
     forbiceMinima: 0.25, // la stima vale solo con una forbice di almeno il 25% del prezzo di vendita: se è stretta, il prezzo che si muove nei giorni la confonde
     quotaMinima: 0.1, // almeno il 10% degli scambi dal lato del tuo ordine, altrimenti l'occasione è scartata
   },
+  // Prezzi raggiunti (10/12/2026, sera). Con una forbice larga il tuo ordine si riempie solo se qualcuno scambia
+  // davvero a quei prezzi: negli ultimi 7 giorni il prezzo più basso del giorno (storico di CCP) deve arrivare
+  // vicino al tuo prezzo di acquisto, e il più alto vicino al tuo prezzo di vendita. Su Dodixie si proponeva
+  // Magnetic Field Stabilizer II comprato a 451.200 ISK mentre da una settimana si scambiava fra 650.000 e
+  // 830.000: la stima dei lati (qui sopra) diceva il 24% perché il prezzo di vendita in stazione era salito.
+  // Con una forbice stretta non si usa: lì conta di più il prezzo che si muove da un giorno all'altro. PROVVISORI.
+  raggiunti: {
+    forbiceMinima: 0.1, // forbice di almeno il 10% del prezzo di vendita
+    tolleranza: 0.25, // «vicino» = entro un quarto della forbice
+    giorniMinimi: 2, // su 7, per ciascuno dei due prezzi
+  },
+  // Guadagno minimo (10/12/2026, sera): ISK al giorno nello scenario prudente, come parte del capitale per
+  // oggetto (0,05%: 50.000 ISK al giorno con 100 M per oggetto). Sotto, l'occasione non vale il lavoro: su Dodixie
+  // comparivano schede da 1 pezzo e 3.000 ISK al giorno. PROVVISORIO.
+  profittoMinimo: 0.0005,
   // fattori del flusso: [lento, rapido] secondo la fiducia nei tuoi riempimenti
   // 06/12/2026: «bassa» da 0,25 a 0,5. Senza tuoi riempimenti lo scenario lento divideva per 4 un
   // flusso già prudente; resta il più cauto dei tre e la fiducia sale da sola con i tuoi dati.
