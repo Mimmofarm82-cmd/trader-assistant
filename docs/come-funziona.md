@@ -273,6 +273,10 @@ non più usate. Numeri e date usano sempre il formato della lingua scelta.
      altro obiettivo lo tiene.
 
   Ogni scheda dice quante volte al giorno si scambia l'oggetto e, con una forbice larga, da che lato.
+  In cima alla pagina ci sono gli ordini liberi (massimo dalle skill Trade, Retail, Wholesale e Tycoon,
+  meno gli ordini aperti): ogni occasione ne usa 2, uno per comprare e uno per rivendere. Con 0 o 1
+  ordini liberi un avviso dice che le occasioni restano da guardare finché non si chiude qualche ordine
+  o si allenano le skill (dal 10/12/2026: con 21 ordini su 21 la pagina non lo diceva).
   Misura su Jita con «Più scambiati», stessi dati: le prime 10 si scambiano da 401 a 1.295 volte al
   giorno (metà oltre 527); con «Rendimento» e la scelta per ISK erano da 58 a 754 (metà oltre 127).
   Misura su Jita, stessi dati, 500 M di capitale, stile equilibrato: prima la metà delle occasioni

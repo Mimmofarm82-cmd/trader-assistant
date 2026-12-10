@@ -3098,4 +3098,8 @@ export const INGLESE: Record<string, string> = {
   "In questo hub pochi oggetti si scambiano almeno {normale} volte al giorno: ho cercato fra quelli che si scambiano almeno {soglia} volte.": "In this hub few items trade at least {normale} times a day: I searched among those that trade at least {soglia} times.",
   "In questo hub oggi niente supera i controlli. A Jita si scambia molto di più: prova a cercare lì.": "Nothing passes the checks in this hub today. Jita trades far more: try searching there.",
   "Passa a Jita": "Switch to Jita",
+  "Non hai ordini liberi (0 su {massimi}).": "You have no free orders (0 of {massimi}).",
+  "Ti resta 1 ordine libero su {massimi}.": "You have 1 free order left out of {massimi}.",
+  "Ogni occasione ne usa 2, uno per comprare e uno per rivendere: puoi guardarle, ma per metterle in gioco chiudi prima qualche ordine o allena le skill Trade (+4 ordini per livello), Retail (+8), Wholesale (+16) o Tycoon (+32).": "Each opportunity uses 2, one to buy and one to resell: you can look at them, but to act on them first close some orders or train the Trade (+4 orders per level), Retail (+8), Wholesale (+16) or Tycoon (+32) skills.",
+  "Ordini liberi: {liberi} su {massimi}. Ogni occasione ne usa 2, uno per comprare e uno per rivendere.": "Free orders: {liberi} of {massimi}. Each opportunity uses 2, one to buy and one to resell.",
 }

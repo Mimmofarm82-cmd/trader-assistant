@@ -35,6 +35,7 @@ import { mmss, useAdesso } from './lib/orologio'
 import { testoPerIlGioco } from './lib/prezzi'
 import { tasseDelPersonaggio, type Tasse } from './lib/tasse'
 import ModuloOrdine from './ModuloOrdine'
+import { useOrdiniLiberi } from './SchedaVendita'
 import TempoDisponibile from './TempoDisponibile'
 import SoglieOccasione from './SoglieOccasione'
 import { adattaAlTempo } from './lib/tempoTrading'
@@ -132,6 +133,7 @@ export default function Occasioni({
 }) {
   const imp = useImpostazioni()
   const capitaleLetto = useCapitale(characterId, saldo)
+  const ordiniLiberi = useOrdiniLiberi(characterId)
   const richiestaRicerca = useRef<{id:number;controller:AbortController}|null>(null)
   const sequenzaRicerca = useRef(0)
   const [rapporto, setRapporto] = useState<RapportoRicerca|null>(null)
@@ -368,6 +370,20 @@ export default function Occasioni({
           { quanti: RICERCA.quanti, scambi: MOTORE_OCCASIONI.frequenza.scambiMinimi, minimo: MOTORE_OCCASIONI.frequenza.scambiMinimiHubPiccoli, prudente: <b>{t('risultato prudente')}</b> },
         )}
       </p>
+
+      {/* Ogni occasione usa due ordini (acquisto e rivendita): senza ordini liberi resta solo da guardare */}
+      {ordiniLiberi && (ordiniLiberi.liberi < 2 ? (
+        <p className="avviso-ordini" role="status">
+          <strong>{ordiniLiberi.liberi === 0
+            ? t('Non hai ordini liberi (0 su {massimi}).', { massimi: ordiniLiberi.massimi })
+            : t('Ti resta 1 ordine libero su {massimi}.', { massimi: ordiniLiberi.massimi })}</strong>{' '}
+          {t('Ogni occasione ne usa 2, uno per comprare e uno per rivendere: puoi guardarle, ma per metterle in gioco chiudi prima qualche ordine o allena le skill Trade (+4 ordini per livello), Retail (+8), Wholesale (+16) o Tycoon (+32).')}
+        </p>
+      ) : (
+        <p className="tenue piccolo" role="status">
+          {t('Ordini liberi: {liberi} su {massimi}. Ogni occasione ne usa 2, uno per comprare e uno per rivendere.', ordiniLiberi)}
+        </p>
+      ))}
 
       <div className="filtri">
         <label>
