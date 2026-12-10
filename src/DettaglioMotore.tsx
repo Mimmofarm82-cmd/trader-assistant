@@ -13,6 +13,7 @@ export default function DettaglioMotore({decisione:d}:{decisione:DecisioneMotore
       <div><span>{t('Riferimento')}</span><strong>{formattaIsk(l.alGiorno.riferimento)}</strong><small>{t('ISK al giorno, scenario')}</small></div>
       <div><span>{t('Favorevole: flusso più rapido')}</span><strong>{formattaIsk(l.alGiorno.favorevole)}</strong><small>{t('ISK al giorno, scenario')}</small></div>
     </div>
+    {typeof d.scambiRegione==='number'&&<p className="piccolo">{t('Si scambia circa {n} volte al giorno nella regione.',{n:formattaNumero(Math.round(d.scambiRegione))})}</p>}
     <p className="piccolo">{t('Fiducia nei tempi: {fiducia}. Rientro ipotizzato: {rapido} – {lento}.',{
       fiducia:d.fiducia==='alta'?t('alta'):d.fiducia==='media'?t('media'):t('bassa'),rapido:testoTempo(l.giorni.rapido),lento:testoTempo(l.giorni.lento)})}</p>
     <details>

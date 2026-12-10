@@ -5,10 +5,18 @@
 // Lo stile non aumenta la domanda ipotizzata: cambia solo i limiti. Le bande del flusso sono scenari
 // di sensibilità (lento e rapido rispetto al riferimento), non intervalli statistici né probabilità.
 export const MOTORE_OCCASIONI = {
+  // giorniLenti: quanto può durare al massimo un giro (comprare e rivendere tutto) nello scenario lento.
+  // 10/12/2026: da 5, 10 e 15 giorni a 2, 3 e 5: la merce non deve restare ferma sul mercato.
   politiche: {
-    prudente: { margine: 0.08, ribasso: 0.08, giorniLenti: 5, quotaOggetto: 0.15, quotaGruppo: 0.35 },
-    equilibrato: { margine: 0.05, ribasso: 0.05, giorniLenti: 10, quotaOggetto: 0.2, quotaGruppo: 0.45 },
-    aggressivo: { margine: 0.03, ribasso: 0.03, giorniLenti: 15, quotaOggetto: 0.25, quotaGruppo: 0.5 },
+    prudente: { margine: 0.08, ribasso: 0.08, giorniLenti: 2, quotaOggetto: 0.15, quotaGruppo: 0.35 },
+    equilibrato: { margine: 0.05, ribasso: 0.05, giorniLenti: 3, quotaOggetto: 0.2, quotaGruppo: 0.45 },
+    aggressivo: { margine: 0.03, ribasso: 0.03, giorniLenti: 5, quotaOggetto: 0.25, quotaGruppo: 0.5 },
+  },
+  // Solo oggetti che si scambiano spesso (10/12/2026): con pochi scambi al giorno un ordine resta fermo.
+  // (Il prezzo più basso e più alto del giorno nello storico di CCP non sono gli estremi veri degli scambi:
+  // non servono a dire se il tuo prezzo si riempie.)
+  frequenza: {
+    scambiMinimi: 50, // compravendite al giorno nella regione (storico di CCP), come per i pezzi: il valore più basso fra media 30 giorni, media 7 giorni e mediana
   },
   // fattori del flusso: [lento, rapido] secondo la fiducia nei tuoi riempimenti
   // 06/12/2026: «bassa» da 0,25 a 0,5. Senza tuoi riempimenti lo scenario lento divideva per 4 un

@@ -2,7 +2,7 @@
  * Nessun effetto, rete o stato globale. Le bande sono scenari di sensibilità, NON intervalli statistici.
  */
 import { costiGiro, normalizzaStoria, parametriValidi, stressGiro,
-  type CostiGiro, type DatiTrading, type ParametriTrading, type ValutazioneTrading } from './logicaTrading.ts'
+  type CostiGiro, type DatiTrading, type GiornoTrading, type ParametriTrading, type ValutazioneTrading } from './logicaTrading.ts'
 import { prezzoValido } from './prezzi.ts'
 import { applica, eCondizione, type Campo, type Gruppo, type Strategia, type Valori } from './strategie.ts'
 import { MOTORE_OCCASIONI } from '../configMotore.ts'
@@ -48,10 +48,11 @@ export interface DecisioneMotore {
   input: InputMotore
   contesto: ContestoMotore
   ammissibile: boolean
-  motivi: ('dati' | 'prezzi' | 'storico' | 'bolla' | 'flusso' | 'budget' | 'margine' | 'stress')[]
+  motivi: ('dati' | 'prezzi' | 'storico' | 'frequenza' | 'bolla' | 'flusso' | 'budget' | 'margine' | 'stress')[]
   fiducia: FiduciaMotore
   origineFlussi: { acquisto: 'ipotesi' | 'calibrato'; vendita: 'ipotesi' | 'calibrato' }
   volumeRegione: number
+  scambiRegione: number | null // compravendite al giorno nella regione; null = storico senza questo dato
   flussi: { acquisto: number; vendita: number; lento: number; rapido: number }
   parametriCosti: ParametriTrading
   minimoEconomico: number
@@ -69,6 +70,32 @@ const mediana = (x: number[]) => {
   return s.length ? s.length % 2 ? s[i] : (s[i-1]+s[i])/2 : 0
 }
 
+export interface MisureStorico {
+  storia: GiornoTrading[] // ultimi 30 giorni completi
+  attivi: GiornoTrading[] // quelli con scambi
+  recente: GiornoTrading[] // ultimi 7 giorni completi
+  volumeRegione: number // pezzi al giorno
+  scambiRegione: number | null // compravendite al giorno
+}
+
+/**
+ * Pezzi e compravendite al giorno nella regione. Divisori di calendario e mediana: il più basso dei tre,
+ * così una fiammata isolata non conta. Le compravendite (order_count di CCP) dicono quanto spesso si muove il
+ * mercato: un oggetto da 1.000 pezzi al giorno in 3 scambi lascia un ordine fermo per ore.
+ */
+export function misureStorico(storiaGrezza: GiornoTrading[], ora: number): MisureStorico {
+  const ieri = Math.floor(ora/GIORNO)*GIORNO-GIORNO
+  const storia = normalizzaStoria(storiaGrezza, ora).filter(g => Date.parse(g.data) >= ieri-29*GIORNO)
+  const attivi = storia.filter(g => g.volume > 0)
+  const recente = storia.filter(g => Date.parse(g.data) >= ieri-6*GIORNO)
+  const volumeRegione = Math.min(storia.reduce((s,g)=>s+g.volume,0)/30,
+    recente.reduce((s,g)=>s+g.volume,0)/7, mediana(attivi.map(g=>g.volume)))
+  const conScambi = attivi.length > 0 && attivi.every(g => Number.isFinite(g.scambi) && g.scambi! >= 0)
+  const scambiRegione = conScambi ? Math.min(storia.reduce((s,g)=>s+(g.scambi ?? 0),0)/30,
+    recente.reduce((s,g)=>s+(g.scambi ?? 0),0)/7, mediana(attivi.map(g=>g.scambi!))) : null
+  return { storia, attivi, recente, volumeRegione, scambiRegione }
+}
+
 /** Controlli di integrità invarianti rispetto a stile, obiettivo e strategia personale. */
 export function valutaMotore(input: InputMotore, contesto: ContestoMotore, ora = Date.now()): DecisioneMotore {
   const { dati: d, parametri: p, evidenza } = input
@@ -83,7 +110,7 @@ export function valutaMotore(input: InputMotore, contesto: ContestoMotore, ora =
     ribassoStress: Math.max(p.ribassoStress, politica?.ribasso ?? 1) }
   const r: DecisioneMotore = { versione: 2, input, contesto, ammissibile: false, motivi: [], fiducia,
     origineFlussi: { acquisto: buy ? 'calibrato' : 'ipotesi', vendita: sell ? 'calibrato' : 'ipotesi' },
-    volumeRegione: 0, flussi: { acquisto: 0, vendita: 0, lento: bande[0], rapido: bande[1] },
+    volumeRegione: 0, scambiRegione: null, flussi: { acquisto: 0, vendita: 0, lento: bande[0], rapido: bande[1] },
     parametriCosti, minimoEconomico: 0, massimo: 0, lotto: null }
   const scarta = (m: DecisioneMotore['motivi'][number]) => { r.motivi.push(m); return r }
   if (!politica || !['profitto','rendimento','pocoLavoro','velocita'].includes(contesto.obiettivo) ||
@@ -96,16 +123,16 @@ export function valutaMotore(input: InputMotore, contesto: ContestoMotore, ora =
   if (!positivo(d.acquisto) || !positivo(d.vendita) || d.vendita <= d.acquisto ||
       !prezzoValido(d.acquisto) || !prezzoValido(d.vendita)) return scarta('prezzi')
   const ieri = Math.floor(ora/GIORNO)*GIORNO-GIORNO
-  const storia = normalizzaStoria(d.storia, ora).filter(g => Date.parse(g.data) >= ieri-29*GIORNO)
-  const attivi = storia.filter(g => g.volume > 0)
+  const { storia, attivi, volumeRegione, scambiRegione } = misureStorico(d.storia, ora)
   if (attivi.length < p.giorniAttiviMinimi || !storia.length ||
       ieri-Date.parse(storia.at(-1)!.data) > p.massimoRitardoStoricoGiorni*GIORNO) return scarta('storico')
-  const recente = storia.filter(g => Date.parse(g.data) >= ieri-6*GIORNO)
   // Divisori di calendario; la mediana limita una fiammata isolata, senza inventare scambi locali.
-  r.volumeRegione = Math.min(storia.reduce((s,g)=>s+g.volume,0)/30,
-    recente.reduce((s,g)=>s+g.volume,0)/7, mediana(attivi.map(g=>g.volume)))
+  r.volumeRegione = volumeRegione
+  r.scambiRegione = scambiRegione
+  if (scambiRegione !== null && scambiRegione < MOTORE_OCCASIONI.frequenza.scambiMinimi) return scarta('frequenza')
   if (d.vendita > mediana(attivi.map(g=>g.alto))*p.massimoPrezzoSuStorico ||
       d.vendita > Math.max(...attivi.map(g=>g.alto))) return scarta('bolla')
+
   // Gli estremi giornalieri non misurano il volume al tuo prezzo: NON diventano probabilità di fill.
   const quota = (e: EvidenzaLato | undefined) => Math.min(1, p.quotaPersonale*(e?.fattore ?? 1))
   r.flussi.acquisto = r.volumeRegione*p.quotaStazione*p.quotaFlussoAcquisto*quota(buy)*fattoreTempo

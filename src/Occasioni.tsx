@@ -5,6 +5,7 @@ import {
   OBIETTIVI,
   PROFILI,
   LOGICA_TRADING,
+  MOTORE_OCCASIONI,
   RICERCA,
   TEMPO_TRADING,
   type Hub,
@@ -115,6 +116,8 @@ const MOTIVI_RICERCA:Record<string,()=>string>={
   stress:()=>t('Ribasso di prova non sostenibile'),categoria:()=>t('Prodotti fuori dal perimetro'),filtri:()=>t('Filtri di ricerca'),
   prefiltro:()=>t('Prefiltro sui prezzi'),esposizione:()=>t('Ordini già aperti'),
   'lettura-fallita':()=>t('Letture non riuscite'),book:()=>t('Book incompleto o senza entrambi i lati'),
+  frequenza:()=>t('Si scambia poco: l’ordine resterebbe fermo'),
+  attivita:()=>t('Pochi ordini in stazione: storico non letto'),
 }
 
 export default function Occasioni({
@@ -358,8 +361,8 @@ export default function Occasioni({
       <h2>{t('Cerca occasioni')}</h2>
       <p className="tenue">
         {tx(
-          'Station trading: compri con un ordine di acquisto e rivendi con un ordine di vendita nella stessa stazione. Ti mostro le {quanti} occasioni migliori per l’obiettivo scelto, calcolate sul {prudente}: tempi più lenti e un ribasso di prova. Solo prodotti normali del mercato, con prezzi verificati sugli ordini veri di CCP: niente SKIN, oggetti da evento o legacy.',
-          { quanti: RICERCA.quanti, prudente: <b>{t('risultato prudente')}</b> },
+          'Station trading: compri con un ordine di acquisto e rivendi con un ordine di vendita nella stessa stazione. Ti mostro le {quanti} occasioni migliori per l’obiettivo scelto, calcolate sul {prudente}: tempi più lenti e un ribasso di prova. Solo prodotti normali del mercato che si scambiano spesso (almeno {scambi} volte al giorno nella regione), perché i tuoi ordini non restino fermi, con prezzi verificati sugli ordini veri di CCP: niente SKIN, oggetti da evento o legacy.',
+          { quanti: RICERCA.quanti, scambi: MOTORE_OCCASIONI.frequenza.scambiMinimi, prudente: <b>{t('risultato prudente')}</b> },
         )}
       </p>
 

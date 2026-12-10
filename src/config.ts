@@ -89,7 +89,8 @@ export const RICERCA = {
   margineMassimo: 0.6, // sopra il 60% di solito è un prezzo-trappola o un mercato morto
   ordiniMinimiPerLato: 3, // servono acquirenti e venditori attivi
   volumeMinimoGiornaliero: 20, // pezzi al giorno, media 30 giorni
-  candidatiDaVerificare: 300, // quanti oggetti controllare con lo storico vendite
+  storieDaLeggere: 1200, // quanti oggetti, i più attivi in stazione, controllare con lo storico (una volta al giorno: poi in memoria)
+  candidatiDaVerificare: 300, // quanti oggetti scambiati spesso controllare con gli ordini veri
   quanti: 10,
   riserva: 40,
   riservaMargine: 15, // in più, i migliori per margine (per l'obiettivo «rendimento»)

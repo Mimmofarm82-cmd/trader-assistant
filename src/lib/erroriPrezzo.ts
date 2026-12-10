@@ -6,11 +6,12 @@
 // lo storico e gli ordini di CCP. Quali oggetti controllare e quando sta in ricercaErrori.ts; il calcolo
 // dell'errore (prezzo giusto prudente, rivendita vera, tasse, cassa) in analisiErrori.ts.
 import { ERRORI_PREZZO, type Hub } from '../config'
-import type { AnalisiErrore, GiornoStorico } from './analisiErrori'
+import type { AnalisiErrore } from './analisiErrori'
 import type { OrdineBook } from './capitale'
-import { esiGet, esiGetTutte, esiPost, formattaBreve, formattaIsk, formattaNumero, orariEsi, prezziCcp } from './esi'
+import { esiGet, esiGetTutte, esiPost, formattaBreve, formattaIsk, formattaNumero, prezziCcp } from './esi'
 import { t } from './lingua'
 import { creaRicerca, type FontiErrori, type RigaFuzzwork } from './ricercaErrori'
+import { scadenzaStoria, storiaMercato } from './storiaMercato'
 
 export interface ErrorePrezzo extends AnalisiErrore {
   nome: string
@@ -59,13 +60,9 @@ const fonti: FontiErrori = {
     return (await r.json()) as Record<string, RigaFuzzwork>
   },
   async storia(regione, typeId) {
-    const percorso = `/markets/${regione}/history?type_id=${typeId}`
-    const giorni = await esiGet<GiornoStorico[]>(percorso).catch((e: Error & { stato?: number }) => {
-      if (e.stato === 404) return [] // oggetto che CCP non conosce più: niente storico fino a domani
-      throw e
-    })
-    const prossimi = orariEsi(percorso)?.prossimi.getTime() ?? NaN
-    return { giorni, scade: Number.isFinite(prossimi) && prossimi > Date.now() ? prossimi : prossimoStorico(Date.now()) }
+    // Condiviso con le occasioni: un oggetto che CCP non conosce più dà [] fino al giorno dopo
+    const giorni = await storiaMercato(regione, typeId)
+    return { giorni, scade: scadenzaStoria(regione, typeId) ?? prossimoStorico(Date.now()) }
   },
   ordini: (regione, typeId) =>
     esiGetTutte<OrdineBook>(`/markets/${regione}/orders?type_id=${typeId}&order_type=all`).then((o) =>

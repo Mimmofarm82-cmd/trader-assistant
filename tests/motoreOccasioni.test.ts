@@ -185,7 +185,8 @@ test('strategie del motore 2: riducono il lotto prima di scartare un oggetto',()
 })
 
 test('strategie del motore 2: trovano una fascia stretta di capitale fuori dai campioni geometrici',()=>{
-  const d=dec(),q=47,l=calcolaLotto(d,q)!
+  // Giro di 3 giorni al massimo (dal 10/12/2026): serve un mercato più grande per un lotto oltre i 64 pezzi
+  const d=dec(input(100000,150000,10000000,40000)),q=47,l=calcolaLotto(d,q)!
   assert.ok(d.massimo-d.minimoEconomico>64)
   const capitale=l.costi.capitaleNecessario
   d.regole={strategia:{id:'s',nome:'Fascia stretta',gruppo:{tipo:'tutte',regole:[
@@ -232,4 +233,36 @@ test('portafoglio 2: ogni parte dice che cosa ha fermato la quantità', ()=>{
   const stretto=pianoMotore(candidati('profitto'),8000,[],20)
   assert.ok(stretto.parti.length>0)
   assert.ok(stretto.parti.some(x=>x.limitatoDa==='capitale'||x.limitatoDa==='oggetto'||x.limitatoDa==='categoria'))
+})
+
+// ---------- 10/12/2026: solo oggetti che si scambiano spesso, giri brevi ----------
+
+const conScambi=(i:InputMotore,scambi:(k:number)=>number)=>{i.dati.storia=i.dati.storia.map((g,k)=>({...g,scambi:scambi(k)}));return i}
+
+test('frequenza: con meno di 50 compravendite al giorno l’ordine resterebbe fermo (prima: ammesso)',()=>{
+  const poche=dec(conScambi(input(),()=>30))
+  assert.deepEqual(poche.motivi,['frequenza'])
+  assert.equal(poche.scambiRegione,30)
+  const tante=dec(conScambi(input(),()=>80))
+  assert.ok(tante.ammissibile)
+  assert.equal(tante.scambiRegione,80)
+})
+
+test('frequenza: un giorno di fiammata non basta, e uno storico senza il dato (decisioni vecchie) non viene scartato',()=>{
+  // 59 giorni con 20 scambi e ieri 5.000: il valore più basso fra media 30, media 7 e mediana resta basso
+  const d=dec(conScambi(input(),k=>k===59?5000:20))
+  assert.deepEqual(d.motivi,['frequenza'])
+  const senza=dec()
+  assert.ok(senza.ammissibile)
+  assert.equal(senza.scambiRegione,null)
+})
+
+test('giri brevi: il lotto si compra e rivende al massimo in 2, 3 o 5 giorni secondo lo stile (prima 5, 10, 15)',()=>{
+  assert.deepEqual((['prudente','equilibrato','aggressivo'] as const).map(p=>POLITICHE_MOTORE[p].giorniLenti),[2,3,5])
+  const i=conScambi(input(100000,150000,1e9,2000),()=>200)
+  for(const profilo of ['prudente','equilibrato','aggressivo'] as const){
+    const d=valutaMotore(i,{profilo,obiettivo:'profitto'},ORA)
+    assert.ok(d.ammissibile,profilo)
+    assert.ok(d.lotto!.giorni.lento<=POLITICHE_MOTORE[profilo].giorniLenti+1e-9,profilo)
+  }
 })

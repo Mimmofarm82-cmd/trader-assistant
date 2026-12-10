@@ -1,0 +1,44 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { perAttivita, potenziale, preliminari } from '../src/lib/candidatiOccasioni.ts'
+
+const TASSE = { vendita: 0.05, broker: 0.02 }
+const riga = (buy: number, sell: number, ordiniAcquisto: number, ordiniVendita: number, pezzi = 1000) => ({
+  buy: { max: String(buy), orderCount: String(ordiniAcquisto), volume: String(pezzi) },
+  sell: { min: String(sell), orderCount: String(ordiniVendita), volume: String(pezzi) },
+})
+const opzioni = { impegnati: new Set<number>(), perNome: false, margineMassimo: 0.6 }
+
+test('Candidati: prezzi da station trading, con gli ordini in stazione contati su entrambi i lati', () => {
+  const scarti: string[] = []
+  const p = preliminari(
+    { 1: riga(100, 130, 40, 60), 2: riga(100, 101, 5, 5), 3: riga(0, 50, 1, 1), 4: riga(100, 130, 2, 2), 5: riga(5e6, 7e6, 9, 9) },
+    TASSE,
+    1_000_000,
+    { ...opzioni, impegnati: new Set([4]) },
+    (m) => scarti.push(m),
+  )
+  assert.deepEqual(
+    p.map((x) => [x.typeId, x.ordini]),
+    [[1, 100]],
+  )
+  assert.deepEqual(scarti.sort(), ['esposizione', 'prefiltro', 'prefiltro', 'quotazioni'])
+  assert.equal(p[0].acquisto, 100.1) // un tick sopra: il gioco tiene 4 cifre significative
+  assert.equal(p[0].vendita, 129.9)
+})
+
+test('Candidati: i più attivi in stazione per primi (a loro si legge lo storico)', () => {
+  const p = preliminari({ 1: riga(100, 130, 3, 4), 2: riga(10, 13, 200, 150), 3: riga(1000, 1300, 30, 20) }, TASSE, 1e9, opzioni, () => {})
+  assert.deepEqual(
+    perAttivita(p).map((x) => x.typeId),
+    [2, 3, 1],
+  )
+})
+
+test('Candidati: ISK al giorno possibili, senza superare il capitale per oggetto', () => {
+  const [p] = preliminari({ 1: riga(100, 130, 10, 10) }, TASSE, 1e9, opzioni, () => {})
+  // 10.000 pezzi al giorno nella regione, ne prendi il 5%: 500 pezzi
+  assert.ok(Math.abs(potenziale(p, 10_000, 0.05, 1e9, 0.6) - p.margine * p.acquisto * 500) < 1e-6)
+  // Con 20.001 ISK ne compri solo 200
+  assert.ok(Math.abs(potenziale(p, 10_000, 0.05, 20_002, 0.6) - p.margine * p.acquisto * (20_002 / p.acquisto)) < 1e-6)
+})

@@ -1,12 +1,16 @@
 // Motore «Cerca occasioni» per lo station trading:
 // compri con un ordine di acquisto appena sopra il migliore,
 // rivendi con un ordine di vendita appena sotto il migliore, nella stessa stazione.
+// Solo oggetti che si scambiano spesso, perché gli ordini non restino fermi: lo storico (letto una volta al
+// giorno) si chiede ai più attivi in stazione, e si verificano gli ordini solo di chi si scambia abbastanza.
 //
 // Fonti: ESI (elenco oggetti, storico vendite, nomi) e Fuzzwork Market
 // (riassunto dei prezzi per stazione, servizio gratuito della community).
-import { LOGICA_TRADING, RICERCA, SCENARI_TRADING, SCENARIO_RIFERIMENTO, type Hub, type ScenarioTrading } from '../config'
+import { LOGICA_TRADING, MOTORE_OCCASIONI, RICERCA, SCENARI_TRADING, SCENARIO_RIFERIMENTO, type Hub, type ScenarioTrading } from '../config'
+import { perAttivita, potenziale, preliminari, type Preliminare } from './candidatiOccasioni'
+import { storiaMercato } from './storiaMercato'
 import { esiGet, esiGetTutte, esiPost, orariEsi } from './esi'
-import { normalizzaStoria, type ValutazioneTrading, type TariffeTrading } from './logicaTrading'
+import { normalizzaStoria, type GiornoTrading, type ValutazioneTrading, type TariffeTrading } from './logicaTrading'
 import { t } from './lingua'
 import { inParallelo } from './mercato'
 import { prezzoSopra, prezzoSotto } from './prezzi'
@@ -23,7 +27,7 @@ import type { Tasse } from './tasse'
 import { salti } from './impostazioni'
 import { chiaveCalibrazione } from './apprendimento'
 import { leggiCalibrazioni } from './osservazioni'
-import { valutaMotore, scegliLottoMotore, valutazioneCompatibile, valoreMotore, type DecisioneMotore, type ProfiloMotore, type ObiettivoMotore } from './motoreOccasioni'
+import { misureStorico, valutaMotore, scegliLottoMotore, valutazioneCompatibile, valoreMotore, type DecisioneMotore, type ProfiloMotore, type ObiettivoMotore } from './motoreOccasioni'
 import type { Punteggio } from './punteggio'
 import type { Strategia } from './strategie'
 
@@ -136,12 +140,12 @@ export async function cercaOccasioni(
   attivo()
   if (!Number.isFinite(budget)||budget<=0) throw new RangeError(t('Inserisci un capitale valido.'))
   const calibrazioni=leggiCalibrazioni()
-  const chiave=`v2:${hub.stazione}:${budget}:${tasse.vendita}:${tasse.broker}:${JSON.stringify(filtri)}:${[...tipiGiaImpegnati].sort().join(',')}:${JSON.stringify([...calibrazioni])}`
+  const chiave=`v3:${hub.stazione}:${budget}:${tasse.vendita}:${tasse.broker}:${JSON.stringify(filtri)}:${[...tipiGiaImpegnati].sort().join(',')}:${JSON.stringify([...calibrazioni])}`
   const c=cache.get(chiave)
   if (!forza&&c&&Date.now()-c.quando<DIECI_MINUTI) return c.dati
   const rapporto:RapportoRicerca={universo:0,candidati:0,verificati:0,risultati:0,esclusi:{},erroriRete:0,limiteRaggiunto:false}
   const scarta=(motivo:string)=>{rapporto.esclusi[motivo]=(rapporto.esclusi[motivo]??0)+1}
-  avanza(t('1/4 · Leggo gli oggetti della regione…'))
+  avanza(t('1/5 · Leggo gli oggetti della regione…'))
   const tipi=filtri.tipi??await esiGetTutte<number>(`/markets/${hub.regione}/types`,false,signal)
   rapporto.universo=tipi.length
   const prezzi:RispostaFuzzwork={}
@@ -153,48 +157,58 @@ export async function cercaOccasioni(
     if(!r.ok)throw new Error(t('Il servizio prezzi (Fuzzwork) ha risposto {stato}',{stato:r.status}))
     Object.assign(prezzi,await r.json())
   })
-  const preliminari=Object.entries(prezzi).flatMap(([id,p])=>{
-    const typeId=Number(id),buy=Number(p.buy?.max),sell=Number(p.sell?.min)
-    if(tipiGiaImpegnati.has(typeId)){scarta('esposizione');return []}
-    if(!(buy>0&&sell>buy)||!Number.isFinite(buy+sell)){scarta('quotazioni');return []}
-    const acquisto=prezzoSopra(buy),vendita=prezzoSotto(sell)
-    const margine=(vendita*(1-tasse.vendita-tasse.broker)-acquisto*(1+tasse.broker))/(acquisto*(1+tasse.broker))
-    // Prefiltro largo: soltanto prezzi incrociati e un margine già negativo. Il book decide dopo.
-    if(!filtri.tipi&&(vendita<=acquisto||margine<=0||acquisto>budget)){scarta('prefiltro');return []}
-    const liquidita=Math.max(0,Number(p.sell.volume)||0)
-    // ISK che il book può far girare: margine × prezzo × i pezzi presenti su entrambi i lati.
-    // Senza questa graduatoria i candidati sono quasi solo oggetti da pochi ISK.
-    const isk=Math.min(margine,RICERCA.margineMassimo)*acquisto*Math.min(liquidita,Math.max(0,Number(p.buy?.volume)||0))
-    return [{typeId,acquisto,vendita,margine,liquidita,isk}]
-  })
-  // Unione di graduatorie: ISK che possono girare (due posti per giro), rendimento, prezzo contenuto
-  // e presenza nel book. Non solo il profitto teorico.
-  const perIsk=[...preliminari].sort((a,b)=>b.isk-a.isk||a.typeId-b.typeId)
-  const liste=[
-    perIsk.filter((_,i)=>i%2===0),
-    perIsk.filter((_,i)=>i%2===1),
-    [...preliminari].sort((a,b)=>b.margine-a.margine||a.typeId-b.typeId),
-    [...preliminari].sort((a,b)=>a.acquisto-b.acquisto||a.typeId-b.typeId),
-    [...preliminari].sort((a,b)=>b.liquidita-a.liquidita||a.typeId-b.typeId),
-  ]
-  const selezionati=new Map<number,typeof preliminari[number]>()
-  const intercalati=new Map<number,typeof preliminari[number]>()
-  for(let i=0;i<preliminari.length;i++)for(const lista of liste)if(lista[i])intercalati.set(lista[i].typeId,lista[i])
-  const ordine=[...intercalati.values()]
-  if(filtri.tipi)preliminari.forEach(x=>selezionati.set(x.typeId,x))
-  else for(let i=0;i<ordine.length&&selezionati.size<RICERCA.candidatiDaVerificare;i+=24){
-    const blocco=ordine.slice(i,i+24)
-    const ammessi=new Set<number>()
-    await inParallelo(blocco,4,async x=>{
-      attivo()
-      if(!filtri.categoria||(await categoriaDi(x.typeId).catch(()=>null))===filtri.categoria)ammessi.add(x.typeId)
-    })
-    blocco.filter(x=>ammessi.has(x.typeId)).forEach(x=>selezionati.set(x.typeId,x))
+  const tutti=preliminari(prezzi,tasse,budget,{impegnati:tipiGiaImpegnati,perNome:!!filtri.tipi,margineMassimo:RICERCA.margineMassimo},scarta)
+  // Storico di CCP: letto una volta al giorno per oggetto (storiaMercato), convertito una volta per ricerca
+  const ora=Date.now()
+  const storie=new Map<number,GiornoTrading[]>()
+  const leggiStoria=async(typeId:number)=>{
+    let s=storie.get(typeId)
+    if(!s){
+      s=normalizzaStoria((await storiaMercato(hub.regione,typeId)).map(g=>({data:g.date,media:g.average,alto:g.highest,basso:g.lowest,volume:g.volume,scambi:g.order_count})),ora)
+      storie.set(typeId,s)
+    }
+    return s
   }
-  const candidati=[...selezionati.values()].slice(0,filtri.tipi?Infinity:RICERCA.candidatiDaVerificare)
+  let candidati:Preliminare[]
+  if(filtri.tipi)candidati=tutti
+  else{
+    // 1. Solo oggetti che si scambiano spesso, perché un ordine non resti fermo. Lo storico si legge ai più
+    //    attivi in stazione (più ordini su entrambi i lati); gli altri quasi mai si scambiano abbastanza.
+    const daLeggere=perAttivita(tutti).slice(0,RICERCA.storieDaLeggere)
+    for(let i=daLeggere.length;i<tutti.length;i++)scarta('attivita')
+    avanza(t('2/5 · Leggo quanto si scambia ogni oggetto…'))
+    const quota=LOGICA_TRADING.quotaStazione*LOGICA_TRADING.quotaPersonale*(1-LOGICA_TRADING.quotaFlussoAcquisto)
+    const frequenti:{p:Preliminare;valore:number}[]=[]
+    let letti=0
+    await inParallelo(daLeggere,8,async x=>{
+      attivo()
+      try{
+        const m=misureStorico(await leggiStoria(x.typeId),ora)
+        if(m.attivi.length<LOGICA_TRADING.giorniAttiviMinimi)scarta('storico')
+        else if(m.scambiRegione!==null&&m.scambiRegione<MOTORE_OCCASIONI.frequenza.scambiMinimi)scarta('frequenza')
+        else if(m.volumeRegione<(filtri.pezziGiornoMin??0))scarta('filtri')
+        else frequenti.push({p:x,valore:potenziale(x,m.volumeRegione,quota,budget,RICERCA.margineMassimo)})
+      }catch(e){attivo();rapporto.erroriRete++;scarta('lettura-fallita');if(e instanceof DOMException&&e.name==='AbortError')throw e}
+      finally{letti++;if(letti%50===0||letti===daLeggere.length)avanza(t('Letti {fatti}/{totale} storici',{fatti:letti,totale:daLeggere.length}))}
+    })
+    attivo()
+    // 2. Fra questi, prima chi può far girare più ISK al giorno; poi il filtro per categoria, a blocchi
+    const ordine=frequenti.sort((a,b)=>b.valore-a.valore||a.p.typeId-b.p.typeId).map(x=>x.p)
+    const selezionati:Preliminare[]=[]
+    for(let i=0;i<ordine.length&&selezionati.length<RICERCA.candidatiDaVerificare;i+=24){
+      const blocco=ordine.slice(i,i+24)
+      const ammessi=new Set<number>()
+      await inParallelo(blocco,4,async x=>{
+        attivo()
+        if(!filtri.categoria||(await categoriaDi(x.typeId).catch(()=>null))===filtri.categoria)ammessi.add(x.typeId)
+      })
+      selezionati.push(...blocco.filter(x=>ammessi.has(x.typeId)))
+    }
+    candidati=selezionati.slice(0,RICERCA.candidatiDaVerificare)
+    rapporto.limiteRaggiunto=tutti.length>daLeggere.length||ordine.length>candidati.length
+  }
   rapporto.candidati=candidati.length
-  rapporto.limiteRaggiunto=preliminari.length>candidati.length
-  avanza(t('2/4 · Verifico storico e ordini reali…'))
+  avanza(t('3/5 · Verifico gli ordini veri dei più scambiati…'))
   const risultati:Occasione[]=[]
   await inParallelo(candidati,4,async k=>{
     attivo()
@@ -202,10 +216,7 @@ export async function cercaOccasioni(
       if(!await prodottoNormale(k.typeId)){scarta('categoria');return}
       attivo()
       const percorso=`/markets/${hub.regione}/orders?type_id=${k.typeId}&order_type=all`
-      const [storiaEsi,ordini]=await Promise.all([
-        esiGet<{date:string;volume:number;average:number;highest:number;lowest:number}[]>(`/markets/${hub.regione}/history?type_id=${k.typeId}`,false,signal),
-        esiGetTutte<OrdineEsi>(percorso,false,signal),
-      ])
+      const [storia,ordini]=await Promise.all([leggiStoria(k.typeId),esiGetTutte<OrdineEsi>(percorso,false,signal)])
       attivo()
       const distanze=new Map<number,number>()
       const sistemi=[...new Set(ordini.filter(x=>x.is_buy_order&&x.location_id!==hub.stazione&&x.system_id!==hub.sistema&&/^\d+$/.test(x.range)).map(x=>x.system_id))]
@@ -216,7 +227,6 @@ export async function cercaOccasioni(
       const acquisto=prezzoSopra(vivo.migliorAcquisto),vendita=prezzoSotto(vivo.migliorVendita)
       if(acquisto>=vivo.migliorVendita||vendita<=vivo.migliorAcquisto||vendita<=acquisto){scarta('incrocio');return}
       if((filtri.prezzoMin!==null&&acquisto<filtri.prezzoMin)||(filtri.prezzoMax!==null&&acquisto>filtri.prezzoMax)){scarta('filtri');return}
-      const storia=normalizzaStoria(storiaEsi.map(g=>({data:g.date,media:g.average,alto:g.highest,basso:g.lowest,volume:g.volume})),Date.now())
       const evidenza=([true,false] as const).flatMap(acquisto=>{
         const x=calibrazioni.get(chiaveCalibrazione(k.typeId,hub.stazione,acquisto))
         return x&&x.affidabilita!=='bassa'?[{acquisto,fattore:x.fattore,affidabilita:x.affidabilita,ordini:x.ordini,giorni:x.giorni}]:[]
@@ -248,7 +258,7 @@ export async function cercaOccasioni(
     finally {rapporto.verificati++;avanza(t('Verificati {fatti}/{totale} candidati',{fatti:rapporto.verificati,totale:candidati.length}))}
   })
   attivo()
-  avanza(t('3/4 · Ordino le occasioni verificate…'))
+  avanza(t('4/5 · Ordino le occasioni verificate…'))
   risultati.sort((a,b)=>b.profittoAtteso-a.profittoAtteso||a.typeId-b.typeId)
   if(risultati.length){
     const nomi=await esiPost<{id:number;name:string}[]>('/universe/names',risultati.map(o=>o.typeId))
@@ -258,7 +268,7 @@ export async function cercaOccasioni(
   }
   rapporto.risultati=risultati.length
   opzioni.rapporto?.(rapporto)
-  avanza(t('4/4 · Ricerca completata.'))
+  avanza(t('5/5 · Ricerca completata.'))
   cache.set(chiave,{quando:Date.now(),dati:risultati})
   return risultati
 }

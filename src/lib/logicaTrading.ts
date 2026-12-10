@@ -27,7 +27,7 @@ export interface ParametriTrading {
 }
 
 export interface TariffeTrading { broker: number; vendita: number }
-export interface GiornoTrading { data: string; media: number; alto: number; basso: number; volume: number }
+export interface GiornoTrading { data: string; media: number; alto: number; basso: number; volume: number; scambi?: number } // scambi: quante compravendite nel giorno (order_count di CCP)
 export interface CostiGiro {
   quantita: number
   prezzoAcquistoFinale: number
@@ -54,7 +54,7 @@ export interface DatiTrading {
   ora?: number
 }
 
-export type MotivoScarto = 'dati' | 'prezzi' | 'storico' | 'bolla' | 'flusso' | 'budget' | 'margine' | 'stress'
+export type MotivoScarto = 'dati' | 'prezzi' | 'storico' | 'frequenza' | 'bolla' | 'flusso' | 'budget' | 'margine' | 'stress'
 export interface ValutazioneTrading {
   ammissibile: boolean
   motivi: MotivoScarto[]

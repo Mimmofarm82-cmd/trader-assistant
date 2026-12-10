@@ -226,8 +226,27 @@ non più usate. Numeri e date usano sempre il formato della lingua scelta.
 ### Trading (stazione)
 
 - **`occasioni.ts`**: cerca le occasioni di station trading: compri con un ordine appena sopra il
-  miglior acquisto, rivendi appena sotto la miglior vendita, nella stessa stazione. Usa Fuzzwork per
-  il primo filtro su migliaia di oggetti, poi ESI (storico e ordini veri) per i candidati.
+  miglior acquisto, rivendi appena sotto la miglior vendita, nella stessa stazione. Dal 10/12/2026
+  propone **solo oggetti che si scambiano spesso**, perché gli ordini non restino fermi:
+  1. Fuzzwork dà prezzi e numero di ordini in stazione di migliaia di oggetti; restano quelli con un
+     margine positivo (`candidatiOccasioni.ts`, puro);
+  2. ai 1.200 più attivi in stazione (più ordini su entrambi i lati, il segnale che su Jita prevede
+     meglio gli scambi al giorno) si legge lo storico di CCP (`storiaMercato.ts`: una volta al giorno
+     per oggetto, poi in memoria, condiviso con gli errori di prezzo; il browser lo tiene anche dopo
+     aver ricaricato la pagina fino all'aggiornamento di CCP delle 11:05 UTC). Restano gli oggetti con
+     almeno **50 compravendite al giorno** nella regione (il valore più basso fra media di 30 giorni,
+     media di 7 giorni e mediana: un giorno di fiammata non basta);
+  3. fra questi, i 300 che possono far girare più ISK al giorno passano al controllo degli ordini veri
+     e al motore (`motoreOccasioni.ts`), che ripete il controllo della frequenza e accetta solo lotti
+     che si comprano e rivendono, nello scenario lento, entro **2, 3 o 5 giorni** (stile prudente,
+     equilibrato, aggressivo; prima erano 5, 10 e 15).
+
+  Ogni scheda dice quante volte al giorno si scambia l'oggetto. Misura su Jita, stessi dati, 500 M
+  di capitale, stile equilibrato: prima la metà delle occasioni ammesse si scambiava meno di 15 volte
+  al giorno (alcune 4 o 5) e nelle prime 10 il lotto più lento rientrava in 4,2 giorni; ora la metà si
+  scambia almeno 115 volte al giorno (nessuna sotto 50) e le prime 10 rientrano tutte in un giorno.
+  Il prezzo più basso e più alto del giorno nello storico di CCP non sono gli estremi veri degli
+  scambi: non servono a dire se il tuo prezzo si riempie, e il programma non li usa per questo.
 - **`punteggio.ts`**: mette in classifica. Parte dal profitto al giorno (margine netto × pezzi che
   puoi davvero fare in un giorno) e lo riduce per ogni rischio (`rischi.ts`: prezzi mai visti negli
   ultimi 30 giorni, prezzo in calo o salito troppo in fretta, prezzo instabile, troppa merce già in
@@ -357,7 +376,7 @@ Prima di ogni pubblicazione:
 | Controllo | Comando | Cosa verifica |
 |---|---|---|
 | Tipi | `npx tsc -b` | che ogni pezzo riceva i dati nella forma giusta (TypeScript) |
-| Prove automatiche | `node --test tests/*.test.ts tests/*.test.mjs` | 331 prove sui motori: conti, regole, casi limite |
+| Prove automatiche | `node --test tests/*.test.ts tests/*.test.mjs` | 337 prove sui motori: conti, regole, casi limite |
 | Stile del codice | `npm run lint` | errori comuni; oggi 66 avvisi già noti, che non devono aumentare |
 | Traduzioni | `node scripts/controlla-traduzioni.ts` | ogni frase ha l'inglese |
 | Costruzione | `npm run build` | che il sito si possa costruire come su Cloudflare |
